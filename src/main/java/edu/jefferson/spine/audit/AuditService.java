@@ -1,0 +1,87 @@
+package edu.jefferson.spine.audit;
+
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Persists append-only security and identity audit records in an isolated {@code REQUIRES_NEW}
+ * transaction so events commit even when the outer request or transaction fails.
+ *
+ * <p><strong>Data Provenance:</strong> Writes exclusively to local PostgreSQL table
+ * {@code audit_events}. Callers may pass arbitrary metadata maps, which are filtered to an
+ * explicit non-PHI/non-secret allowlist before storage.
+ */
+@Service
+public class AuditService {
+
+    private static final Set<String> ALLOWED_DETAIL_KEYS = Set.of(
+            "registrationId", "authMethod", "reasonCode", "requestMethod", "requestPath", "provisioned", "persona");
+
+    private final AuditEventRepository auditEventRepository;
+
+    public AuditService(AuditEventRepository auditEventRepository) {
+        this.auditEventRepository = auditEventRepository;
+    }
+
+    /**
+     * Records an immutable audit event in its own {@code REQUIRES_NEW} transaction.
+     *
+     * <p><strong>Preconditions:</strong> Keys outside the non-PHI allowlist ({@code registrationId},
+     * {@code authMethod}, {@code reasonCode}, {@code requestMethod}, {@code requestPath},
+     * {@code provisioned}, {@code persona}) are dropped automatically to prevent accidental token
+     * or PHI leakage.
+     *
+     * @param eventType event category
+     * @param actorIssuer authentication issuer URI, or {@code null}
+     * @param actorSubject non-null caller identifier (kept separate from {@code patientId})
+     * @param actorFhirUser optional OIDC {@code fhirUser} claim
+     * @param actorRole granted role name, or {@code null} if unauthenticated
+     * @param patientId optional local {@code patients.id} surrogate UUID
+     * @param remoteIp optional client IP address
+     * @param details optional metadata map filtered through the allowlist
+     * @return persisted {@link AuditEventEntity}
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public AuditEventEntity record(
+            AuditEventType eventType,
+            @Nullable String actorIssuer,
+            String actorSubject,
+            @Nullable String actorFhirUser,
+            @Nullable String actorRole,
+            @Nullable UUID patientId,
+            @Nullable String remoteIp,
+            @Nullable Map<String, Object> details) {
+        Map<String, Object> filtered = filterDetails(details);
+        AuditEventEntity entity = new AuditEventEntity(
+                Instant.now(),
+                eventType,
+                actorIssuer,
+                actorSubject,
+                actorFhirUser,
+                actorRole,
+                patientId,
+                remoteIp,
+                filtered);
+        return auditEventRepository.save(entity);
+    }
+
+    private static @Nullable Map<String, Object> filterDetails(@Nullable Map<String, Object> raw) {
+        if (raw == null || raw.isEmpty()) {
+            return null;
+        }
+        Map<String, Object> safe = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> entry : raw.entrySet()) {
+            if (ALLOWED_DETAIL_KEYS.contains(entry.getKey()) && entry.getValue() != null) {
+                safe.put(entry.getKey(), entry.getValue());
+            }
+        }
+        return safe.isEmpty() ? null : safe;
+    }
+}

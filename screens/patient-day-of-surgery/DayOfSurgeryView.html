@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MyJeffersonHealth Spine — Day-of-Surgery &amp; Discharge</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Wix+Madefor+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased">
+  <div class="min-h-screen flex flex-col max-w-md mx-auto bg-light-background">
+
+    <!-- Shared Mobile MyJeffersonHealth Spine Header -->
+    <header class="bg-light-primary text-light-on-primary border-b border-light-tertiary sticky top-0 z-30">
+      <div class="px-4 pt-3 pb-2.5 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded bg-light-secondary flex items-center justify-center text-light-on-secondary" aria-hidden="true">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2v20" />
+              <rect x="8" y="4" width="8" height="3" rx="1" />
+              <rect x="7" y="10.5" width="10" height="3" rx="1" />
+              <rect x="8" y="17" width="8" height="3" rx="1" />
+            </svg>
+          </div>
+          <div class="flex flex-col">
+            <span data-design-text-token="title-md" class="font-headline text-title-md text-light-on-primary leading-tight">MyJeffersonHealth</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-inverse-primary">Spine Care · Surgery Day</span>
+          </div>
+        </div>
+        <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-light-tertiary text-light-on-tertiary">
+          <span class="w-2 h-2 rounded-full bg-light-secondary"></span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">MyChart Synced</span>
+        </div>
+      </div>
+
+      <!-- 4-Phase Patient Care Switcher -->
+      <nav aria-label="Patient Care Phases" class="px-4 pb-3">
+        <div class="grid grid-cols-4 gap-1 p-1 rounded bg-light-tertiary/60 border border-light-tertiary">
+          <a
+            href="../patient-outpatient/OutpatientSpineView.html"
+            class="text-center py-1.5 px-1 rounded text-light-inverse-primary hover:text-light-on-primary font-label text-label-sm transition-colors duration-state-change"
+          >
+            Outpatient
+          </a>
+          <a
+            href="../patient-preop/PreOpView.html"
+            class="text-center py-1.5 px-1 rounded text-light-inverse-primary hover:text-light-on-primary font-label text-label-sm transition-colors duration-state-change"
+          >
+            Pre-Op
+          </a>
+          <a
+            href="../patient-day-of-surgery/DayOfSurgeryView.html"
+            aria-current="page"
+            class="text-center py-1.5 px-1 rounded bg-light-secondary text-light-on-secondary font-label text-label-sm transition-colors duration-state-change"
+          >
+            Surgery
+          </a>
+          <a
+            href="../patient-postop/PostOpView.html"
+            class="text-center py-1.5 px-1 rounded text-light-inverse-primary hover:text-light-on-primary font-label text-label-sm transition-colors duration-state-change"
+          >
+            Post-Op
+          </a>
+        </div>
+      </nav>
+    </header>
+
+    <main class="flex-1 px-4 py-4 flex flex-col gap-4">
+
+      <!-- Live Surgical Day Status Card -->
+      <section class="bg-light-primary text-light-on-primary rounded-md p-4 flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-2">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-inverse-primary">Jan 12, 2027 · Gibbon OR-3</span>
+          <span class="px-2.5 py-0.5 rounded-full bg-light-secondary text-light-on-secondary font-label text-label-sm">In PACU Recovery</span>
+        </div>
+        <div>
+          <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-primary">L4–L5 Microdiscectomy</h1>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-inverse-primary">Procedure complete · Recovering smoothly</p>
+        </div>
+
+        <!-- 4-Step Live Tracker -->
+        <div class="grid grid-cols-4 gap-1.5 pt-1 text-center font-label text-label-sm">
+          <div class="py-1.5 px-1 rounded bg-light-tertiary text-light-on-tertiary">Check-In</div>
+          <div class="py-1.5 px-1 rounded bg-light-tertiary text-light-on-tertiary">Pre-Op</div>
+          <div class="py-1.5 px-1 rounded bg-light-tertiary text-light-on-tertiary">In OR-3</div>
+          <div class="py-1.5 px-1 rounded bg-light-secondary text-light-on-secondary font-semibold">PACU</div>
+        </div>
+      </section>
+
+      <!-- Companion & Family Updates -->
+      <article
+        data-component-id="card-elevated"
+        data-component-type="card"
+        data-component-variant="elevated"
+        class="bg-light-surface border border-light-outline-variant rounded-md p-4 flex flex-col gap-2.5"
+      >
+        <header class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-light-secondary text-title-md" aria-hidden="true">family_restroom</span>
+            <h2 data-design-text-token="title-md" class="font-headline text-title-md text-light-primary">Family &amp; Companion</h2>
+          </div>
+          <span class="px-2 py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm">SMS Active</span>
+        </header>
+        <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">
+          <strong class="text-light-on-surface">Jordan Vance (Spouse)</strong> · Waiting in Gibbon 4B Lounge. Next update when cleared for discharge.
+        </p>
+      </article>
+
+      <!-- Discharge Readiness Checklist -->
+      <article
+        data-component-id="card-action"
+        data-component-type="card"
+        data-component-variant="action"
+        class="bg-light-surface border border-light-outline-variant rounded-md p-4 flex flex-col gap-3"
+      >
+        <header class="flex items-center justify-between gap-2">
+          <div>
+            <h2 data-design-text-token="title-md" class="font-headline text-title-md text-light-primary">Discharge Readiness</h2>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Milestones before going home</p>
+          </div>
+          <span id="disch-pill" data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums px-2.5 py-0.5 rounded-full bg-light-primary-container text-light-on-primary-container">3 / 4</span>
+        </header>
+
+        <div class="flex flex-col gap-2">
+          <label class="flex items-center gap-3 p-2.5 rounded border border-light-outline-variant bg-light-surface-container-low cursor-pointer">
+            <input type="checkbox" checked onchange="updateDischCount()" class="disch-check rounded border-light-outline-variant text-light-secondary focus:ring-light-secondary">
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Tolerating sips &amp; oral pain meds</span>
+          </label>
+          <label class="flex items-center gap-3 p-2.5 rounded border border-light-outline-variant bg-light-surface-container-low cursor-pointer">
+            <input type="checkbox" checked onchange="updateDischCount()" class="disch-check rounded border-light-outline-variant text-light-secondary focus:ring-light-secondary">
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Walked 50 ft safely with PACU PT</span>
+          </label>
+          <label class="flex items-center gap-3 p-2.5 rounded border border-light-outline-variant bg-light-surface-container-low cursor-pointer">
+            <input type="checkbox" checked onchange="updateDischCount()" class="disch-check rounded border-light-outline-variant text-light-secondary focus:ring-light-secondary">
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Voiding cleared post-anesthesia</span>
+          </label>
+          <label class="flex items-center gap-3 p-2.5 rounded border border-light-outline-variant bg-light-surface cursor-pointer">
+            <input type="checkbox" onchange="updateDischCount()" class="disch-check rounded border-light-outline-variant text-light-secondary focus:ring-light-secondary">
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Discharge pickup at Gibbon Lobby</span>
+          </label>
+        </div>
+      </article>
+
+      <!-- Discharge Medication Reconciliation -->
+      <article
+        data-component-id="card-elevated"
+        data-component-type="card"
+        data-component-variant="elevated"
+        class="bg-light-surface border border-light-outline-variant rounded-md p-4 flex flex-col gap-3"
+      >
+        <div class="flex items-center gap-2">
+          <span class="material-symbols-outlined text-light-primary text-title-md" aria-hidden="true">medication</span>
+          <h2 data-design-text-token="title-md" class="font-headline text-title-md text-light-primary">Discharge Medications</h2>
+        </div>
+
+        <div class="flex flex-col divide-y divide-light-outline-variant">
+          <div class="py-2 flex items-center justify-between gap-2">
+            <div>
+              <p data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Acetaminophen 500 mg</p>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Every 6 hrs scheduled (first 72h)</p>
+            </div>
+            <span class="px-2 py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm">Start</span>
+          </div>
+
+          <div class="py-2 flex items-center justify-between gap-2">
+            <div>
+              <p data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Aspirin 81 mg</p>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Resume Post-Op Day 3 (Jan 15)</p>
+            </div>
+            <span class="px-2 py-0.5 rounded-full bg-light-warning-container text-light-on-warning-container font-label text-label-sm">Resume D3</span>
+          </div>
+        </div>
+      </article>
+
+      <!-- First 48-Hour Red-Flag Instructions -->
+      <section class="p-4 rounded-md bg-light-error-container text-light-on-error-container flex items-start gap-3">
+        <span class="material-symbols-outlined text-title-md mt-0.5" aria-hidden="true">emergency</span>
+        <div class="flex flex-col gap-1">
+          <h2 data-design-text-token="title-md" class="font-headline text-title-md">First 48-Hour Red Flags</h2>
+          <p data-design-text-token="body-md" class="font-body text-body-md">
+            Call Jefferson Spine Desk (<span class="font-mono text-mono-sm">215-955-6000</span>) immediately for fever &gt; 101°F, dressing saturation, or new leg weakness.
+          </p>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    function updateDischCount() {
+      const checks = document.querySelectorAll('.disch-check');
+      const done = Array.from(checks).filter(c => c.checked).length;
+      document.getElementById('disch-pill').textContent = `${done} / ${checks.length}`;
+    }
+  </script>
+</body>
+</html>

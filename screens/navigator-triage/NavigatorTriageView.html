@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MyJeffersonHealth — Nurse Navigator Triage</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Wix+Madefor+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased">
+  <div class="min-h-screen flex flex-col">
+
+    <!-- Shared Clinical Header Shell -->
+    <header class="bg-light-primary text-light-on-primary border-b border-light-tertiary sticky top-0 z-30">
+      <div class="max-w-[1440px] mx-auto px-page-margin h-16 flex items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded bg-light-secondary flex items-center justify-center text-light-on-secondary" aria-hidden="true">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2v20" />
+              <rect x="8" y="4" width="8" height="3" rx="1" />
+              <rect x="7" y="10.5" width="10" height="3" rx="1" />
+              <rect x="8" y="17" width="8" height="3" rx="1" />
+            </svg>
+          </div>
+          <div class="flex flex-col">
+            <span data-design-text-token="title-md" class="font-headline text-title-md text-light-on-primary leading-tight">MyJeffersonHealth</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-inverse-primary">Thomas Jefferson Spine Surgery</span>
+          </div>
+        </div>
+
+        <nav aria-label="Dashboard View Switcher" class="flex items-center bg-light-primary-container/15 p-1 rounded border border-light-tertiary">
+          <a
+            href="../surgeon-command/SurgeonView.html"
+            class="inline-flex items-center gap-2 px-4 py-1.5 rounded text-light-inverse-primary hover:text-light-on-primary font-label transition-colors duration-state-change"
+          >
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">medical_services</span>
+            <span data-design-text-token="label-md" class="text-label-md">Surgeon View</span>
+          </a>
+          <a
+            href="../navigator-triage/NavigatorTriageView.html"
+            aria-current="page"
+            class="inline-flex items-center gap-2 px-4 py-1.5 rounded bg-light-secondary text-light-on-secondary font-label transition-colors duration-state-change"
+          >
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">support_agent</span>
+            <span data-design-text-token="label-md" class="text-label-md">Navigator Triage</span>
+          </a>
+          <a
+            href="../patient-outpatient/OutpatientSpineView.html"
+            class="inline-flex items-center gap-2 px-4 py-1.5 rounded text-light-inverse-primary hover:text-light-on-primary font-label transition-colors duration-state-change"
+          >
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">personal_injury</span>
+            <span data-design-text-token="label-md" class="text-label-md">Patient Phases</span>
+          </a>
+        </nav>
+
+        <div class="hidden md:flex items-center gap-4">
+          <div class="flex items-center gap-2 text-light-inverse-primary">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">calendar_today</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums">Dec 21, 2026</span>
+          </div>
+          <div class="h-4 w-px bg-light-tertiary"></div>
+          <div class="flex items-center gap-2">
+            <span class="inline-block w-2 h-2 rounded-full bg-light-secondary"></span>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-primary">Spine Desk · Ext. 4412</span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 max-w-[1440px] w-full mx-auto px-page-margin py-gutter-lg flex flex-col gap-gutter-lg">
+
+      <!-- Coordinator Context & Action Strip -->
+      <section class="flex flex-col md:flex-row md:items-center justify-between gap-gutter-md pb-gutter-md border-b border-light-outline-variant">
+        <div class="flex flex-col gap-1">
+          <div class="flex flex-wrap items-center gap-3">
+            <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-primary text-balance">
+              Nurse Navigator Triage — Spine Care Coordination
+            </h1>
+            <span
+              data-component-id="badge-status"
+              data-component-type="badge"
+              data-component-variant="status"
+              role="status"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-light-primary-container text-light-on-primary-container font-label"
+            >
+              <span data-design-text-token="label-sm" class="text-label-sm">Live Triage Queue</span>
+            </span>
+          </div>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">
+            Outside Imaging Record Chasing · Visit Rescheduling · Patient Symptom Escalations
+          </p>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <button
+            data-component-id="button-with-icon"
+            data-component-type="button"
+            data-component-variant="with-icon"
+            type="button"
+            onclick="batchHoldNotice()"
+            class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-light-secondary text-light-on-secondary font-label hover:bg-light-secondary-container transition-colors duration-state-change"
+          >
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">forward_to_inbox</span>
+            <span data-design-text-token="label-lg" class="text-label-lg">Send Hold Notices (3)</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Top Glanceable Coordinator Metrics -->
+      <section aria-label="Coordinator Workload Metrics" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md items-stretch">
+        <article
+          data-component-id="card-elevated"
+          data-component-type="card"
+          data-component-variant="elevated"
+          class="h-full bg-light-surface border border-light-outline-variant rounded-md p-5 flex flex-col justify-between gap-2"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Visits to Reschedule</span>
+            <span class="material-symbols-outlined text-light-error text-title-md" aria-hidden="true">event_repeat</span>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span id="nav-resched-count" data-design-text-token="mono-lg" class="font-mono text-mono-lg tabular-nums text-light-error">3</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-error">No Imaging &lt; 5d</span>
+          </div>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Hold office visit until scan booked</p>
+        </article>
+
+        <article
+          data-component-id="card-elevated"
+          data-component-type="card"
+          data-component-variant="elevated"
+          class="h-full bg-light-surface border border-light-outline-variant rounded-md p-5 flex flex-col justify-between gap-2"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Outside PACS Pulls</span>
+            <span class="material-symbols-outlined text-light-secondary text-title-md" aria-hidden="true">cloud_download</span>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span data-design-text-token="mono-lg" class="font-mono text-mono-lg tabular-nums text-light-secondary">4</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">2 Pending CD/Link</span>
+          </div>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">External MRI &amp; CT imports</p>
+        </article>
+
+        <article
+          data-component-id="card-elevated"
+          data-component-type="card"
+          data-component-variant="elevated"
+          class="h-full bg-light-surface border border-light-outline-variant rounded-md p-5 flex flex-col justify-between gap-2"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Symptom Escalations</span>
+            <span class="material-symbols-outlined text-light-warning text-title-md" aria-hidden="true">clinical_notes</span>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span data-design-text-token="mono-lg" class="font-mono text-mono-lg tabular-nums text-light-primary">2</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-warning">1 Urgent · 1 Call</span>
+          </div>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">MyChart red-flag triage</p>
+        </article>
+
+        <article
+          data-component-id="card-elevated"
+          data-component-type="card"
+          data-component-variant="elevated"
+          class="h-full bg-light-surface border border-light-outline-variant rounded-md p-5 flex flex-col justify-between gap-2"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">PAT &amp; Meds Cleared</span>
+            <span class="material-symbols-outlined text-light-success text-title-md" aria-hidden="true">verified</span>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span data-design-text-token="mono-lg" class="font-mono text-mono-lg tabular-nums text-light-secondary">9</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-success">Pre-Op Ready</span>
+          </div>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Anticoagulant holds confirmed</p>
+        </article>
+      </section>
+
+      <!-- Main 12-Column Clinical Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+
+        <!-- Left 7 Columns: Coordinator Action Queue + Outside PACS Pulls -->
+        <div class="lg:col-span-7 flex flex-col gap-gutter-lg">
+
+          <!-- Unready Visits & Rescheduling Queue -->
+          <article
+            data-component-id="card-elevated"
+            data-component-type="card"
+            data-component-variant="elevated"
+            class="bg-light-surface border border-light-outline-variant rounded-md p-6 flex flex-col gap-4"
+          >
+            <header class="flex items-center justify-between gap-4">
+              <div>
+                <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-primary">Visit Hold &amp; Reschedule Queue</h2>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Patients missing required imaging before upcoming clinic appointments</p>
+              </div>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-error">3 Action Required</span>
+            </header>
+
+            <div class="w-full overflow-x-auto border border-light-outline-variant rounded">
+              <div
+                data-component-id="table-interactive"
+                data-component-type="table"
+                data-component-variant="interactive"
+                class="w-full"
+              >
+                <table class="w-full text-left border-collapse">
+                  <thead>
+                    <tr class="border-b border-light-outline-variant bg-light-surface-container-low">
+                      <th scope="col" class="px-3 py-3 text-light-on-surface-variant font-label">
+                        <span data-design-text-token="label-md" class="text-label-md">Patient</span>
+                      </th>
+                      <th scope="col" class="px-3 py-3 text-light-on-surface-variant font-label">
+                        <span data-design-text-token="label-md" class="text-label-md">Appt</span>
+                      </th>
+                      <th scope="col" class="px-3 py-3 text-light-on-surface-variant font-label">
+                        <span data-design-text-token="label-md" class="text-label-md">Missing Item</span>
+                      </th>
+                      <th scope="col" class="px-3 py-3 text-light-on-surface-variant font-label">
+                        <span data-design-text-token="label-md" class="text-label-md">Outreach</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-light-outline-variant">
+                    <tr onclick="selectNavPatient(0, this)" aria-selected="true" class="nav-row bg-light-tertiary-container cursor-pointer transition-colors duration-state-change">
+                      <td class="px-3 py-3.5 font-body text-light-on-surface">
+                        <span data-design-text-token="label-lg" class="font-label text-label-lg">Elena Vance (54F)</span>
+                      </td>
+                      <td class="px-3 py-3.5 font-mono tabular-nums text-light-secondary">
+                        <span data-design-text-token="mono-sm" class="text-mono-sm">Dec 22</span>
+                      </td>
+                      <td class="px-3 py-3.5 font-body text-light-on-surface-variant">
+                        <span data-design-text-token="body-md" class="text-body-md">Lumbar MRI w/o Contrast</span>
+                      </td>
+                      <td class="px-3 py-3.5">
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-error-container text-light-on-error-container font-label">
+                          <span data-design-text-token="label-sm" class="text-label-sm">Hold Needed</span>
+                        </span>
+                      </td>
+                    </tr>
+
+                    <tr onclick="selectNavPatient(1, this)" aria-selected="false" class="nav-row hover:bg-light-surface-container-low cursor-pointer transition-colors duration-state-change">
+                      <td class="px-3 py-3.5 font-body text-light-on-surface">
+                        <span data-design-text-token="label-lg" class="font-label text-label-lg">Sarah Jenkins (47F)</span>
+                      </td>
+                      <td class="px-3 py-3.5 font-mono tabular-nums text-light-on-surface">
+                        <span data-design-text-token="mono-sm" class="text-mono-sm">Dec 23</span>
+                      </td>
+                      <td class="px-3 py-3.5 font-body text-light-on-surface-variant">
+                        <span data-design-text-token="body-md" class="text-body-md">6-Wk AP/Lat X-Ray</span>
+                      </td>
+                      <td class="px-3 py-3.5">
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-warning-container text-light-on-warning-container font-label">
+                          <span data-design-text-token="label-sm" class="text-label-sm">Call Pending</span>
+                        </span>
+                      </td>
+                    </tr>
+
+                    <tr onclick="selectNavPatient(2, this)" aria-selected="false" class="nav-row hover:bg-light-surface-container-low cursor-pointer transition-colors duration-state-change">
+                      <td class="px-3 py-3.5 font-body text-light-on-surface">
+                        <span data-design-text-token="label-lg" class="font-label text-label-lg">Priya Nair (41F)</span>
+                      </td>
+                      <td class="px-3 py-3.5 font-mono tabular-nums text-light-on-surface">
+                        <span data-design-text-token="mono-sm" class="text-mono-sm">Dec 26</span>
+                      </td>
+                      <td class="px-3 py-3.5 font-body text-light-on-surface-variant">
+                        <span data-design-text-token="body-md" class="text-body-md">Cervical Flex/Ext X-Ray</span>
+                      </td>
+                      <td class="px-3 py-3.5">
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-primary-container text-light-on-primary-container font-label">
+                          <span data-design-text-token="label-sm" class="text-label-sm">Portal Sent</span>
+                        </span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </article>
+
+          <!-- Outside Imaging & Record Chasing -->
+          <article
+            data-component-id="card-elevated"
+            data-component-type="card"
+            data-component-variant="elevated"
+            class="bg-light-surface border border-light-outline-variant rounded-md p-6 flex flex-col gap-4"
+          >
+            <header class="flex items-center justify-between gap-4">
+              <div>
+                <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-primary">Outside Imaging &amp; PACS Pulls</h2>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">External facility scans requested for Jefferson PACS import</p>
+              </div>
+            </header>
+
+            <div class="flex flex-col gap-3">
+              <div class="p-4 rounded border border-light-outline-variant bg-light-surface-container-low flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <p data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">David Chen · Lumbar MRI (Nov 2026)</p>
+                  <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Source: Main Line Health Radiology · PACS Push Requested</p>
+                </div>
+                <button
+                  type="button"
+                  onclick="markPacsReceived(this)"
+                  class="shrink-0 px-3.5 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-tertiary transition-colors duration-state-change"
+                >
+                  Mark In PACS
+                </button>
+              </div>
+
+              <div class="p-4 rounded border border-light-outline-variant bg-light-surface-container-low flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <p data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Marcus Sterling · Cervical CT</p>
+                  <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Source: Penn Medicine · Uploaded via MyChart PowerShare</p>
+                </div>
+                <span class="shrink-0 px-3 py-1 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm">Verified in PACS</span>
+              </div>
+            </div>
+          </article>
+
+        </div>
+
+        <!-- Right 5 Columns: Coordinator Action Drawer + Symptom Escalations -->
+        <div class="lg:col-span-5 flex flex-col gap-gutter-lg">
+
+          <!-- Coordinator Action Panel -->
+          <article
+            data-component-id="card-action"
+            data-component-type="card"
+            data-component-variant="action"
+            class="bg-light-surface border border-light-outline-variant rounded-md p-6 flex flex-col gap-4"
+          >
+            <header class="flex items-start justify-between gap-3">
+              <div>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-secondary">Coordinator Action</span>
+                <h2 id="nav-detail-name" data-design-text-token="headline-md" class="font-headline text-headline-md text-light-primary mt-0.5">Elena Vance (54F)</h2>
+                <p id="nav-detail-meta" data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Appt: Dec 22 at 09:00 AM · Dr. Marcus Thorne</p>
+              </div>
+            </header>
+
+            <div class="p-4 rounded bg-light-error-container text-light-on-error-container flex flex-col gap-1.5">
+              <p data-design-text-token="label-lg" class="font-label text-label-lg">Visit Hold Protocol Active</p>
+              <p id="nav-detail-reason" data-design-text-token="body-md" class="font-body text-body-md">
+                Lumbar MRI has not been obtained. Contact patient to prevent wasted clinic trip and schedule Jefferson Radiology slot first.
+              </p>
+            </div>
+
+            <div class="flex flex-col gap-2.5">
+              <button
+                id="nav-hold-btn"
+                type="button"
+                onclick="sendHoldNotice()"
+                class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-light-secondary text-light-on-secondary font-label hover:bg-light-secondary-container transition-colors duration-state-change"
+              >
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">notifications_active</span>
+                <span data-design-text-token="label-md" class="text-label-md">Send "Do Not Come In" MyChart Alert</span>
+              </button>
+
+              <button
+                id="nav-resched-btn"
+                type="button"
+                onclick="proposeNewDate()"
+                class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-light-surface text-light-primary border border-light-outline-variant font-label hover:bg-light-surface-container-low transition-colors duration-state-change"
+              >
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">event_repeat</span>
+                <span data-design-text-token="label-md" class="text-label-md">Reschedule Visit to Dec 29</span>
+              </button>
+            </div>
+          </article>
+
+          <!-- Incoming Patient Symptom Escalations -->
+          <article
+            data-component-id="card-elevated"
+            data-component-type="card"
+            data-component-variant="elevated"
+            class="bg-light-surface border border-light-outline-variant rounded-md p-6 flex flex-col gap-4"
+          >
+            <header class="flex items-center justify-between gap-2">
+              <div>
+                <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-primary">Symptom Triage Inbox</h2>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">MyChart patient-reported escalations</p>
+              </div>
+              <span class="px-2.5 py-0.5 rounded-full bg-light-warning-container text-light-on-warning-container font-label text-label-sm">2 Open</span>
+            </header>
+
+            <div class="flex flex-col gap-3">
+              <div class="p-3.5 rounded border border-light-error/30 bg-light-error-container/25 flex flex-col gap-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Marcus Sterling · POD 2</span>
+                  <span class="px-2 py-0.5 rounded-full bg-light-error-container text-light-on-error-container font-label text-label-sm">Urgent</span>
+                </div>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Reported fever 101.4°F via MyChart. Escalated to Dr. Thorne &amp; on-call PA.</p>
+              </div>
+
+              <div class="p-3.5 rounded border border-light-outline-variant bg-light-surface-container-low flex flex-col gap-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Robert Alverez · Pre-Op</span>
+                  <span class="px-2 py-0.5 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm">Callback</span>
+                </div>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Clarifying Clopidogrel hold date before Jan 12 fusion.</p>
+              </div>
+            </div>
+          </article>
+
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const navPatients = [
+      {
+        name: 'Elena Vance (54F)',
+        meta: 'Appt: Dec 22 at 09:00 AM · Dr. Marcus Thorne',
+        reason: 'Lumbar MRI has not been obtained. Contact patient to prevent wasted clinic trip and schedule Jefferson Radiology slot first.'
+      },
+      {
+        name: 'Sarah Jenkins (47F)',
+        meta: 'Appt: Dec 23 at 13:15 PM · Post-Op 6 Wk',
+        reason: '6-Week Lumbar AP/Lateral X-Ray not yet completed. Hold clinic arrival until radiograph is scheduled.'
+      },
+      {
+        name: 'Priya Nair (41F)',
+        meta: 'Appt: Dec 26 at 14:30 PM · Post-Op 3 Mo',
+        reason: 'Cervical Flexion/Extension X-Ray pending. Portal reminder sent; follow up by phone if unbooked by Dec 24.'
+      }
+    ];
+
+    function selectNavPatient(idx, row) {
+      document.querySelectorAll('.nav-row').forEach(r => {
+        r.setAttribute('aria-selected', 'false');
+        r.className = 'nav-row hover:bg-light-surface-container-low cursor-pointer transition-colors duration-state-change';
+      });
+      row.setAttribute('aria-selected', 'true');
+      row.className = 'nav-row bg-light-tertiary-container cursor-pointer transition-colors duration-state-change';
+
+      const p = navPatients[idx];
+      document.getElementById('nav-detail-name').textContent = p.name;
+      document.getElementById('nav-detail-meta').textContent = p.meta;
+      document.getElementById('nav-detail-reason').textContent = p.reason;
+    }
+
+    function sendHoldNotice() {
+      const btn = document.getElementById('nav-hold-btn');
+      btn.disabled = true;
+      btn.className = 'w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-light-success-container text-light-on-success-container font-label cursor-default';
+      btn.innerHTML = '<span class="material-symbols-outlined text-title-md" aria-hidden="true">check_circle</span><span data-design-text-token="label-md" class="text-label-md">Hold Alert Sent via MyChart</span>';
+    }
+
+    function proposeNewDate() {
+      const btn = document.getElementById('nav-resched-btn');
+      btn.disabled = true;
+      btn.className = 'w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-light-primary-container text-light-on-primary-container font-label cursor-default';
+      btn.innerHTML = '<span class="material-symbols-outlined text-title-md" aria-hidden="true">event_available</span><span data-design-text-token="label-md" class="text-label-md">Reschedule Offer Sent (Dec 29)</span>';
+    }
+
+    function markPacsReceived(btn) {
+      btn.disabled = true;
+      btn.className = 'shrink-0 px-3 py-1 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm cursor-default';
+      btn.textContent = 'Verified in PACS';
+    }
+
+    function batchHoldNotice() {
+      sendHoldNotice();
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,104 @@
+package edu.jefferson.spine.audit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import edu.jefferson.spine.identity.PatientProvisionedEvent;
+import edu.jefferson.spine.identity.SpineUserPrincipal;
+import edu.jefferson.spine.support.AbstractWebIntegrationTest;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.authentication.event.AuthenticationFailureBadCredentialsEvent;
+import org.springframework.security.authentication.event.InteractiveAuthenticationSuccessEvent;
+import org.springframework.security.authentication.event.LogoutSuccessEvent;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.authorization.event.AuthorizationDeniedEvent;
+import org.springframework.security.core.Authentication;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Integration tests verifying {@code REQUIRES_NEW} audit persistence and non-PHI allowlisting
+ * across {@link AuditService} and {@link SecurityAuditListener}.
+ */
+class AuditServiceTest extends AbstractWebIntegrationTest {
+
+    @Autowired
+    private AuditService auditService;
+
+    @Autowired
+    private AuditEventRepository auditEventRepository;
+
+    @Autowired
+    private SecurityAuditListener securityAuditListener;
+
+    @Autowired
+    private TransactionTemplate tx;
+
+    @Test
+    void commitsAuditEventEvenWhenOuterTransactionRollsBack() {
+        tx.executeWithoutResult(status -> {
+            auditService.record(
+                    AuditEventType.LOGIN_FAILURE,
+                    "https://fhir.epic.com/interconnect-fhir-oauth/oauth2",
+                    "unknown-actor",
+                    null,
+                    null,
+                    null,
+                    "127.0.0.1",
+                    Map.of(
+                            "reasonCode", "missing_patient_context",
+                            "access_token", "MUST_BE_STRIPPED",
+                            "id_token", "MUST_BE_STRIPPED"));
+            status.setRollbackOnly();
+        });
+
+        assertThat(auditEventRepository.findAll()).singleElement().satisfies(event -> {
+            assertThat(event.getEventType()).isEqualTo(AuditEventType.LOGIN_FAILURE);
+            assertThat(event.getDetails())
+                    .containsEntry("reasonCode", "missing_patient_context")
+                    .doesNotContainKey("access_token")
+                    .doesNotContainKey("id_token");
+        });
+    }
+
+    @Test
+    void listenerRecordsSecurityLifecycleAndProvisioningEventsWithoutTokens() {
+        UUID patientId = jdbcTemplate.queryForObject("""
+                INSERT INTO patients (id, fhir_patient_id, mrn_system, mrn_value, display_name, created_at, updated_at, created_by, updated_by)
+                VALUES (?, 'fhir-audit-1', 'urn:oid:jefferson', 'MRN-AUD', 'Elena Vance', now(), now(), 'system', 'system')
+                RETURNING id
+                """, UUID.class, UUID.randomUUID());
+        assertThat(patientId).isNotNull();
+
+        SpineUserPrincipal principal = SpineUserPrincipal.forMockPersona(
+                patientId, "fhir-audit-1", "actor-sub-1", SpineUserPrincipal.ROLE_PATIENT, "Elena Vance");
+        Authentication auth =
+                UsernamePasswordAuthenticationToken.authenticated(principal, null, principal.getAuthorities());
+
+        securityAuditListener.onPatientProvisioned(new PatientProvisionedEvent(
+                patientId,
+                "fhir-audit-1",
+                "https://issuer.example",
+                "actor-sub-1",
+                "Patient/fhir-audit-1",
+                "ROLE_PATIENT"));
+        securityAuditListener.onLoginSuccess(new InteractiveAuthenticationSuccessEvent(auth, getClass()));
+        securityAuditListener.onLoginFailure(
+                new AuthenticationFailureBadCredentialsEvent(auth, new BadCredentialsException("secret-token")));
+        securityAuditListener.onAccessDenied(
+                new AuthorizationDeniedEvent<>(() -> auth, new Object(), new AuthorizationDecision(false)));
+        securityAuditListener.onLogoutSuccess(new LogoutSuccessEvent(auth));
+
+        assertThat(auditEventRepository.findAll())
+                .extracting(AuditEventEntity::getEventType)
+                .containsExactlyInAnyOrder(
+                        AuditEventType.PATIENT_PROVISIONED,
+                        AuditEventType.LOGIN_SUCCESS,
+                        AuditEventType.LOGIN_FAILURE,
+                        AuditEventType.ACCESS_DENIED,
+                        AuditEventType.LOGOUT);
+    }
+}

@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AxisSpine — Patient Recovery View</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Wix+Madefor+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased">
+  <div class="min-h-screen flex flex-col">
+
+    <!-- Shared Clinical Header Shell -->
+    <header class="bg-light-primary text-light-on-primary border-b border-light-tertiary sticky top-0 z-30">
+      <div class="max-w-[1440px] mx-auto px-page-margin h-16 flex items-center justify-between gap-gutter-md">
+        <!-- Brand Mark -->
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded bg-light-secondary flex items-center justify-center text-light-on-secondary" aria-hidden="true">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2v20" />
+              <rect x="8" y="4" width="8" height="3" rx="1" />
+              <rect x="7" y="10.5" width="10" height="3" rx="1" />
+              <rect x="8" y="17" width="8" height="3" rx="1" />
+            </svg>
+          </div>
+          <div class="flex flex-col">
+            <span data-design-text-token="title-md" class="font-headline text-title-md text-light-on-primary leading-tight">AxisSpine</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-inverse-primary">Clinical Spine Suite</span>
+          </div>
+        </div>
+
+        <!-- Unified View Switcher -->
+        <nav aria-label="Dashboard View Switcher" class="flex items-center bg-light-primary-container/15 p-1 rounded border border-light-tertiary">
+          <a
+            href="../patient-recovery/PatientView.html"
+            aria-current="page"
+            class="inline-flex items-center gap-2 px-4 py-1.5 rounded bg-light-secondary text-light-on-secondary font-label transition-colors duration-state-change"
+          >
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">personal_injury</span>
+            <span data-design-text-token="label-md" class="text-label-md">Patient View</span>
+          </a>
+          <a
+            href="../surgeon-command/SurgeonView.html"
+            class="inline-flex items-center gap-2 px-4 py-1.5 rounded text-light-inverse-primary hover:text-light-on-primary font-label transition-colors duration-state-change"
+          >
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">medical_services</span>
+            <span data-design-text-token="label-md" class="text-label-md">Surgeon View</span>
+          </a>
+        </nav>
+
+        <!-- Shared Clinical Metadata -->
+        <div class="hidden md:flex items-center gap-4">
+          <div class="flex items-center gap-2 text-light-inverse-primary">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">calendar_today</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums">Dec 21, 2026</span>
+          </div>
+          <div class="h-4 w-px bg-light-tertiary"></div>
+          <div class="flex items-center gap-2">
+            <span class="inline-block w-2 h-2 rounded-full bg-light-secondary"></span>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-primary">Spine Desk · Ext. 4412</span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Clinical Workspace -->
+    <main class="flex-1 max-w-[1440px] w-full mx-auto px-page-margin py-gutter-lg flex flex-col gap-gutter-lg">
+
+      <!-- Patient Context & Primary Action Strip -->
+      <section class="flex flex-col md:flex-row md:items-center justify-between gap-gutter-md pb-gutter-md border-b border-light-outline-variant">
+        <div class="flex flex-col gap-1">
+          <div class="flex flex-wrap items-center gap-3">
+            <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-primary text-balance">
+              Elena Vance — Post-Op Recovery
+            </h1>
+            <!-- COMPONENT: badge-success -->
+            <span
+              data-component-id="badge-success"
+              data-component-type="badge"
+              data-component-variant="success"
+              role="status"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-light-success-container text-light-on-success-container font-label"
+            >
+              <span data-design-text-token="label-sm" class="text-label-sm">On Track</span>
+            </span>
+          </div>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">
+            L4–L5 Microdiscectomy · <span class="font-mono text-mono-sm tabular-nums text-light-primary">Post-Op Day 12</span> · Attending: Dr. Marcus Thorne, MD
+          </p>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <!-- COMPONENT: button-with-icon -->
+          <button
+            data-component-id="button-with-icon"
+            data-component-type="button"
+            data-component-variant="with-icon"
+            type="button"
+            onclick="document.getElementById('pain-log-panel').scrollIntoView({ behavior: 'smooth' });"
+            class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-light-secondary text-light-on-secondary font-label hover:bg-light-secondary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-secondary transition-colors duration-state-change"
+          >
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">add_circle</span>
+            <span data-design-text-token="label-lg" class="text-label-lg">Log Pain Score</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Top Glanceable Recovery Metrics -->
+      <section aria-label="Recovery Summary Metrics" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md items-stretch">
+        <!-- Metric 1: Recovery Milestone Progress -->
+        <article
+          data-component-id="card-elevated"
+          data-component-type="card"
+          data-component-variant="elevated"
+          class="h-full bg-light-surface border border-light-outline-variant rounded-md p-5 flex flex-col justify-between gap-3"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Recovery Progress</span>
+            <span class="material-symbols-outlined text-light-secondary text-title-md" aria-hidden="true">trending_up</span>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span data-design-text-token="mono-lg" class="font-mono text-mono-lg tabular-nums text-light-secondary">68%</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Phase 2 of 3</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-light-surface-container-high overflow-hidden">
+            <div class="h-full bg-light-secondary rounded-full" style="width: 68%;"></div>
+          </div>
+        </article>
+
+        <!-- Metric 2: Current Pain Score -->
+        <article
+          data-component-id="card-elevated"
+          data-component-type="card"
+          data-component-variant="elevated"
+          class="h-full bg-light-surface border border-light-outline-variant rounded-md p-5 flex flex-col justify-between gap-3"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Current Pain Score</span>
+            <span class="material-symbols-outlined text-light-primary text-title-md" aria-hidden="true">vital_signs</span>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span id="metric-pain-value" data-design-text-token="mono-lg" class="font-mono text-mono-lg tabular-nums text-light-primary">3 / 10</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-success">-2 pts vs. Day 5</span>
+          </div>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Mild incision soreness only</p>
+        </article>
+
+        <!-- Metric 3: Daily Mobility Goal -->
+        <article
+          data-component-id="card-elevated"
+          data-component-type="card"
+          data-component-variant="elevated"
+          class="h-full bg-light-surface border border-light-outline-variant rounded-md p-5 flex flex-col justify-between gap-3"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Daily Ambulation</span>
+            <span class="material-symbols-outlined text-light-primary text-title-md" aria-hidden="true">directions_walk</span>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span data-design-text-token="mono-lg" class="font-mono text-mono-lg tabular-nums text-light-primary">28 / 30</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">min today</span>
+          </div>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">2 unassisted walks completed</p>
+        </article>
+
+        <!-- Metric 4: Next Follow-Up -->
+        <article
+          data-component-id="card-elevated"
+          data-component-type="card"
+          data-component-variant="elevated"
+          class="h-full bg-light-surface border border-light-outline-variant rounded-md p-5 flex flex-col justify-between gap-3"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Next Follow-Up</span>
+            <span class="material-symbols-outlined text-light-secondary text-title-md" aria-hidden="true">event</span>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span data-design-text-token="mono-lg" class="font-mono text-mono-lg tabular-nums text-light-secondary">Dec 28</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant">10:00 AM</span>
+          </div>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Sutures check &amp; Spine Clinic</p>
+        </article>
+      </section>
+
+      <!-- Main 12-Column Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+
+        <!-- Left 7 Columns: Pain Tracking + Recovery Milestones -->
+        <div class="lg:col-span-7 flex flex-col gap-gutter-lg">
+
+          <!-- Pain Tracking Card -->
+          <article
+            id="pain-log-panel"
+            data-component-id="card-elevated"
+            data-component-type="card"
+            data-component-variant="elevated"
+            class="bg-light-surface border border-light-outline-variant rounded-md p-6 flex flex-col gap-5"
+          >
+            <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-primary">Pain Tracking &amp; Intensity Trend</h2>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">14-day post-operative pain score trajectory (0–10 VAS)</p>
+              </div>
+              <div class="inline-flex items-center bg-light-surface-container-low p-1 rounded border border-light-outline-variant" role="tablist" aria-label="Pain chart range">
+                <button type="button" onclick="setPainRange('14d', this)" class="pain-tab px-3 py-1 rounded bg-light-primary text-light-on-primary font-label text-label-sm transition-colors duration-state-change">14 Days</button>
+                <button type="button" onclick="setPainRange('7d', this)" class="pain-tab px-3 py-1 rounded text-light-on-surface-variant hover:text-light-primary font-label text-label-sm transition-colors duration-state-change">7 Days</button>
+              </div>
+            </header>
+
+            <!-- Crisp SVG Pain Trend Chart -->
+            <div class="w-full bg-light-surface-container-low border border-light-outline-variant rounded p-4">
+              <svg id="pain-chart-svg" viewBox="0 0 640 200" class="w-full h-48 overflow-visible" role="img" aria-label="Post-operative pain trend chart decreasing from 7 out of 10 on Day 1 to 3 out of 10 on Day 12">
+                <!-- Horizontal Gridlines -->
+                <g stroke="#C4C6CE" stroke-dasharray="3 3" stroke-width="1">
+                  <line x1="36" y1="20" x2="620" y2="20" />
+                  <line x1="36" y1="60" x2="620" y2="60" />
+                  <line x1="36" y1="100" x2="620" y2="100" />
+                  <line x1="36" y1="140" x2="620" y2="140" />
+                  <line x1="36" y1="180" x2="620" y2="180" />
+                </g>
+                <!-- Y-Axis Labels -->
+                <g fill="#44474D" font-family="Red Hat Mono, monospace" font-size="11" text-anchor="end">
+                  <text x="28" y="24">10</text>
+                  <text x="28" y="64">7.5</text>
+                  <text x="28" y="104">5.0</text>
+                  <text x="28" y="144">2.5</text>
+                  <text x="28" y="184">0</text>
+                </g>
+                <!-- Area Fill -->
+                <path id="pain-area" d="M 48,68 L 100,68 L 152,84 L 204,84 L 256,100 L 308,100 L 360,116 L 412,116 L 464,132 L 516,132 L 568,132 L 610,132 L 610,180 L 48,180 Z" fill="#0050CC" fill-opacity="0.08" />
+                <!-- Electric Blue Trend Line -->
+                <path id="pain-line" d="M 48,68 L 100,68 L 152,84 L 204,84 L 256,100 L 308,100 L 360,116 L 412,116 L 464,132 L 516,132 L 568,132 L 610,132" fill="none" stroke="#0050CC" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+                <!-- Data Nodes -->
+                <g id="pain-dots" fill="#FFFFFF" stroke="#0050CC" stroke-width="2.5">
+                  <circle cx="48" cy="68" r="4" />
+                  <circle cx="100" cy="68" r="4" />
+                  <circle cx="152" cy="84" r="4" />
+                  <circle cx="204" cy="84" r="4" />
+                  <circle cx="256" cy="100" r="4" />
+                  <circle cx="308" cy="100" r="4" />
+                  <circle cx="360" cy="116" r="4" />
+                  <circle cx="412" cy="116" r="4" />
+                  <circle cx="464" cy="132" r="4" />
+                  <circle cx="516" cy="132" r="4" />
+                  <circle cx="568" cy="132" r="4" />
+                  <circle cx="610" cy="132" r="5" fill="#0050CC" />
+                </g>
+                <!-- X-Axis Labels -->
+                <g fill="#44474D" font-family="Red Hat Mono, monospace" font-size="11" text-anchor="middle">
+                  <text x="48" y="198">D1</text>
+                  <text x="152" y="198">D3</text>
+                  <text x="256" y="198">D5</text>
+                  <text x="360" y="198">D7</text>
+                  <text x="464" y="198">D9</text>
+                  <text x="568" y="198">D11</text>
+                  <text x="610" y="198" fill="#0050CC" font-weight="600">Today</text>
+                </g>
+              </svg>
+            </div>
+
+            <!-- Interactive Quick Pain Entry -->
+            <div class="pt-3 border-t border-light-outline-variant flex flex-col gap-3">
+              <div class="flex items-center justify-between gap-2">
+                <span data-design-text-token="label-md" class="font-label text-label-md text-light-primary">Quick Log Today's Pain (0 = None, 10 = Severe)</span>
+                <span id="pain-save-feedback" data-design-text-token="label-sm" class="font-label text-label-sm text-light-success hidden">Entry recorded</span>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Select pain score 1 to 10">
+                  <button type="button" onclick="selectPainScore(1)" class="pain-btn w-8 h-8 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-mono text-mono-sm tabular-nums hover:border-light-secondary">1</button>
+                  <button type="button" onclick="selectPainScore(2)" class="pain-btn w-8 h-8 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-mono text-mono-sm tabular-nums hover:border-light-secondary">2</button>
+                  <button type="button" onclick="selectPainScore(3)" class="pain-btn w-8 h-8 rounded border border-light-secondary bg-light-secondary text-light-on-secondary font-mono text-mono-sm tabular-nums">3</button>
+                  <button type="button" onclick="selectPainScore(4)" class="pain-btn w-8 h-8 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-mono text-mono-sm tabular-nums hover:border-light-secondary">4</button>
+                  <button type="button" onclick="selectPainScore(5)" class="pain-btn w-8 h-8 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-mono text-mono-sm tabular-nums hover:border-light-secondary">5</button>
+                  <button type="button" onclick="selectPainScore(6)" class="pain-btn w-8 h-8 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-mono text-mono-sm tabular-nums hover:border-light-secondary">6</button>
+                  <button type="button" onclick="selectPainScore(7)" class="pain-btn w-8 h-8 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-mono text-mono-sm tabular-nums hover:border-light-secondary">7</button>
+                  <button type="button" onclick="selectPainScore(8)" class="pain-btn w-8 h-8 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-mono text-mono-sm tabular-nums hover:border-light-secondary">8</button>
+                  <button type="button" onclick="selectPainScore(9)" class="pain-btn w-8 h-8 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-mono text-mono-sm tabular-nums hover:border-light-secondary">9</button>
+                  <button type="button" onclick="selectPainScore(10)" class="pain-btn w-8 h-8 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-mono text-mono-sm tabular-nums hover:border-light-secondary">10</button>
+                </div>
+                <!-- COMPONENT: button-primary -->
+                <button
+                  data-component-id="button-primary"
+                  data-component-type="button"
+                  data-component-variant="primary"
+                  type="button"
+                  onclick="savePainScore()"
+                  class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-light-primary text-light-on-primary font-label hover:bg-light-tertiary transition-colors duration-state-change"
+                >
+                  <span data-design-text-token="label-md" class="text-label-md">Save Score</span>
+                </button>
+              </div>
+            </div>
+          </article>
+
+          <!-- Recovery Milestones Timeline -->
+          <article
+            data-component-id="card-elevated"
+            data-component-type="card"
+            data-component-variant="elevated"
+            class="bg-light-surface border border-light-outline-variant rounded-md p-6 flex flex-col gap-5"
+          >
+            <header class="flex items-center justify-between gap-4">
+              <div>
+                <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-primary">Recovery Milestones</h2>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Structured 6-week lumbar microdiscectomy progression</p>
+              </div>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-secondary">3 of 5 Active/Done</span>
+            </header>
+
+            <ol class="flex flex-col divide-y divide-light-outline-variant">
+              <li class="py-3.5 flex items-center justify-between gap-4">
+                <div class="flex items-start gap-3">
+                  <span class="material-symbols-outlined text-light-success text-title-md mt-0.5" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">check_circle</span>
+                  <div>
+                    <p data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Inpatient Assisted Ambulation</p>
+                    <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Day 1 · Cleared hall walk with physical therapy</p>
+                  </div>
+                </div>
+                <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" class="inline-flex items-center px-2.5 py-1 rounded-full bg-light-success-container text-light-on-success-container font-label">
+                  <span data-design-text-token="label-sm" class="text-label-sm">Completed</span>
+                </span>
+              </li>
+
+              <li class="py-3.5 flex items-center justify-between gap-4">
+                <div class="flex items-start gap-3">
+                  <span class="material-symbols-outlined text-light-success text-title-md mt-0.5" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">check_circle</span>
+                  <div>
+                    <p data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Dressing Transition &amp; Dry Incision</p>
+                    <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Day 5 · Steri-Strips intact, no erythema</p>
+                  </div>
+                </div>
+                <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" class="inline-flex items-center px-2.5 py-1 rounded-full bg-light-success-container text-light-on-success-container font-label">
+                  <span data-design-text-token="label-sm" class="text-label-sm">Completed</span>
+                </span>
+              </li>
+
+              <li class="py-3.5 flex items-center justify-between gap-4 bg-light-tertiary-container/50 -mx-3 px-3 rounded">
+                <div class="flex items-start gap-3">
+                  <span class="material-symbols-outlined text-light-secondary text-title-md mt-0.5" aria-hidden="true">radio_button_checked</span>
+                  <div>
+                    <p data-design-text-token="title-md" class="font-title text-title-md text-light-primary">15-Min Unassisted Walks (2x Daily)</p>
+                    <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Day 12 (Current) · Maintain neutral spine posture</p>
+                  </div>
+                </div>
+                <span data-component-id="badge-status" data-component-type="badge" data-component-variant="status" class="inline-flex items-center px-2.5 py-1 rounded-full bg-light-primary-container text-light-on-primary-container font-label">
+                  <span data-design-text-token="label-sm" class="text-label-sm">In Progress</span>
+                </span>
+              </li>
+
+              <li class="py-3.5 flex items-center justify-between gap-4">
+                <div class="flex items-start gap-3">
+                  <span class="material-symbols-outlined text-light-on-surface-variant text-title-md mt-0.5" aria-hidden="true">schedule</span>
+                  <div>
+                    <p data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Outpatient Physical Therapy Initiation</p>
+                    <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Week 4 · Core stabilization &amp; gentle nerve glides</p>
+                  </div>
+                </div>
+                <span class="inline-flex items-center px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant font-label">
+                  <span data-design-text-token="label-sm" class="text-label-sm">Upcoming</span>
+                </span>
+              </li>
+
+              <li class="py-3.5 flex items-center justify-between gap-4">
+                <div class="flex items-start gap-3">
+                  <span class="material-symbols-outlined text-light-on-surface-variant text-title-md mt-0.5" aria-hidden="true">schedule</span>
+                  <div>
+                    <p data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">6-Week Radiograph &amp; Activity Clearance</p>
+                    <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Week 6 · Review with Dr. Marcus Thorne</p>
+                  </div>
+                </div>
+                <span class="inline-flex items-center px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant font-label">
+                  <span data-design-text-token="label-sm" class="text-label-sm">Upcoming</span>
+                </span>
+              </li>
+            </ol>
+          </article>
+
+        </div>
+
+        <!-- Right 5 Columns: Care Instructions + Medication & Red Flags -->
+        <div class="lg:col-span-5 flex flex-col gap-gutter-lg">
+
+          <!-- Today's Care Instructions -->
+          <article
+            data-component-id="card-action"
+            data-component-type="card"
+            data-component-variant="action"
+            class="bg-light-surface border border-light-outline-variant rounded-md p-6 flex flex-col gap-5"
+          >
+            <header class="flex items-center justify-between gap-3">
+              <div>
+                <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-primary">Today's Care Instructions</h2>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Daily post-operative protocol</p>
+              </div>
+              <span id="care-progress-pill" data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums px-2.5 py-1 rounded-full bg-light-primary-container text-light-on-primary-container">2 / 4 Done</span>
+            </header>
+
+            <div class="flex flex-col gap-2.5">
+              <label class="flex items-start gap-3 p-3 rounded border border-light-outline-variant bg-light-surface-container-low cursor-pointer hover:border-light-secondary transition-colors duration-state-change">
+                <input type="checkbox" checked onchange="updateCareCount()" class="care-check mt-0.5 rounded border-light-outline-variant text-light-secondary focus:ring-light-secondary">
+                <div class="flex-1 flex flex-col gap-0.5">
+                  <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Morning incision inspection</span>
+                  <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">08:00 AM · Confirm dry, closed, no warmth</span>
+                </div>
+              </label>
+
+              <label class="flex items-start gap-3 p-3 rounded border border-light-outline-variant bg-light-surface-container-low cursor-pointer hover:border-light-secondary transition-colors duration-state-change">
+                <input type="checkbox" checked onchange="updateCareCount()" class="care-check mt-0.5 rounded border-light-outline-variant text-light-secondary focus:ring-light-secondary">
+                <div class="flex-1 flex flex-col gap-0.5">
+                  <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">15-minute level-ground walk</span>
+                  <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">09:30 AM · Supportive footwear, no incline</span>
+                </div>
+              </label>
+
+              <label class="flex items-start gap-3 p-3 rounded border border-light-outline-variant bg-light-surface cursor-pointer hover:border-light-secondary transition-colors duration-state-change">
+                <input type="checkbox" onchange="updateCareCount()" class="care-check mt-0.5 rounded border-light-outline-variant text-light-secondary focus:ring-light-secondary">
+                <div class="flex-1 flex flex-col gap-0.5">
+                  <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Log-roll transfer &amp; lumbar brace</span>
+                  <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">All Day · Wear brace when upright &gt; 10 min</span>
+                </div>
+              </label>
+
+              <label class="flex items-start gap-3 p-3 rounded border border-light-outline-variant bg-light-surface cursor-pointer hover:border-light-secondary transition-colors duration-state-change">
+                <input type="checkbox" onchange="updateCareCount()" class="care-check mt-0.5 rounded border-light-outline-variant text-light-secondary focus:ring-light-secondary">
+                <div class="flex-1 flex flex-col gap-0.5">
+                  <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Evening cold compress</span>
+                  <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">07:00 PM · 15 min max with barrier cloth</span>
+                </div>
+              </label>
+            </div>
+
+            <!-- Movement Restriction Callout -->
+            <div class="p-3.5 rounded bg-light-tertiary-container border border-light-outline-variant flex items-start gap-3">
+              <span class="material-symbols-outlined text-light-primary text-title-md mt-0.5" aria-hidden="true">info</span>
+              <div>
+                <p data-design-text-token="label-md" class="font-label text-label-md text-light-primary">BLT Precautions Active</p>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-tertiary-container">No bending at the waist, lifting over 10 lbs, or twisting the torso until Week 6 clearance.</p>
+              </div>
+            </div>
+          </article>
+
+          <!-- Medication & Red-Flag Guidance -->
+          <article
+            data-component-id="card-elevated"
+            data-component-type="card"
+            data-component-variant="elevated"
+            class="bg-light-surface border border-light-outline-variant rounded-md p-6 flex flex-col gap-4"
+          >
+            <header>
+              <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-primary">Medication &amp; Safety</h2>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Active post-op regimen</p>
+            </header>
+
+            <div class="flex flex-col divide-y divide-light-outline-variant">
+              <div class="py-2.5 flex items-center justify-between gap-3">
+                <div>
+                  <p data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Acetaminophen 500 mg</p>
+                  <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Every 6 hours as needed</p>
+                </div>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-secondary">Next: 02:00 PM</span>
+              </div>
+              <div class="py-2.5 flex items-center justify-between gap-3">
+                <div>
+                  <p data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Gabapentin 300 mg</p>
+                  <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Once nightly at bedtime</p>
+                </div>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant">09:30 PM</span>
+              </div>
+            </div>
+
+            <div class="p-3.5 rounded bg-light-error-container text-light-on-error-container flex items-start gap-3">
+              <span class="material-symbols-outlined text-title-md mt-0.5" aria-hidden="true">warning</span>
+              <div class="flex-1">
+                <p data-design-text-token="label-md" class="font-label text-label-md">When to Contact Spine Desk</p>
+                <p data-design-text-token="body-md" class="font-body text-body-md">Call immediately for fever &gt; 101°F, incision drainage, or new leg numbness/weakness.</p>
+              </div>
+            </div>
+          </article>
+
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    let selectedPain = 3;
+
+    function selectPainScore(val) {
+      selectedPain = val;
+      document.querySelectorAll('.pain-btn').forEach((btn, idx) => {
+        const active = (idx + 1) === val;
+        btn.className = active
+          ? 'pain-btn w-8 h-8 rounded border border-light-secondary bg-light-secondary text-light-on-secondary font-mono text-mono-sm tabular-nums'
+          : 'pain-btn w-8 h-8 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-mono text-mono-sm tabular-nums hover:border-light-secondary';
+      });
+    }
+
+    function savePainScore() {
+      const metric = document.getElementById('metric-pain-value');
+      const feedback = document.getElementById('pain-save-feedback');
+      if (metric) metric.textContent = `${selectedPain} / 10`;
+      if (feedback) {
+        feedback.classList.remove('hidden');
+        setTimeout(() => feedback.classList.add('hidden'), 2500);
+      }
+    }
+
+    function updateCareCount() {
+      const checks = document.querySelectorAll('.care-check');
+      const done = Array.from(checks).filter(c => c.checked).length;
+      const pill = document.getElementById('care-progress-pill');
+      if (pill) pill.textContent = `${done} / ${checks.length} Done`;
+    }
+
+    function setPainRange(range, btn) {
+      document.querySelectorAll('.pain-tab').forEach(tab => {
+        tab.className = 'pain-tab px-3 py-1 rounded text-light-on-surface-variant hover:text-light-primary font-label text-label-sm transition-colors duration-state-change';
+      });
+      btn.className = 'pain-tab px-3 py-1 rounded bg-light-primary text-light-on-primary font-label text-label-sm transition-colors duration-state-change';
+
+      const line = document.getElementById('pain-line');
+      const area = document.getElementById('pain-area');
+      if (range === '7d') {
+        line.setAttribute('d', 'M 48,100 L 140,100 L 232,116 L 324,116 L 416,132 L 508,132 L 610,132');
+        area.setAttribute('d', 'M 48,100 L 140,100 L 232,116 L 324,116 L 416,132 L 508,132 L 610,132 L 610,180 L 48,180 Z');
+      } else {
+        line.setAttribute('d', 'M 48,68 L 100,68 L 152,84 L 204,84 L 256,100 L 308,100 L 360,116 L 412,116 L 464,132 L 516,132 L 568,132 L 610,132');
+        area.setAttribute('d', 'M 48,68 L 100,68 L 152,84 L 204,84 L 256,100 L 308,100 L 360,116 L 412,116 L 464,132 L 516,132 L 568,132 L 610,132 L 610,180 L 48,180 Z');
+      }
+    }
+  </script>
+</body>
+</html>

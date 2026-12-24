@@ -1,0 +1,20 @@
+{
+  "resourceType": "Patient",
+  "id": "eSandboxNoMrn001",
+  "identifier": [
+    {
+      "use": "secondary",
+      "system": "urn:oid:1.2.840.114350.1.13.861.1.7.2.698084",
+      "value": "E123456"
+    }
+  ],
+  "name": [
+    {
+      "use": "usual",
+      "family": "Lopez",
+      "given": ["Camila"]
+    }
+  ],
+  "gender": "female",
+  "birthDate": "1987-09-12"
+}

@@ -1,0 +1,54 @@
+# AGENTS.md
+
+Engineering standards, documentation requirements, null-safety rules, and security guardrails for the **MyJeffersonHealth Spine Surgery Dashboard** (`edu.jefferson.spine`).
+
+## Project Scope & Preserved Assets
+
+- Hybrid architecture combining **Epic FHIR R4** reads (via HAPI FHIR client) with **local PostgreSQL** persistence for app-owned clinical workflows, identity linking, and append-only auditing.
+- Base Java package: `edu.jefferson.spine`.
+- **Keep untouched**: `tailwind.config.js`, `DESIGN.md`, `FEASIBILITY_AND_ARCHITECTURE.md`, and `screens/**`. Wrap `tailwind.config.js` from `tailwind.app.config.js` rather than editing it.
+
+## Javadoc Standards (Mandatory)
+
+Every public service, FHIR gateway, entity, repository method with non-trivial contracts, DTO/record, and view model MUST include clean Javadoc that passes `maven-javadoc-plugin` doclint with zero errors and covers these three areas:
+
+1. **Data Provenance** — Explicitly identify the source of truth for data returned, accepted, or stored:
+   - Live from **Epic FHIR R4 API** (name the resource and search/read interaction, e.g., `GET /Patient/{id}`).
+   - Stored **locally in PostgreSQL** (name the table/column ownership).
+   - **Cached/refreshed locally** from Epic (e.g., `patients.display_name` stored locally and refreshed whenever the FHIR `Patient` resource is fetched).
+2. **Thrown Exceptions (`@throws`)** — Document every checked and meaningful runtime exception along with the exact condition that triggers it (for example: `FhirUnauthorizedException` on upstream Epic HTTP `401`, `OAuth2AuthenticationException` on missing top-level `"patient"` claim, or domain/constraint failures).
+3. **Method Preconditions** — Explicitly document preconditions that cannot be enforced cleanly by Java's type system (for example: required authenticated role or session principal, required Spring profile, transaction propagation expectations such as `REQUIRES_NEW`, or numeric/format invariants such as non-empty MRN pairs).
+
+## Null-Safety (JSpecify + NullAway)
+
+- Every package under `edu.jefferson.spine` MUST contain a `package-info.java` annotated with `@org.jspecify.annotations.NullMarked` (JSpecify `@NullMarked` does **not** cascade to subpackages).
+- Use `org.jspecify.annotations.Nullable` **exclusively**. Never introduce `javax.annotation.Nullable`, `jakarta.annotation.Nullable`, or JetBrains `@Nullable`.
+- Prefer `Optional<T>` for normal absence on repository and service lookups. Use `@Nullable` where framework, JPA entity, or JTE template contracts require nullable values.
+- All production and test Java code MUST compile cleanly under **Error Prone + NullAway** (`JSpecifyMode=true`, `AnnotatedPackages=edu.jefferson.spine`, `HandleTestAssertionLibraries=true`).
+
+## Formatting, Linting & Architecture Guardrails
+
+- **Spotless (Palantir Java Format)** — 4-space indentation, unused imports removed, trailing whitespace trimmed, newline at EOF. Run `./mvnw spotless:apply` when formatting changes; `spotless:check` runs during `./mvnw verify`.
+- **Error Prone + NullAway** — Configured in `maven-compiler-plugin`, scoped to `edu.jefferson.spine` so JTE-generated template classes under `gg.jte.generated.*` are excluded. JDK 25 `--add-exports` flags live in `.mvn/jvm.config`.
+- **ArchUnit** — Enforced automatically in the test suite (`ArchitectureRulesTest`):
+  - Every package under `edu.jefferson.spine` has `@NullMarked`.
+  - Only `org.jspecify.annotations.Nullable` is used for nullability.
+  - Controllers in the `/patient/**` namespace never accept a client-supplied `patientId` path or query parameter.
+  - Controllers never invoke HAPI FHIR `IGenericClient` directly (route through gateway/service classes).
+- **Javadoc (`maven-javadoc-plugin`)** — Doclint runs cleanly with zero errors.
+
+## Healthcare Security, Privacy & Clinical Safety
+
+- **No PHI, tokens, or secrets in logs/audits/errors**: Never serialize `OAuth2User`, `OidcIdToken`, access/refresh tokens, client secrets, or raw clinical payloads into logs, `/login?error=...` redirects, or `audit_events.details`. Use an explicit allowlist of IDs and codes.
+- **Patient identity isolation**: Resolve the active patient strictly from the server-side `SpineUserPrincipal` (keyed on the OAuth2 token response's top-level `"patient"` claim, never `id_token.sub`, to preserve MyChart proxy safety). Record `actor_subject`/`actor_fhir_user` separately from `patient_id` in `audit_events`.
+- **Clinical safety**: Never auto-compute anticoagulant/medication holds solely from FHIR `MedicationRequest` records; Pre-Op holds require a clinician-verified plan.
+- **Orthogonal profiles**: Keep environment profiles (`prod` default vs. `dev`) separate from auth/FHIR profiles (`epic` default vs. `mock`). Never allow `mock` outside `dev`.
+- **CSP & HTMX**: Maintain `Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'` and `X-Frame-Options: DENY`. Keep JavaScript in external `/js/*.js` files (no inline `<script>` or `onclick="..."` handlers in `.jte` templates).
+
+## TDD & Standard Commands
+
+Follow Red-Green-Refactor (unit tests + WireMock FHIR client tests + `MockMvcTester`/Jsoup request tests against cached Testcontainers PostgreSQL):
+
+- Fast test loop: `./mvnw test -Dskip.frontend=true`
+- Format code: `./mvnw spotless:apply`
+- Full verification (frontend build, JTE precompile, Error Prone + NullAway, Spotless check, ArchUnit, tests, Javadoc doclint): `./mvnw verify`

@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MyJeffersonHealth Spine — Pain Management &amp; Meds</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Wix+Madefor+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased">
+  <div class="min-h-screen flex flex-col max-w-md mx-auto bg-light-background">
+
+    <!-- Contextual Detail Header -->
+    <header class="bg-light-primary text-light-on-primary border-b border-light-tertiary sticky top-0 z-30">
+      <div class="px-4 py-3 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <a
+            href="../patient-outpatient/OutpatientSpineView.html"
+            aria-label="Back to Outpatient Spine Health"
+            class="w-8 h-8 rounded bg-light-tertiary/70 hover:bg-light-tertiary flex items-center justify-center text-light-on-primary transition-colors duration-state-change"
+          >
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span>
+          </a>
+          <div class="flex flex-col">
+            <h1 data-design-text-token="title-md" class="font-headline text-title-md text-light-on-primary leading-tight">Pain Management</h1>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-inverse-primary">Procedures, Relief &amp; Medications</span>
+          </div>
+        </div>
+        <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-light-tertiary text-light-on-tertiary">
+          <span class="w-2 h-2 rounded-full bg-light-secondary"></span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">MyChart</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 px-4 py-4 flex flex-col gap-4">
+
+      <!-- Upcoming Pain Management Appointment -->
+      <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-light-surface border border-light-outline-variant rounded-md p-4 flex flex-col gap-3">
+        <header class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-light-secondary text-title-md" aria-hidden="true">event</span>
+            <h2 data-design-text-token="title-md" class="font-headline text-title-md text-light-primary">Next Pain Visit</h2>
+          </div>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-secondary">Jan 14 · 09:15 AM</span>
+        </header>
+        <div class="flex flex-col gap-0.5">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Dr. S. Patel, MD — Jefferson Pain Center</span>
+          <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">833 Chestnut St, Suite 610 · Repeat TFESI eval</span>
+        </div>
+        <footer class="pt-2 border-t border-light-outline-variant flex items-center justify-between gap-2">
+          <a
+            href="https://maps.google.com/?q=833+Chestnut+St+Suite+610+Philadelphia+PA"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-low text-light-primary font-label text-label-sm"
+          >
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">location_on</span>
+            <span>Open in Maps</span>
+          </a>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-success">Confirmed</span>
+        </footer>
+      </article>
+
+      <!-- Procedures & Symptom Relief -->
+      <section class="flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-2">
+          <h2 data-design-text-token="title-md" class="font-headline text-title-md text-light-primary">Procedures &amp; Relief</h2>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">2 Completed</span>
+        </div>
+
+        <!-- Procedure 1 -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-light-surface border border-light-outline-variant rounded-md p-4 flex flex-col gap-3">
+          <header class="flex items-start justify-between gap-2">
+            <div class="flex flex-col">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary">L4–L5 Transforaminal Epidural (TFESI)</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant">Nov 18 · Dr. S. Patel</span>
+            </div>
+            <span class="px-2.5 py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm shrink-0">60% Relief</span>
+          </header>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="p-2.5 rounded bg-light-surface-container-low border border-light-outline-variant">
+              <span data-design-text-token="label-sm" class="block font-label text-label-sm text-light-on-surface-variant">Pain Delta</span>
+              <span data-design-text-token="mono-sm" class="block font-mono text-mono-sm tabular-nums text-light-primary">8/10 → 3/10</span>
+            </div>
+            <div class="p-2.5 rounded bg-light-surface-container-low border border-light-outline-variant">
+              <span data-design-text-token="label-sm" class="block font-label text-label-sm text-light-on-surface-variant">Duration</span>
+              <span data-design-text-token="mono-sm" class="block font-mono text-mono-sm text-light-secondary">3 Weeks</span>
+            </div>
+          </div>
+          <div class="flex flex-col gap-1.5">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Current Status:</span>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button type="button" onclick="setProcStatus(this, 'Still Active')" class="proc-btn py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm">Still Active</button>
+              <button type="button" onclick="setProcStatus(this, 'Wore Off')" class="proc-btn py-1.5 px-2 rounded border border-light-secondary bg-light-secondary text-light-on-secondary font-label text-label-sm">Wore Off</button>
+              <button type="button" onclick="setProcStatus(this, 'No Relief')" class="proc-btn py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm">No Relief</button>
+            </div>
+          </div>
+        </article>
+
+        <!-- Procedure 2 -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-light-surface border border-light-outline-variant rounded-md p-4 flex flex-col gap-2.5">
+          <header class="flex items-start justify-between gap-2">
+            <div class="flex flex-col">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary">Diagnostic L4–L5 Medial Branch Block</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant">Oct 04 · Dr. S. Patel</span>
+            </div>
+            <span class="px-2.5 py-0.5 rounded-full bg-light-warning-container text-light-on-warning-container font-label text-label-sm shrink-0">20% Relief</span>
+          </header>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">
+            Minimal axial relief lasting 2 days; shifted focus to radicular nerve root injection.
+          </p>
+        </article>
+      </section>
+
+      <!-- Medications Tried & Relief Tracker -->
+      <section class="bg-light-surface border border-light-outline-variant rounded-md p-4 flex flex-col gap-3">
+        <header class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-light-primary text-title-md" aria-hidden="true">medication</span>
+            <h2 data-design-text-token="title-md" class="font-headline text-title-md text-light-primary">Medications Tried</h2>
+          </div>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">4 Logged</span>
+        </header>
+
+        <div class="flex flex-col gap-2.5">
+          <!-- Med 1 -->
+          <div class="p-3 rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary">Gabapentin 300 mg TID</span>
+              <button type="button" onclick="cycleMedRelief(this)" class="px-2.5 py-0.5 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm shrink-0">Partial Relief</button>
+            </div>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Reduces nighttime leg tingling (~35%); mild morning grogginess.</span>
+          </div>
+
+          <!-- Med 2 -->
+          <div class="p-3 rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary">Methylprednisolone Dosepak</span>
+              <button type="button" onclick="cycleMedRelief(this)" class="px-2.5 py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm shrink-0">Significant</button>
+            </div>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">70% relief during 6-day taper; symptoms returned after completion.</span>
+          </div>
+
+          <!-- Med 3 -->
+          <div class="p-3 rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary">Meloxicam 15 mg Daily</span>
+              <button type="button" onclick="cycleMedRelief(this)" class="px-2.5 py-0.5 rounded-full bg-light-warning-container text-light-on-warning-container font-label text-label-sm shrink-0">Minimal (10%)</button>
+            </div>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Discontinued after 14 days due to mild GI upset.</span>
+          </div>
+
+          <!-- Med 4 -->
+          <div class="p-3 rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary">Cyclobenzaprine 5 mg QHS</span>
+              <button type="button" onclick="cycleMedRelief(this)" class="px-2.5 py-0.5 rounded-full bg-light-error-container text-light-on-error-container font-label text-label-sm shrink-0">No Relief</button>
+            </div>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Sedating without meaningful change in leg or back pain.</span>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    function setProcStatus(btn, label) {
+      const group = btn.parentElement;
+      group.querySelectorAll('.proc-btn').forEach(b => {
+        b.className = 'proc-btn py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm';
+      });
+      btn.className = 'proc-btn py-1.5 px-2 rounded border border-light-secondary bg-light-secondary text-light-on-secondary font-label text-label-sm';
+    }
+
+    const medStates = [
+      { text: 'Significant', cls: 'px-2.5 py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm shrink-0' },
+      { text: 'Partial Relief', cls: 'px-2.5 py-0.5 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm shrink-0' },
+      { text: 'Minimal (10%)', cls: 'px-2.5 py-0.5 rounded-full bg-light-warning-container text-light-on-warning-container font-label text-label-sm shrink-0' },
+      { text: 'No Relief', cls: 'px-2.5 py-0.5 rounded-full bg-light-error-container text-light-on-error-container font-label text-label-sm shrink-0' }
+    ];
+
+    function cycleMedRelief(btn) {
+      const idx = medStates.findIndex(s => s.text === btn.textContent.trim());
+      const next = medStates[(idx + 1) % medStates.length];
+      btn.textContent = next.text;
+      btn.className = next.cls;
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Dev (mock) + Tailwind" type="CompoundRunConfigurationType">
+    <toRun name="SpineDashboard (dev,mock)" type="SpringBootApplicationConfigurationType" />
+    <toRun name="Tailwind Watch" type="MavenRunConfiguration" />
+    <method v="2" />
+  </configuration>
+</component>

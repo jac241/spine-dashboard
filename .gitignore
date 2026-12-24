@@ -1,0 +1,18 @@
+# Build & tooling caches
+target/
+jte-classes/
+.frontend-tools/
+node_modules/
+
+# IDE & OS
+.idea/
+*.iml
+.DS_Store
+*.log
+
+# Local secrets & environment overrides
+.env
+.env.*
+!.env.example
+application-local.properties
+application-local.yml

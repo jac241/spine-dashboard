@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MyJeffersonHealth Spine — Outpatient Spine Health</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Wix+Madefor+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased">
+  <div class="min-h-screen flex flex-col max-w-md mx-auto bg-light-background">
+
+    <!-- Shared Mobile MyJeffersonHealth Spine Header -->
+    <header class="bg-light-primary text-light-on-primary border-b border-light-tertiary sticky top-0 z-30">
+      <div class="px-4 pt-3 pb-2.5 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded bg-light-secondary flex items-center justify-center text-light-on-secondary" aria-hidden="true">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2v20" />
+              <rect x="8" y="4" width="8" height="3" rx="1" />
+              <rect x="7" y="10.5" width="10" height="3" rx="1" />
+              <rect x="8" y="17" width="8" height="3" rx="1" />
+            </svg>
+          </div>
+          <div class="flex flex-col">
+            <span data-design-text-token="title-md" class="font-headline text-title-md text-light-on-primary leading-tight">MyJeffersonHealth</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-inverse-primary">Spine Care · Outpatient</span>
+          </div>
+        </div>
+        <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-light-tertiary text-light-on-tertiary">
+          <span class="w-2 h-2 rounded-full bg-light-secondary"></span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">MyChart Synced</span>
+        </div>
+      </div>
+
+      <!-- 3-Phase Patient Care Switcher -->
+      <nav aria-label="Patient Care Phases" class="px-4 pb-3">
+        <div class="grid grid-cols-3 gap-1 p-1 rounded bg-light-tertiary/60 border border-light-tertiary">
+          <a
+            href="../patient-outpatient/OutpatientSpineView.html"
+            aria-current="page"
+            class="text-center py-1.5 px-2 rounded bg-light-secondary text-light-on-secondary font-label text-label-sm transition-colors duration-state-change"
+          >
+            Outpatient
+          </a>
+          <a
+            href="../patient-preop/PreOpView.html"
+            class="text-center py-1.5 px-2 rounded text-light-inverse-primary hover:text-light-on-primary font-label text-label-sm transition-colors duration-state-change"
+          >
+            Pre-Op
+          </a>
+          <a
+            href="../patient-postop/PostOpView.html"
+            class="text-center py-1.5 px-2 rounded text-light-inverse-primary hover:text-light-on-primary font-label text-label-sm transition-colors duration-state-change"
+          >
+            Post-Op
+          </a>
+        </div>
+      </nav>
+    </header>
+
+    <main class="flex-1 px-4 py-4 flex flex-col gap-4">
+
+      <!-- Patient Status Banner -->
+      <section class="bg-light-surface border border-light-outline-variant rounded-md p-4 flex flex-col gap-2">
+        <div class="flex items-center justify-between gap-2">
+          <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-primary">Elena Vance</h1>
+          <span data-component-id="badge-status" data-component-type="badge" data-component-variant="status" class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-primary-container text-light-on-primary-container font-label">
+            <span data-design-text-token="label-sm" class="text-label-sm">Non-Op Care</span>
+          </span>
+        </div>
+        <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">
+          Lumbar Radiculopathy Evaluation · Not currently scheduled for surgery
+        </p>
+      </section>
+
+      <!-- Spine Surgeon Appointment -->
+      <article
+        data-component-id="card-action"
+        data-component-type="card"
+        data-component-variant="action"
+        class="bg-light-surface border border-light-outline-variant rounded-md p-4 flex flex-col gap-3"
+      >
+        <header class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-light-secondary text-title-md" aria-hidden="true">medical_services</span>
+            <h2 data-design-text-token="title-md" class="font-headline text-title-md text-light-primary">Spine Surgeon Visit</h2>
+          </div>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-secondary">Jan 6 · 10:30 AM</span>
+        </header>
+        <div class="flex flex-col gap-1">
+          <p data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Dr. Marcus Thorne, MD — Jefferson Spine</p>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">111 S. 11th St, Suite 400 · Follow-up &amp; MRI review</p>
+        </div>
+        <footer class="pt-2 border-t border-light-outline-variant flex items-center justify-between gap-2">
+          <a
+            href="https://maps.google.com/?q=111+S+11th+St+Suite+400+Philadelphia+PA"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-low text-light-primary font-label text-label-sm hover:bg-light-surface-container transition-colors duration-state-change"
+          >
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">location_on</span>
+            <span>Open in Maps</span>
+          </a>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-success">MyChart PreCheck-In</span>
+        </footer>
+      </article>
+
+      <!-- Physical Therapy (PT) Tracker -->
+      <article
+        data-component-id="card-elevated"
+        data-component-type="card"
+        data-component-variant="elevated"
+        class="bg-light-surface border border-light-outline-variant rounded-md p-4 flex flex-col gap-3"
+      >
+        <header class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-light-primary text-title-md" aria-hidden="true">physical_therapy</span>
+            <h2 data-design-text-token="title-md" class="font-headline text-title-md text-light-primary">Physical Therapy</h2>
+          </div>
+          <span class="inline-flex items-center px-2 py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm">Active · 6 Visits</span>
+        </header>
+
+        <div class="grid grid-cols-2 gap-2.5 text-left">
+          <div class="p-2.5 rounded bg-light-surface-container-low border border-light-outline-variant">
+            <span data-design-text-token="label-sm" class="block font-label text-label-sm text-light-on-surface-variant">Set Up &amp; Clinic</span>
+            <span data-design-text-token="body-md" class="block font-body text-body-md text-light-on-surface font-semibold">Yes · Moss-Magee PT</span>
+          </div>
+          <div class="p-2.5 rounded bg-light-surface-container-low border border-light-outline-variant">
+            <span data-design-text-token="label-sm" class="block font-label text-label-sm text-light-on-surface-variant">Frequency</span>
+            <span data-design-text-token="mono-sm" class="block font-mono text-mono-sm text-light-primary">2x / week (6 wks)</span>
+          </div>
+          <div class="p-2.5 rounded bg-light-surface-container-low border border-light-outline-variant">
+            <span data-design-text-token="label-sm" class="block font-label text-label-sm text-light-on-surface-variant">Modality</span>
+            <span data-design-text-token="body-md" class="block font-body text-body-md text-light-on-surface">McKenzie &amp; Core</span>
+          </div>
+          <div class="p-2.5 rounded bg-light-surface-container-low border border-light-outline-variant">
+            <span data-design-text-token="label-sm" class="block font-label text-label-sm text-light-on-surface-variant">Last Visit Relief</span>
+            <span id="pt-improve-label" data-design-text-token="body-md" class="block font-body text-body-md text-light-secondary font-semibold">+40% Relief</span>
+          </div>
+        </div>
+
+        <!-- Ongoing PT Relief Check-In -->
+        <div class="p-3 rounded bg-light-tertiary-container border border-light-outline-variant flex flex-col gap-2">
+          <div class="flex items-center justify-between gap-2">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-primary">Are you still feeling relief after PT?</span>
+            <span id="pt-checkin-status" data-design-text-token="label-sm" class="font-label text-label-sm text-light-secondary">Check-In</span>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button type="button" onclick="setPtResponse('Still Helping', this)" class="pt-resp-btn py-1.5 px-2 rounded border border-light-secondary bg-light-secondary text-light-on-secondary font-label text-label-sm">Still Helping</button>
+            <button type="button" onclick="setPtResponse('Wearing Off', this)" class="pt-resp-btn py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm">Wearing Off</button>
+            <button type="button" onclick="setPtResponse('No Relief', this)" class="pt-resp-btn py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm">No Relief</button>
+          </div>
+        </div>
+
+        <footer class="pt-2 border-t border-light-outline-variant flex items-center justify-between gap-2">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Last visit: Dec 18 (Epic Synced)</span>
+          <a
+            href="../patient-outpatient-pt/PhysicalTherapyView.html"
+            class="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-light-primary text-light-on-primary font-label text-label-sm hover:bg-light-tertiary transition-colors duration-state-change"
+          >
+            <span>Log &amp; History</span>
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">arrow_forward</span>
+          </a>
+        </footer>
+      </article>
+
+      <!-- Pain Management Procedures -->
+      <article
+        data-component-id="card-elevated"
+        data-component-type="card"
+        data-component-variant="elevated"
+        class="bg-light-surface border border-light-outline-variant rounded-md p-4 flex flex-col gap-3"
+      >
+        <header class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-light-secondary text-title-md" aria-hidden="true">vaccines</span>
+            <h2 data-design-text-token="title-md" class="font-headline text-title-md text-light-primary">Pain Management</h2>
+          </div>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant">Next: Jan 14</span>
+        </header>
+
+        <div class="p-3 rounded bg-light-tertiary-container border border-light-outline-variant flex flex-col gap-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary">L4–L5 Epidural Steroid Injection</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant">Nov 18</span>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1">
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-tertiary-container">Improvement: <strong class="text-light-primary">60% reduction</strong></span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-secondary">Duration: 3 wks</span>
+          </div>
+        </div>
+
+        <footer class="pt-2 border-t border-light-outline-variant flex items-center justify-between gap-2">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">2 procedures · 4 meds logged</span>
+          <a
+            href="../patient-outpatient-pain/PainManagementView.html"
+            class="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-light-primary text-light-on-primary font-label text-label-sm hover:bg-light-tertiary transition-colors duration-state-change"
+          >
+            <span>Procedures &amp; Meds</span>
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">arrow_forward</span>
+          </a>
+        </footer>
+      </article>
+
+      <!-- Detailed Symptom & Radiculopathy Tracker -->
+      <article
+        data-component-id="card-action"
+        data-component-type="card"
+        data-component-variant="action"
+        class="bg-light-surface border border-light-outline-variant rounded-md p-4 flex flex-col gap-3.5"
+      >
+        <header class="flex items-center justify-between gap-2">
+          <div>
+            <h2 data-design-text-token="title-md" class="font-headline text-title-md text-light-primary">Symptom &amp; Pain Mapper</h2>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">2 painted regions · 70% Back / 30% Left Leg</p>
+          </div>
+          <span id="outpatient-pain-badge" data-design-text-token="mono-md" class="font-mono text-mono-md tabular-nums px-2.5 py-1 rounded bg-light-primary-container text-light-on-primary-container shrink-0 whitespace-nowrap">6 / 10</span>
+        </header>
+
+        <!-- Primary Distribution -->
+        <div class="flex flex-col gap-1.5">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Active Symptom Drawings</span>
+          <div class="grid grid-cols-1 gap-2">
+            <div class="p-2.5 rounded bg-light-surface-container-low border border-light-outline-variant flex items-center justify-between gap-2">
+              <div class="flex flex-col">
+                <span data-design-text-token="label-md" class="font-label text-label-md text-light-primary">Aching Low Back</span>
+                <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Worse after activity · Improves w/ ice</span>
+              </div>
+              <span data-design-text-token="mono-md" class="font-mono text-mono-md tabular-nums text-light-secondary shrink-0">70%</span>
+            </div>
+            <div class="p-2.5 rounded bg-light-surface-container-low border border-light-outline-variant flex items-center justify-between gap-2">
+              <div class="flex flex-col">
+                <span data-design-text-token="label-md" class="font-label text-label-md text-light-primary">Left Leg Shooting to Foot</span>
+                <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Improves leaning forward</span>
+              </div>
+              <span data-design-text-token="mono-md" class="font-mono text-mono-md tabular-nums text-light-warning shrink-0">30%</span>
+            </div>
+          </div>
+        </div>
+
+        <footer class="pt-2 border-t border-light-outline-variant flex items-center justify-between gap-2">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Draw &amp; characterize on body map</span>
+          <a
+            href="../patient-outpatient-symptoms/SymptomMapperView.html"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded bg-light-secondary text-light-on-secondary font-label text-label-md hover:bg-light-secondary-container transition-colors duration-state-change"
+          >
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">accessibility_new</span>
+            <span>Open Body Mapper</span>
+          </a>
+        </footer>
+      </article>
+
+    </main>
+  </div>
+
+  <script>
+    function setPtResponse(label, btn) {
+      document.getElementById('pt-checkin-status').textContent = 'Updated: ' + label;
+      document.querySelectorAll('.pt-resp-btn').forEach(b => {
+        b.className = 'pt-resp-btn py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm';
+      });
+      btn.className = 'pt-resp-btn py-1.5 px-2 rounded border border-light-secondary bg-light-secondary text-light-on-secondary font-label text-label-sm';
+    }
+  </script>
+</body>
+</html>

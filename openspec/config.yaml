@@ -1,0 +1,15 @@
+schema: spec-driven
+skillsScope: project
+
+context: |
+  Follow repo-root AGENTS.md for coding, documentation, null-safety, linting, and security invariants.
+  Javadoc on services, gateways, entities, DTOs/records, and view models MUST document data provenance (live Epic FHIR R4 vs. local PostgreSQL vs. locally cached/refreshed from Epic), thrown exceptions with triggering conditions (@throws), and preconditions not enforceable via Java types.
+  Use JSpecify null-safety everywhere: every package under edu.jefferson.spine has a @NullMarked package-info.java and uses org.jspecify.annotations.Nullable exclusively.
+  Keep clinical/PHI safety invariants intact: never log raw PHI, OAuth tokens, or secrets; keep actor identity separate from patient_id in audit_events; never accept client-supplied patientId in /patient/**; keep dev/prod orthogonal to epic/mock; never allow mock outside dev.
+  Leave tailwind.config.js, DESIGN.md, FEASIBILITY_AND_ARCHITECTURE.md, and screens/** unmodified.
+
+operations:
+  apply:
+    guidance:
+      - Follow TDD (Red-Green-Refactor) with unit, WireMock FHIR client, and MockMvcTester/Jsoup integration tests against Testcontainers PostgreSQL.
+      - Ensure Error Prone + NullAway (JSpecifyMode=true), Spotless (Palantir Java Format), ArchUnit, and maven-javadoc-plugin doclint all pass before finishing.

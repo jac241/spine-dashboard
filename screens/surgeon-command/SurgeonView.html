@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AxisSpine — Surgeon Command View</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Wix+Madefor+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased">
+  <div class="min-h-screen flex flex-col">
+
+    <!-- Shared Clinical Header Shell -->
+    <header class="bg-light-primary text-light-on-primary border-b border-light-tertiary sticky top-0 z-30">
+      <div class="max-w-[1440px] mx-auto px-page-margin h-16 flex items-center justify-between gap-gutter-md">
+        <!-- Brand Mark -->
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded bg-light-secondary flex items-center justify-center text-light-on-secondary" aria-hidden="true">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2v20" />
+              <rect x="8" y="4" width="8" height="3" rx="1" />
+              <rect x="7" y="10.5" width="10" height="3" rx="1" />
+              <rect x="8" y="17" width="8" height="3" rx="1" />
+            </svg>
+          </div>
+          <div class="flex flex-col">
+            <span data-design-text-token="title-md" class="font-headline text-title-md text-light-on-primary leading-tight">MyJeffersonHealth</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-inverse-primary">Thomas Jefferson Spine Surgery</span>
+          </div>
+        </div>
+
+        <!-- Unified View Switcher -->
+        <nav aria-label="Dashboard View Switcher" class="flex items-center bg-light-primary-container/15 p-1 rounded border border-light-tertiary">
+          <a
+            href="../patient-outpatient/OutpatientSpineView.html"
+            class="inline-flex items-center gap-2 px-4 py-1.5 rounded text-light-inverse-primary hover:text-light-on-primary font-label transition-colors duration-state-change"
+          >
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">personal_injury</span>
+            <span data-design-text-token="label-md" class="text-label-md">Patient Phases</span>
+          </a>
+          <a
+            href="../surgeon-command/SurgeonView.html"
+            aria-current="page"
+            class="inline-flex items-center gap-2 px-4 py-1.5 rounded bg-light-secondary text-light-on-secondary font-label transition-colors duration-state-change"
+          >
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">medical_services</span>
+            <span data-design-text-token="label-md" class="text-label-md">Surgeon View</span>
+          </a>
+        </nav>
+
+        <!-- Shared Clinical Metadata -->
+        <div class="hidden md:flex items-center gap-4">
+          <div class="flex items-center gap-2 text-light-inverse-primary">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">calendar_today</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums">Dec 21, 2026</span>
+          </div>
+          <div class="h-4 w-px bg-light-tertiary"></div>
+          <div class="flex items-center gap-2">
+            <span class="inline-block w-2 h-2 rounded-full bg-light-secondary"></span>
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-primary">Spine Desk · Ext. 4412</span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Outpatient Clinic & Milestone Workspace -->
+    <main class="flex-1 max-w-[1440px] w-full mx-auto px-page-margin py-gutter-lg flex flex-col gap-gutter-lg">
+
+      <!-- Clinician Context & Action Strip -->
+      <section class="flex flex-col md:flex-row md:items-center justify-between gap-gutter-md pb-gutter-md border-b border-light-outline-variant">
+        <div class="flex flex-col gap-1">
+          <div class="flex flex-wrap items-center gap-3">
+            <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-primary text-balance">
+              Outpatient Spine Clinic — Dr. Marcus Thorne
+            </h1>
+            <!-- COMPONENT: badge-status -->
+            <span
+              data-component-id="badge-status"
+              data-component-type="badge"
+              data-component-variant="status"
+              role="status"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-light-primary-container text-light-on-primary-container font-label"
+            >
+              <span data-design-text-token="label-sm" class="text-label-sm">Pre-Visit Screening</span>
+            </span>
+          </div>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">
+            Future Outpatient Appointments · <span class="font-mono text-mono-sm tabular-nums text-light-primary">5 Upcoming Visits</span> · <span class="text-light-error font-semibold">3 Missing Required Imaging</span>
+          </p>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <!-- COMPONENT: button-tertiary -->
+          <button
+            data-component-id="button-tertiary"
+            data-component-type="button"
+            data-component-variant="tertiary"
+            type="button"
+            onclick="filterPatients('missing', document.getElementById('tab-missing'))"
+            class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-light-surface text-light-primary border border-light-outline-variant font-label hover:bg-light-surface-container-low transition-colors duration-state-change"
+          >
+            <span data-design-text-token="label-lg" class="text-label-lg">Filter Missing Imaging</span>
+          </button>
+          <!-- COMPONENT: button-with-icon -->
+          <button
+            data-component-id="button-with-icon"
+            data-component-type="button"
+            data-component-variant="with-icon"
+            type="button"
+            onclick="sendAllReminders()"
+            class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-light-secondary text-light-on-secondary font-label hover:bg-light-secondary-container transition-colors duration-state-change"
+          >
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">send</span>
+            <span data-design-text-token="label-lg" class="text-label-lg">Remind Pending Imaging</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Top Glanceable Outpatient Readiness Metrics -->
+      <section aria-label="Outpatient Readiness Telemetry" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md items-stretch">
+        <article
+          data-component-id="card-elevated"
+          data-component-type="card"
+          data-component-variant="elevated"
+          class="h-full bg-light-surface border border-light-outline-variant rounded-md p-5 flex flex-col justify-between gap-2"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Upcoming Appointments</span>
+            <span class="material-symbols-outlined text-light-primary text-title-md" aria-hidden="true">event_upcoming</span>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span data-design-text-token="mono-lg" class="font-mono text-mono-lg tabular-nums text-light-primary">14</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-secondary">Next 7 Days</span>
+          </div>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">5 outpatient visits tomorrow</p>
+        </article>
+
+        <article
+          data-component-id="card-elevated"
+          data-component-type="card"
+          data-component-variant="elevated"
+          class="h-full bg-light-surface border border-light-outline-variant rounded-md p-5 flex flex-col justify-between gap-2"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Visit Hold (No Imaging)</span>
+            <span class="material-symbols-outlined text-light-error text-title-md" aria-hidden="true">event_busy</span>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span id="missing-imaging-metric" data-design-text-token="mono-lg" class="font-mono text-mono-lg tabular-nums text-light-error">3</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-error">Do Not Come In</span>
+          </div>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Requires imaging before office visit</p>
+        </article>
+
+        <article
+          data-component-id="card-elevated"
+          data-component-type="card"
+          data-component-variant="elevated"
+          class="h-full bg-light-surface border border-light-outline-variant rounded-md p-5 flex flex-col justify-between gap-2"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">Milestones Complete</span>
+            <span class="material-symbols-outlined text-light-success text-title-md" aria-hidden="true">task_alt</span>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span data-design-text-token="mono-lg" class="font-mono text-mono-lg tabular-nums text-light-secondary">11</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-success">Cleared for Clinic</span>
+          </div>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">PT, Pain Mgmt &amp; imaging verified</p>
+        </article>
+
+        <article
+          data-component-id="card-elevated"
+          data-component-type="card"
+          data-component-variant="elevated"
+          class="h-full bg-light-surface border border-light-outline-variant rounded-md p-5 flex flex-col justify-between gap-2"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">MyChart Reminders</span>
+            <span class="material-symbols-outlined text-light-primary text-title-md" aria-hidden="true">mark_email_read</span>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span id="reminders-sent-metric" data-design-text-token="mono-lg" class="font-mono text-mono-lg tabular-nums text-light-primary">6</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-secondary">Sent This Week</span>
+          </div>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Automated imaging &amp; PAT alerts</p>
+        </article>
+      </section>
+
+      <!-- Main 12-Column Clinical Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+
+        <!-- Left 7 Columns: Future Outpatient Appointments & Milestone Progress -->
+        <div class="lg:col-span-7 flex flex-col gap-gutter-lg">
+
+          <!-- Future Outpatient Appointments Table -->
+          <article
+            data-component-id="card-elevated"
+            data-component-type="card"
+            data-component-variant="elevated"
+            class="bg-light-surface border border-light-outline-variant rounded-md p-6 flex flex-col gap-4"
+          >
+            <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-primary">Future Outpatient Appointments</h2>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Select a patient to inspect milestones and pre-visit imaging readiness</p>
+              </div>
+              <div class="inline-flex items-center bg-light-surface-container-low p-1 rounded border border-light-outline-variant" role="tablist" aria-label="Filter appointments">
+                <button id="tab-all" type="button" onclick="filterPatients('all', this)" class="filter-tab px-2.5 py-1 rounded bg-light-primary text-light-on-primary font-label text-label-sm transition-colors duration-state-change">All (5)</button>
+                <button id="tab-missing" type="button" onclick="filterPatients('missing', this)" class="filter-tab px-2.5 py-1 rounded text-light-on-surface-variant hover:text-light-primary font-label text-label-sm transition-colors duration-state-change">Missing Imaging (3)</button>
+                <button id="tab-ready" type="button" onclick="filterPatients('ready', this)" class="filter-tab px-2.5 py-1 rounded text-light-on-surface-variant hover:text-light-primary font-label text-label-sm transition-colors duration-state-change">Cleared (2)</button>
+              </div>
+            </header>
+
+            <div class="w-full overflow-x-auto border border-light-outline-variant rounded">
+              <!-- COMPONENT: table-interactive -->
+              <div
+                data-component-id="table-interactive"
+                data-component-type="table"
+                data-component-variant="interactive"
+                class="w-full"
+              >
+                <table class="w-full text-left border-collapse">
+                  <thead>
+                    <tr class="border-b border-light-outline-variant bg-light-surface-container-low">
+                      <th scope="col" aria-sort="ascending" class="px-3 py-3 text-light-secondary font-label">
+                        <span data-design-text-token="label-md" class="text-label-md">Appt Date</span>
+                      </th>
+                      <th scope="col" aria-sort="none" class="px-3 py-3 text-light-on-surface-variant font-label">
+                        <span data-design-text-token="label-md" class="text-label-md">Patient</span>
+                      </th>
+                      <th scope="col" aria-sort="none" class="px-3 py-3 text-light-on-surface-variant font-label">
+                        <span data-design-text-token="label-md" class="text-label-md">Phase</span>
+                      </th>
+                      <th scope="col" aria-sort="none" class="px-3 py-3 text-light-on-surface-variant font-label">
+                        <span data-design-text-token="label-md" class="text-label-md">Milestone Status</span>
+                      </th>
+                      <th scope="col" aria-sort="none" class="px-3 py-3 text-light-on-surface-variant font-label">
+                        <span data-design-text-token="label-md" class="text-label-md">Readiness</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-light-outline-variant">
+                    <tr data-status="missing" onclick="selectPatient(0, this)" aria-selected="true" class="patient-row bg-light-tertiary-container cursor-pointer transition-colors duration-state-change">
+                      <td class="px-3 py-3.5 font-mono tabular-nums text-light-secondary">
+                        <span data-design-text-token="mono-sm" class="text-mono-sm">Dec 22 · 09:00</span>
+                      </td>
+                      <td class="px-3 py-3.5 font-body text-light-on-surface">
+                        <span data-design-text-token="label-lg" class="font-label text-label-lg">Elena Vance (54F)</span>
+                      </td>
+                      <td class="px-3 py-3.5 font-body text-light-on-surface-variant">
+                        <span data-design-text-token="body-md" class="text-body-md">Outpatient</span>
+                      </td>
+                      <td class="px-3 py-3.5 font-body text-light-on-surface-variant">
+                        <span data-design-text-token="body-md" class="text-body-md">PT Active · No MRI</span>
+                      </td>
+                      <td class="px-3 py-3.5">
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-error-container text-light-on-error-container font-label">
+                          <span data-design-text-token="label-sm" class="text-label-sm">Missing Imaging</span>
+                        </span>
+                      </td>
+                    </tr>
+
+                    <tr data-status="ready" onclick="selectPatient(1, this)" aria-selected="false" class="patient-row hover:bg-light-surface-container-low cursor-pointer transition-colors duration-state-change">
+                      <td class="px-3 py-3.5 font-mono tabular-nums text-light-on-surface">
+                        <span data-design-text-token="mono-sm" class="text-mono-sm">Dec 22 · 10:30</span>
+                      </td>
+                      <td class="px-3 py-3.5 font-body text-light-on-surface">
+                        <span data-design-text-token="label-lg" class="font-label text-label-lg">David Chen (62M)</span>
+                      </td>
+                      <td class="px-3 py-3.5 font-body text-light-on-surface-variant">
+                        <span data-design-text-token="body-md" class="text-body-md">Pre-Op</span>
+                      </td>
+                      <td class="px-3 py-3.5 font-body text-light-on-surface-variant">
+                        <span data-design-text-token="body-md" class="text-body-md">PAT &amp; MRI Complete</span>
+                      </td>
+                      <td class="px-3 py-3.5">
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label">
+                          <span data-design-text-token="label-sm" class="text-label-sm">Cleared</span>
+                        </span>
+                      </td>
+                    </tr>
+
+                    <tr data-status="missing" onclick="selectPatient(2, this)" aria-selected="false" class="patient-row hover:bg-light-surface-container-low cursor-pointer transition-colors duration-state-change">
+                      <td class="px-3 py-3.5 font-mono tabular-nums text-light-on-surface">
+                        <span data-design-text-token="mono-sm" class="text-mono-sm">Dec 23 · 13:15</span>
+                      </td>
+                      <td class="px-3 py-3.5 font-body text-light-on-surface">
+                        <span data-design-text-token="label-lg" class="font-label text-label-lg">Sarah Jenkins (47F)</span>
+                      </td>
+                      <td class="px-3 py-3.5 font-body text-light-on-surface-variant">
+                        <span data-design-text-token="body-md" class="text-body-md">Post-Op 6 Wk</span>
+                      </td>
+                      <td class="px-3 py-3.5 font-body text-light-on-surface-variant">
+                        <span data-design-text-token="body-md" class="text-body-md">PT 4 wks · No X-Ray</span>
+                      </td>
+                      <td class="px-3 py-3.5">
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-error-container text-light-on-error-container font-label">
+                          <span data-design-text-token="label-sm" class="text-label-sm">Missing Imaging</span>
+                        </span>
+                      </td>
+                    </tr>
+
+                    <tr data-status="ready" onclick="selectPatient(3, this)" aria-selected="false" class="patient-row hover:bg-light-surface-container-low cursor-pointer transition-colors duration-state-change">
+                      <td class="px-3 py-3.5 font-mono tabular-nums text-light-on-surface">
+                        <span data-design-text-token="mono-sm" class="text-mono-sm">Dec 24 · 11:00</span>
+                      </td>
+                      <td class="px-3 py-3.5 font-body text-light-on-surface">
+                        <span data-design-text-token="label-lg" class="font-label text-label-lg">Marcus Sterling (59M)</span>
+                      </td>
+                      <td class="px-3 py-3.5 font-body text-light-on-surface-variant">
+                        <span data-design-text-token="body-md" class="text-body-md">Outpatient</span>
+                      </td>
+                      <td class="px-3 py-3.5 font-body text-light-on-surface-variant">
+                        <span data-design-text-token="body-md" class="text-body-md">PT &amp; ESI Logged</span>
+                      </td>
+                      <td class="px-3 py-3.5">
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label">
+                          <span data-design-text-token="label-sm" class="text-label-sm">Cleared</span>
+                        </span>
+                      </td>
+                    </tr>
+
+                    <tr data-status="missing" onclick="selectPatient(4, this)" aria-selected="false" class="patient-row hover:bg-light-surface-container-low cursor-pointer transition-colors duration-state-change">
+                      <td class="px-3 py-3.5 font-mono tabular-nums text-light-on-surface">
+                        <span data-design-text-token="mono-sm" class="text-mono-sm">Dec 26 · 14:30</span>
+                      </td>
+                      <td class="px-3 py-3.5 font-body text-light-on-surface">
+                        <span data-design-text-token="label-lg" class="font-label text-label-lg">Priya Nair (41F)</span>
+                      </td>
+                      <td class="px-3 py-3.5 font-body text-light-on-surface-variant">
+                        <span data-design-text-token="body-md" class="text-body-md">Post-Op 3 Mo</span>
+                      </td>
+                      <td class="px-3 py-3.5 font-body text-light-on-surface-variant">
+                        <span data-design-text-token="body-md" class="text-body-md">Pain 2/10 · No X-Ray</span>
+                      </td>
+                      <td class="px-3 py-3.5">
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-error-container text-light-on-error-container font-label">
+                          <span data-design-text-token="label-sm" class="text-label-sm">Missing Imaging</span>
+                        </span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </article>
+
+          <!-- Pre-Visit Imaging Reminder Queue -->
+          <article
+            data-component-id="card-elevated"
+            data-component-type="card"
+            data-component-variant="elevated"
+            class="bg-light-surface border border-light-outline-variant rounded-md p-6 flex flex-col gap-4"
+          >
+            <header class="flex items-center justify-between gap-4">
+              <div>
+                <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-primary">Pre-Visit Imaging Reminders</h2>
+                <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Patients instructed not to come to clinic until required imaging is scheduled</p>
+              </div>
+              <span data-component-id="badge-numeric" data-component-type="badge" data-component-variant="numeric" class="inline-flex items-center justify-center min-w-6 h-6 px-2 rounded-full bg-light-error text-light-on-error font-mono tabular-nums">
+                <span id="reminder-queue-count" data-design-text-token="mono-sm" class="text-mono-sm">3</span>
+              </span>
+            </header>
+
+            <div class="flex flex-col gap-3">
+              <div class="p-4 rounded border border-light-error/30 bg-light-error-container/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-start gap-3">
+                  <span class="material-symbols-outlined text-light-error text-title-md mt-0.5" aria-hidden="true">radiology</span>
+                  <div>
+                    <p data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Elena Vance · Appt Dec 22</p>
+                    <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Ordered: Lumbar MRI w/o Contrast — Not yet obtained.</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onclick="sendSingleReminder(this)"
+                  class="reminder-btn shrink-0 inline-flex items-center justify-center px-3.5 py-2 rounded bg-light-secondary text-light-on-secondary font-label hover:bg-light-secondary-container transition-colors duration-state-change"
+                >
+                  <span data-design-text-token="label-md" class="text-label-md">Send Imaging Reminder</span>
+                </button>
+              </div>
+
+              <div class="p-4 rounded border border-light-error/30 bg-light-error-container/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-start gap-3">
+                  <span class="material-symbols-outlined text-light-error text-title-md mt-0.5" aria-hidden="true">radiology</span>
+                  <div>
+                    <p data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Sarah Jenkins · Appt Dec 23</p>
+                    <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Ordered: 6-Week Lumbar AP/Lateral X-Ray — Not yet obtained.</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onclick="sendSingleReminder(this)"
+                  class="reminder-btn shrink-0 inline-flex items-center justify-center px-3.5 py-2 rounded bg-light-secondary text-light-on-secondary font-label hover:bg-light-secondary-container transition-colors duration-state-change"
+                >
+                  <span data-design-text-token="label-md" class="text-label-md">Send Imaging Reminder</span>
+                </button>
+              </div>
+            </div>
+          </article>
+
+        </div>
+
+        <!-- Right 5 Columns: Selected Patient Milestone & Readiness Detail -->
+        <div class="lg:col-span-5 flex flex-col gap-gutter-lg">
+
+          <article
+            data-component-id="card-elevated"
+            data-component-type="card"
+            data-component-variant="elevated"
+            class="bg-light-surface border border-light-outline-variant rounded-md p-6 flex flex-col gap-5"
+          >
+            <header class="flex items-start justify-between gap-3">
+              <div>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-secondary">Selected Outpatient</span>
+                <h2 id="detail-patient-name" data-design-text-token="headline-md" class="font-headline text-headline-md text-light-primary mt-0.5">Elena Vance (54F)</h2>
+                <p id="detail-patient-meta" data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Outpatient Phase · Next Visit: Dec 22 at 09:00 AM</p>
+              </div>
+              <span id="detail-readiness-badge" class="inline-flex items-center px-2.5 py-1 rounded-full bg-light-error-container text-light-on-error-container font-label">
+                <span data-design-text-token="label-sm" class="text-label-sm">Hold Visit</span>
+              </span>
+            </header>
+
+            <!-- Gatekeeper Alert Banner -->
+            <div id="detail-gatekeeper-box" class="p-4 rounded-md bg-light-error-container text-light-on-error-container flex flex-col gap-3">
+              <div class="flex items-start gap-2.5">
+                <span class="material-symbols-outlined text-title-md mt-0.5" aria-hidden="true">warning</span>
+                <div>
+                  <p id="detail-gatekeeper-title" data-design-text-token="label-lg" class="font-label text-label-lg">Imaging Not Obtained — Do Not Come to Office</p>
+                  <p id="detail-gatekeeper-desc" data-design-text-token="body-md" class="font-body text-body-md">Lumbar MRI has not been completed. Remind patient to schedule imaging before attending Dec 22 clinic visit.</p>
+                </div>
+              </div>
+              <button
+                id="detail-reminder-cta"
+                type="button"
+                onclick="sendDetailReminder()"
+                class="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-light-primary text-light-on-primary font-label hover:bg-light-tertiary transition-colors duration-state-change"
+              >
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">notifications_active</span>
+                <span data-design-text-token="label-md" class="text-label-md">Send MyChart Imaging Reminder</span>
+              </button>
+            </div>
+
+            <!-- Milestone Completion Breakdown -->
+            <div class="flex flex-col gap-3">
+              <h3 data-design-text-token="title-md" class="font-headline text-title-md text-light-primary">Milestone Completion</h3>
+
+              <div class="flex flex-col divide-y divide-light-outline-variant border border-light-outline-variant rounded">
+                <div class="p-3.5 flex items-center justify-between gap-3">
+                  <div>
+                    <p data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Required Spine Imaging</p>
+                    <p id="ms-imaging-desc" data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Lumbar MRI w/o Contrast</p>
+                  </div>
+                  <span id="ms-imaging-badge" class="px-2.5 py-0.5 rounded-full bg-light-error-container text-light-on-error-container font-label text-label-sm">Incomplete</span>
+                </div>
+
+                <div class="p-3.5 flex items-center justify-between gap-3">
+                  <div>
+                    <p data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Physical Therapy (PT)</p>
+                    <p id="ms-pt-desc" data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Moss-Magee · 2x/wk · Mild Relief</p>
+                  </div>
+                  <span id="ms-pt-badge" class="px-2.5 py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm">On Track</span>
+                </div>
+
+                <div class="p-3.5 flex items-center justify-between gap-3">
+                  <div>
+                    <p data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Pain Management</p>
+                    <p id="ms-pain-desc" data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">L4–L5 ESI (Nov 18) · 3 wks relief</p>
+                  </div>
+                  <span id="ms-pain-badge" class="px-2.5 py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm">Logged</span>
+                </div>
+
+                <div class="p-3.5 flex items-center justify-between gap-3">
+                  <div>
+                    <p data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Symptom &amp; Pain Score</p>
+                    <p id="ms-symptom-desc" data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">6/10 · Left leg radiculopathy</p>
+                  </div>
+                  <span id="ms-symptom-badge" class="px-2.5 py-0.5 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm">Updated</span>
+                </div>
+              </div>
+            </div>
+          </article>
+
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const patients = [
+      {
+        name: 'Elena Vance (54F)',
+        meta: 'Outpatient Phase · Next Visit: Dec 22 at 09:00 AM',
+        missingImaging: true,
+        gateTitle: 'Imaging Not Obtained — Do Not Come to Office',
+        gateDesc: 'Lumbar MRI has not been completed. Remind patient to schedule imaging before attending Dec 22 clinic visit.',
+        imgDesc: 'Lumbar MRI w/o Contrast',
+        imgStatus: 'Incomplete',
+        ptDesc: 'Moss-Magee · 2x/wk · Mild Relief',
+        ptStatus: 'On Track',
+        painDesc: 'L4–L5 ESI (Nov 18) · 3 wks relief',
+        painStatus: 'Logged',
+        symDesc: '6/10 · Left leg radiculopathy'
+      },
+      {
+        name: 'David Chen (62M)',
+        meta: 'Pre-Op Phase · Next Visit: Dec 22 at 10:30 AM',
+        missingImaging: false,
+        gateTitle: 'All Pre-Visit Milestones Complete',
+        gateDesc: 'PAT labs, medication holds, and Lumbar MRI are verified in MyJeffersonHealth. Cleared for office visit.',
+        imgDesc: 'Lumbar MRI & Flex/Ext X-Ray',
+        imgStatus: 'Complete',
+        ptDesc: 'Completed 6-week conservative PT',
+        ptStatus: 'Complete',
+        painDesc: 'No recent injection · Meds stable',
+        painStatus: 'Logged',
+        symDesc: '5/10 · Bilateral neurogenic claudication'
+      },
+      {
+        name: 'Sarah Jenkins (47F)',
+        meta: 'Post-Op 6 Wk · Next Visit: Dec 23 at 13:15 PM',
+        missingImaging: true,
+        gateTitle: 'Imaging Not Obtained — Do Not Come to Office',
+        gateDesc: '6-Week Lumbar AP/Lateral X-Ray is missing. Remind patient to complete X-ray prior to Dec 23 follow-up.',
+        imgDesc: '6-Week Lumbar AP/Lateral X-Ray',
+        imgStatus: 'Incomplete',
+        ptDesc: 'Outpatient PT Week 4 · Good progress',
+        ptStatus: 'On Track',
+        painDesc: 'Post-op taper complete',
+        painStatus: 'Logged',
+        symDesc: '2/10 · Radicular leg pain resolved'
+      },
+      {
+        name: 'Marcus Sterling (59M)',
+        meta: 'Outpatient Phase · Next Visit: Dec 24 at 11:00 AM',
+        missingImaging: false,
+        gateTitle: 'All Pre-Visit Milestones Complete',
+        gateDesc: 'Cervical MRI and PT progress notes are complete. Cleared for Dec 24 surgical consultation.',
+        imgDesc: 'Cervical MRI w/o Contrast',
+        imgStatus: 'Complete',
+        ptDesc: 'Jefferson Rehab · 8 sessions · Minimal relief',
+        ptStatus: 'Complete',
+        painDesc: 'C5–C6 ESI (Dec 1) · 2 wks relief',
+        painStatus: 'Logged',
+        symDesc: '7/10 · Right C6 arm numbness'
+      },
+      {
+        name: 'Priya Nair (41F)',
+        meta: 'Post-Op 3 Mo · Next Visit: Dec 26 at 14:30 PM',
+        missingImaging: true,
+        gateTitle: 'Imaging Not Obtained — Do Not Come to Office',
+        gateDesc: '3-Month Cervical Flexion/Extension X-Ray not yet obtained. Send MyChart reminder to schedule imaging.',
+        imgDesc: 'Cervical Flex/Ext X-Ray',
+        imgStatus: 'Incomplete',
+        ptDesc: 'OT/PT cervical stabilization · Active',
+        ptStatus: 'On Track',
+        painDesc: 'Off all analgesics',
+        painStatus: 'Logged',
+        symDesc: '2/10 · Full upper extremity strength'
+      }
+    ];
+
+    function selectPatient(idx, row) {
+      document.querySelectorAll('.patient-row').forEach(r => {
+        r.setAttribute('aria-selected', 'false');
+        r.className = 'patient-row hover:bg-light-surface-container-low cursor-pointer transition-colors duration-state-change';
+      });
+      row.setAttribute('aria-selected', 'true');
+      row.className = 'patient-row bg-light-tertiary-container cursor-pointer transition-colors duration-state-change';
+
+      const p = patients[idx];
+      document.getElementById('detail-patient-name').textContent = p.name;
+      document.getElementById('detail-patient-meta').textContent = p.meta;
+      document.getElementById('detail-gatekeeper-title').textContent = p.gateTitle;
+      document.getElementById('detail-gatekeeper-desc').textContent = p.gateDesc;
+
+      const badge = document.getElementById('detail-readiness-badge');
+      const box = document.getElementById('detail-gatekeeper-box');
+      const cta = document.getElementById('detail-reminder-cta');
+
+      if (p.missingImaging) {
+        badge.className = 'inline-flex items-center px-2.5 py-1 rounded-full bg-light-error-container text-light-on-error-container font-label';
+        badge.innerHTML = '<span data-design-text-token="label-sm" class="text-label-sm">Hold Visit</span>';
+        box.className = 'p-4 rounded-md bg-light-error-container text-light-on-error-container flex flex-col gap-3';
+        cta.classList.remove('hidden');
+      } else {
+        badge.className = 'inline-flex items-center px-2.5 py-1 rounded-full bg-light-success-container text-light-on-success-container font-label';
+        badge.innerHTML = '<span data-design-text-token="label-sm" class="text-label-sm">Cleared</span>';
+        box.className = 'p-4 rounded-md bg-light-success-container text-light-on-success-container flex flex-col gap-3';
+        cta.classList.add('hidden');
+      }
+
+      document.getElementById('ms-imaging-desc').textContent = p.imgDesc;
+      const imgBadge = document.getElementById('ms-imaging-badge');
+      imgBadge.textContent = p.imgStatus;
+      imgBadge.className = p.missingImaging
+        ? 'px-2.5 py-0.5 rounded-full bg-light-error-container text-light-on-error-container font-label text-label-sm'
+        : 'px-2.5 py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm';
+
+      document.getElementById('ms-pt-desc').textContent = p.ptDesc;
+      document.getElementById('ms-pt-badge').textContent = p.ptStatus;
+      document.getElementById('ms-pain-desc').textContent = p.painDesc;
+      document.getElementById('ms-pain-badge').textContent = p.painStatus;
+      document.getElementById('ms-symptom-desc').textContent = p.symDesc;
+    }
+
+    function filterPatients(status, btn) {
+      document.querySelectorAll('.filter-tab').forEach(t => {
+        t.className = 'filter-tab px-2.5 py-1 rounded text-light-on-surface-variant hover:text-light-primary font-label text-label-sm transition-colors duration-state-change';
+      });
+      btn.className = 'filter-tab px-2.5 py-1 rounded bg-light-primary text-light-on-primary font-label text-label-sm transition-colors duration-state-change';
+
+      document.querySelectorAll('.patient-row').forEach(row => {
+        if (status === 'all' || row.dataset.status === status) {
+          row.classList.remove('hidden');
+        } else {
+          row.classList.add('hidden');
+        }
+      });
+    }
+
+    function sendSingleReminder(btn) {
+      btn.disabled = true;
+      btn.className = 'reminder-btn shrink-0 inline-flex items-center justify-center px-3.5 py-2 rounded bg-light-success-container text-light-on-success-container font-label cursor-default';
+      btn.innerHTML = '<span data-design-text-token="label-md" class="text-label-md">Reminder Sent</span>';
+      const sent = document.getElementById('reminders-sent-metric');
+      sent.textContent = String(parseInt(sent.textContent, 10) + 1);
+    }
+
+    function sendDetailReminder() {
+      const cta = document.getElementById('detail-reminder-cta');
+      cta.disabled = true;
+      cta.className = 'w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-light-success-container text-light-on-success-container font-label cursor-default';
+      cta.innerHTML = '<span class="material-symbols-outlined text-title-md" aria-hidden="true">check_circle</span><span data-design-text-token="label-md" class="text-label-md">MyChart Imaging Reminder Sent</span>';
+      const sent = document.getElementById('reminders-sent-metric');
+      sent.textContent = String(parseInt(sent.textContent, 10) + 1);
+    }
+
+    function sendAllReminders() {
+      document.querySelectorAll('.reminder-btn').forEach(btn => {
+        if (!btn.disabled) sendSingleReminder(btn);
+      });
+    }
+  </script>
+</body>
+</html>

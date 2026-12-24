@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MyJeffersonHealth Spine — Body Symptom Mapper</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Wix+Madefor+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased">
+  <div class="min-h-screen flex flex-col max-w-md mx-auto bg-light-background">
+
+    <!-- Contextual Detail Header -->
+    <header class="bg-light-primary text-light-on-primary border-b border-light-tertiary sticky top-0 z-30">
+      <div class="px-4 py-3 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <a
+            href="../patient-outpatient/OutpatientSpineView.html"
+            aria-label="Back to Outpatient Spine Health"
+            class="w-8 h-8 rounded bg-light-tertiary/70 hover:bg-light-tertiary flex items-center justify-center text-light-on-primary transition-colors duration-state-change"
+          >
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span>
+          </a>
+          <div class="flex flex-col">
+            <h1 data-design-text-token="title-md" class="font-headline text-title-md text-light-on-primary leading-tight">Body Symptom Mapper</h1>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-inverse-primary">Paint Locations &amp; Pain Character</span>
+          </div>
+        </div>
+        <button
+          type="button"
+          onclick="saveMapToChart()"
+          class="px-3 py-1.5 rounded bg-light-secondary text-light-on-secondary font-label text-label-sm hover:bg-light-secondary-container transition-colors duration-state-change"
+        >
+          Save Map
+        </button>
+      </div>
+    </header>
+
+    <main class="flex-1 px-4 py-4 flex flex-col gap-4">
+
+      <!-- Interactive Body Avatar Canvas -->
+      <section class="bg-light-surface border border-light-outline-variant rounded-md p-4 flex flex-col gap-3">
+        <header class="flex items-center justify-between gap-2">
+          <div class="inline-flex rounded p-0.5 bg-light-surface-container border border-light-outline-variant">
+            <button type="button" id="btn-back-view" onclick="setAvatarView('back')" class="px-3 py-1 rounded bg-light-primary text-light-on-primary font-label text-label-sm">Posterior (Back)</button>
+            <button type="button" id="btn-front-view" onclick="setAvatarView('front')" class="px-3 py-1 rounded text-light-on-surface-variant font-label text-label-sm">Anterior (Front)</button>
+          </div>
+          <button type="button" onclick="clearCanvas()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-light-outline-variant text-light-on-surface-variant font-label text-label-sm hover:bg-light-surface-container">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">ink_eraser</span>
+            <span>Clear</span>
+          </button>
+        </header>
+
+        <!-- Brush Selector -->
+        <div class="grid grid-cols-3 gap-1.5">
+          <button type="button" onclick="selectBrush('#0050CC', 'Aching Back', this)" class="brush-btn py-1.5 px-2 rounded border border-light-secondary bg-light-tertiary-container text-light-primary font-label text-label-sm flex items-center justify-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-light-secondary shrink-0"></span>
+            <span>Aching</span>
+          </button>
+          <button type="button" onclick="selectBrush('#B45309', 'Shooting Leg', this)" class="brush-btn py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm flex items-center justify-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-light-warning shrink-0"></span>
+            <span>Shooting</span>
+          </button>
+          <button type="button" onclick="selectBrush('#BA1A1A', 'Numbness', this)" class="brush-btn py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm flex items-center justify-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-light-error shrink-0"></span>
+            <span>Numbness</span>
+          </button>
+        </div>
+
+        <!-- Body Avatar + Drawing Canvas -->
+        <div class="relative w-full h-72 rounded bg-light-surface-container-low border border-light-outline-variant flex items-center justify-center overflow-hidden select-none">
+          <!-- Anatomical Silhouette SVG -->
+          <svg id="body-svg" viewBox="0 0 200 280" class="h-64 w-auto pointer-events-none" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Anatomical body outline">
+            <!-- Head -->
+            <circle cx="100" cy="26" r="16" fill="#EFF2F7" stroke="#75777E" stroke-width="1.5"/>
+            <!-- Neck & Shoulders & Torso -->
+            <path d="M92 42 L92 50 L62 58 C56 60 52 66 52 72 L46 135 L58 136 L64 82 L68 145 L132 145 L136 82 L142 136 L154 135 L148 72 C148 66 144 60 138 58 L108 50 L108 42 Z" fill="#EFF2F7" stroke="#75777E" stroke-width="1.5" stroke-linejoin="round"/>
+            <!-- Spine Centerline (Back View) -->
+            <line id="spine-guide" x1="100" y1="54" x2="100" y2="140" stroke="#C4C6CE" stroke-width="2" stroke-dasharray="3 3"/>
+            <!-- Pelvis & Legs -->
+            <path d="M68 145 L64 210 L66 266 L84 266 L88 210 L96 165 L104 165 L112 210 L116 266 L134 266 L136 210 L132 145 Z" fill="#EFF2F7" stroke="#75777E" stroke-width="1.5" stroke-linejoin="round"/>
+            <!-- L/R Orientation Labels -->
+            <text id="left-orient" x="18" y="140" fill="#44474D" font-size="11" font-family="Instrument Sans, sans-serif" font-weight="600">L</text>
+            <text id="right-orient" x="176" y="140" fill="#44474D" font-size="11" font-family="Instrument Sans, sans-serif" font-weight="600">R</text>
+          </svg>
+          <!-- Interactive Paint Canvas -->
+          <canvas id="symptom-canvas" width="320" height="288" class="absolute inset-0 w-full h-full cursor-crosshair touch-none"></canvas>
+        </div>
+
+        <p data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant text-center">
+          Draw directly on the body map above to mark symptom zones
+        </p>
+      </section>
+
+      <!-- Characterized Symptom Regions -->
+      <section class="flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-2">
+          <h2 data-design-text-token="title-md" class="font-headline text-title-md text-light-primary">Symptom Characterizations</h2>
+          <span id="save-map-status" data-design-text-token="label-sm" class="font-label text-label-sm text-light-success hidden">Saved to MyChart</span>
+        </div>
+
+        <!-- Region 1: Axial Low Back (70%) -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-light-surface border border-light-outline-variant rounded-md p-4 flex flex-col gap-2.5">
+          <header class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="w-3 h-3 rounded-full bg-light-secondary shrink-0"></span>
+              <h3 data-design-text-token="title-md" class="font-headline text-title-md text-light-primary">1. Aching Low Back</h3>
+            </div>
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md tabular-nums text-light-secondary">70% of pain</span>
+          </header>
+          <div class="grid grid-cols-1 gap-1.5 text-left">
+            <div class="p-2.5 rounded bg-light-surface-container-low border border-light-outline-variant">
+              <span data-design-text-token="label-sm" class="block font-label text-label-sm text-light-on-surface-variant">Quality &amp; Aggravating</span>
+              <span data-design-text-token="body-md" class="block font-body text-body-md text-light-on-surface">Deep aching · Worse after activity &amp; standing</span>
+            </div>
+            <div class="p-2.5 rounded bg-light-surface-container-low border border-light-outline-variant">
+              <span data-design-text-token="label-sm" class="block font-label text-label-sm text-light-on-surface-variant">Relieving Factors</span>
+              <span data-design-text-token="body-md" class="block font-body text-body-md text-light-success">Improves with ice &amp; lying flat</span>
+            </div>
+          </div>
+        </article>
+
+        <!-- Region 2: Left Leg Shooting (30%) -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-light-surface border border-light-outline-variant rounded-md p-4 flex flex-col gap-2.5">
+          <header class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="w-3 h-3 rounded-full bg-light-warning shrink-0"></span>
+              <h3 data-design-text-token="title-md" class="font-headline text-title-md text-light-primary">2. Left Leg Shooting to Foot</h3>
+            </div>
+            <span data-design-text-token="mono-md" class="font-mono text-mono-md tabular-nums text-light-warning shrink-0 whitespace-nowrap">30% of pain</span>
+          </header>
+          <div class="grid grid-cols-1 gap-1.5 text-left">
+            <div class="p-2.5 rounded bg-light-surface-container-low border border-light-outline-variant">
+              <span data-design-text-token="label-sm" class="block font-label text-label-sm text-light-on-surface-variant">Quality &amp; Aggravating</span>
+              <span data-design-text-token="body-md" class="block font-body text-body-md text-light-on-surface">Sharp / shooting · Worse walking &gt; 10 min</span>
+            </div>
+            <div class="p-2.5 rounded bg-light-surface-container-low border border-light-outline-variant">
+              <span data-design-text-token="label-sm" class="block font-label text-label-sm text-light-on-surface-variant">Relieving Factors</span>
+              <span data-design-text-token="body-md" class="block font-body text-body-md text-light-success">Improves with standing &amp; leaning forward</span>
+            </div>
+          </div>
+        </article>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('symptom-canvas');
+    const ctx = canvas.getContext('2d');
+    let currentBrush = '#0050CC';
+    let isDrawing = false;
+
+    function drawInitialSymptoms() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      // Pre-painted Low Back aching band (70%)
+      ctx.strokeStyle = 'rgba(0, 80, 204, 0.55)';
+      ctx.lineWidth = 18;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(132, 134);
+      ctx.lineTo(188, 134);
+      ctx.stroke();
+
+      // Pre-painted Left Leg shooting pain down to foot (30%)
+      ctx.strokeStyle = 'rgba(180, 83, 9, 0.7)';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(142, 152);
+      ctx.quadraticCurveTo(136, 205, 134, 266);
+      ctx.stroke();
+    }
+
+    drawInitialSymptoms();
+
+    function getPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: ((e.clientX - rect.left) / rect.width) * canvas.width,
+        y: ((e.clientY - rect.top) / rect.height) * canvas.height
+      };
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      isDrawing = true;
+      const p = getPos(e);
+      ctx.strokeStyle = currentBrush;
+      ctx.lineWidth = 12;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.globalAlpha = 0.65;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!isDrawing) return;
+      const p = getPos(e);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+    });
+
+    window.addEventListener('pointerup', () => {
+      isDrawing = false;
+      ctx.globalAlpha = 1.0;
+    });
+
+    function selectBrush(color, label, btn) {
+      currentBrush = color;
+      document.querySelectorAll('.brush-btn').forEach(b => {
+        b.className = 'brush-btn py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm flex items-center justify-center gap-1.5';
+      });
+      btn.className = 'brush-btn py-1.5 px-2 rounded border border-light-secondary bg-light-tertiary-container text-light-primary font-label text-label-sm flex items-center justify-center gap-1.5';
+    }
+
+    function clearCanvas() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+
+    function setAvatarView(view) {
+      const backBtn = document.getElementById('btn-back-view');
+      const frontBtn = document.getElementById('btn-front-view');
+      const spine = document.getElementById('spine-guide');
+      const leftLbl = document.getElementById('left-orient');
+      const rightLbl = document.getElementById('right-orient');
+      if (view === 'back') {
+        backBtn.className = 'px-3 py-1 rounded bg-light-primary text-light-on-primary font-label text-label-sm';
+        frontBtn.className = 'px-3 py-1 rounded text-light-on-surface-variant font-label text-label-sm';
+        spine.style.display = 'block';
+        leftLbl.textContent = 'L';
+        rightLbl.textContent = 'R';
+      } else {
+        frontBtn.className = 'px-3 py-1 rounded bg-light-primary text-light-on-primary font-label text-label-sm';
+        backBtn.className = 'px-3 py-1 rounded text-light-on-surface-variant font-label text-label-sm';
+        spine.style.display = 'none';
+        leftLbl.textContent = 'R';
+        rightLbl.textContent = 'L';
+      }
+    }
+
+    function saveMapToChart() {
+      const msg = document.getElementById('save-map-status');
+      msg.classList.remove('hidden');
+      setTimeout(() => msg.classList.add('hidden'), 2500);
+    }
+  </script>
+</body>
+</html>
