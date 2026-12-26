@@ -1,17 +1,17 @@
 # MyJeffersonHealth Spine Surgery Dashboard
 
-Hybrid **Epic FHIR R4** + **PostgreSQL** Spring Boot `4.2.1` (Java 25 LTS) web application built with **JTE `3.2.5`**, **HTMX**, and **Tailwind CSS v3.4** (reusing the preserved design tokens in `tailwind.config.js`).
+Hybrid **Epic FHIR R4** + **PostgreSQL** Spring Boot `4.2.1` (Java 27 with `--enable-preview`) web application built with **JTE `3.2.5`**, **HTMX**, and **Tailwind CSS v3.4** (reusing the preserved design tokens in `tailwind.config.js`).
 
 ## Prerequisites
 
-- **Java 25 LTS** (e.g., SDKMAN `25.0.4-tem`)
+- **Java 27** with `--enable-preview` (enabling JEP 533 `StructuredTaskScope`; JDK 28 JEP 543 finalizes the same API, so removing `--enable-preview` later requires zero API changes). Maven plugins (`maven-compiler-plugin`, `maven-surefire-plugin`, `maven-javadoc-plugin`, `spring-boot-maven-plugin`) and the committed IntelliJ `.run/` configs already pass `--enable-preview`.
 - **Docker** (for local PostgreSQL via `compose.yaml` and Testcontainers integration tests)
 - **No global Node.js required** — `frontend-maven-plugin` caches Node/npm inside `.frontend-tools/` (survives `./mvnw clean`).
 
 ## First-Run Setup
 
 ```bash
-export JAVA_HOME=/home/jac241/.sdkman/candidates/java/25.0.4-tem
+export JAVA_HOME=/home/jac241/.sdkman/candidates/java/current
 ./mvnw generate-resources
 ```
 
@@ -24,7 +24,7 @@ Environment profiles (`prod` default vs. `dev`) are kept separate from auth/FHIR
 | Profiles | Patient Auth | Surgeon / Navigator Auth | Asset Fingerprinting | Session Timeout |
 |---|---|---|---|---|
 | Default (`prod`) | Epic OAuth2 | Disabled until Entra / Backend Services | ON (`365d` cache) | `15m` (HIPAA) |
-| `dev,mock` | Mock (`Elena Vance`) | Mock (`Dr. Thorne`, `Navigator`) | OFF (`0` cache) | `30m` |
+| `dev,mock` | Mock (`Elena Vance` scheduled visits, `Jordan Ellis` unscheduled referral) | Mock (`Dr. Thorne`, `Navigator`) | OFF (`0` cache) | `30m` |
 | `dev,epic` | Epic OAuth2 | Mock (`Dr. Thorne`, `Navigator`) | OFF (`0` cache) | `30m` |
 
 ### CLI (Two Terminals)
@@ -54,7 +54,8 @@ Shareable run configurations are committed under `.run/`:
 2. **SMART Version / OAuth:** R4, **PKCE `S256`** (Confidential with `client_secret_basic` or Public PKCE-only).
 3. **Redirect URI:** `http://localhost:8085/login/oauth2/code/epic-patient`
 4. **Incoming R4 APIs (Phase 1 Read-Only — do NOT request `offline_access`):**
-   `Patient.Read`, `Appointment.Search`, `ServiceRequest.Search`, `DiagnosticReport.Search`, `Procedure.Search`, `MedicationRequest.Search`, `Observation.Search`
+   `Patient.Read`, `Appointment.Search`, `Location.Read`, `Practitioner.Read`, `PractitionerRole.Search`, `ServiceRequest.Search`, `DiagnosticReport.Search`, `Procedure.Search`, `MedicationRequest.Search`, `Observation.Search`
+   *(Note: `patient/Condition.read` intentionally remains excluded from runtime OAuth2 scopes until a feature reads `Condition`, following HIPAA least-privilege.)*
 5. Export runtime environment variables (never commit secrets):
 
 | Variable | Required | Default | Purpose |
@@ -64,7 +65,21 @@ Shareable run configurations are committed under `.run/`:
 | `SERVER_PORT` | Optional | `8085` | HTTP listen port |
 | `SPINE_FHIR_BASE_URL` | Optional | `https://fhir.epic.com/interconnect-fhir-oauth/api/FHIR/R4` | FHIR R4 base URL (also sent as OAuth2 `aud=`) |
 | `SPINE_FHIR_MRN_SYSTEM` | Optional | *(empty)* | Preferred MRN OID system; blank accepts any `MR` coding system |
-| `SPINE_SESSION_TIMEOUT` | Optional | `15m` (`prod`) / `30m` (`dev`) | Idle HTTP session timeout |
+| `SPINE_SESSION_TIMEOUT` | Optional | `15m` (`prod`) / `30m` (`dev`) | Idle HTTP session timeout (backed by PostgreSQL via Spring Session JDBC) |
+| `SPINE_UI_DEMO_PHASE_SWITCHER_ENABLED` | Optional | `false` (`prod`) / `true` (`dev`) | Shows/hides the 3-tab Demo Preview care-phase switcher on the patient header |
+| `SPINE_MYCHART_PORTAL_URL` | Optional | *(empty)* | When set (`http://`/`https://`), renders booked `PreCheck-In` as an external link; blank renders calm non-link hint text |
+| `SPINE_OUTPATIENT_CLINIC_TIMEZONE` | Optional | `America/New_York` | Clinic timezone for `date=ge{today}` queries and display formatting |
+| `SPINE_OUTPATIENT_SCHEDULING_PHONE` | Optional | `1-800-JEFF-NOW` | Plain-text fallback CTA label for unscheduled/empty Spine Visits |
+| `SPINE_OUTPATIENT_SCHEDULING_PHONE_HREF` | Optional | `18005333669` | Dialable `tel:` digits matching the scheduling phone label |
+| `SPINE_OUTPATIENT_CLASSIFICATION_DEPARTMENT_NAMES` | Optional | `Spine,Neurosurgery,Orthopedic Spine` | OR-match substrings on location/department display names |
+| `SPINE_OUTPATIENT_CLASSIFICATION_LOCATION_IDS` | Optional | *(empty)* | OR-match exact FHIR `Location.id` overrides |
+| `SPINE_OUTPATIENT_CLASSIFICATION_SPECIALTIES` | Optional | `Spine,Neurosurgery,Spinal` | OR-match substrings on `PractitionerRole` / `Appointment.specialty` |
+| `SPINE_OUTPATIENT_CLASSIFICATION_SERVICE_TYPES` | Optional | `Spine` | OR-match substrings on `Appointment.serviceType` |
+| `SPINE_OUTPATIENT_CLASSIFICATION_PRACTITIONER_IDS` | Optional | *(empty)* | OR-match exact FHIR `Practitioner.id` overrides (helpful for Sandbox testing) |
+| `SPINE_OUTPATIENT_CLASSIFICATION_PRACTITIONER_NAMES` | Optional | *(empty)* | OR-match substrings on practitioner display names |
+| `SPINE_OUTPATIENT_CLASSIFICATION_REFERRAL_KEYWORDS` | Optional | `Spine,Neurosurgery,Lumbar,Cervical,Thoracic,Radiculopathy` | OR-match substrings on `ServiceRequest` code/category/performer |
+| `SPINE_OUTPATIENT_CLASSIFICATION_EXCLUSIONS` | Optional | `Physical Therapy,PT,Occupational Therapy,Pain Management,Pain Center,Anesthesiology` | Higher-precedence exclusion list (tokens of length `<= 3` match on word boundaries) |
+| `SPINE_OUTPATIENT_CLASSIFICATION_TELEHEALTH_KEYWORDS` | Optional | `Telehealth,Video,Virtual,Telemedicine` | Keywords identifying video/telehealth visits |
 
 > **Why Backend Services (`private_key_jwt`) is deferred:** Live clinician-side FHIR reads require a second Epic Backend Services app registration (RSA keypair + JWKS). During bootstrap, `dev,epic` provides real Epic Patient Standalone OAuth2 alongside mock Surgeon & Navigator logins so all three RBAC namespaces can be tested immediately.
 

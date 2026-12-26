@@ -22,6 +22,14 @@
                             ${page.i18n().lookup("dev.login.patient")}
                         </button>
                     </form>
+
+                    <form method="post" action="/dev/session">
+                        @template.components.csrfHiddenInput(csrf = page.csrf())
+                        <input type="hidden" name="persona" value="patient-unscheduled">
+                        <button type="submit" class="w-full px-4 py-2.5 rounded border border-light-secondary bg-light-surface text-light-secondary font-label text-label-lg hover:bg-light-tertiary-container transition-colors duration-state-change">
+                            ${page.i18n().lookup("dev.login.patient.unscheduled")}
+                        </button>
+                    </form>
                 @endif
 
                 <form method="post" action="/dev/session">

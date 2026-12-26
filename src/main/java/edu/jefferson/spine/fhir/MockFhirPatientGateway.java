@@ -18,12 +18,21 @@ public class MockFhirPatientGateway implements FhirPatientGateway {
     public static final String MOCK_MRN_SYSTEM = "urn:oid:1.2.840.114350.1.13.861.1.7.5.737384.14";
     public static final String MOCK_PATIENT_MRN = "MRN987654";
     public static final String MOCK_PATIENT_NAME = "Elena Vance";
+    public static final String MOCK_UNSCHEDULED_PATIENT_FHIR_ID = "mock-jordan-ellis";
+    public static final String MOCK_UNSCHEDULED_PATIENT_MRN = "MRN654321";
+    public static final String MOCK_UNSCHEDULED_PATIENT_NAME = "Jordan Ellis";
     public static final String MOCK_SURGEON_NAME = "Dr. Marcus Thorne";
     public static final String MOCK_NAVIGATOR_NAME = "Spine Care Coordinator";
 
     private static final Map<String, FhirPatientProfile> PROFILES = Map.of(
             MOCK_PATIENT_FHIR_ID,
-            new FhirPatientProfile(MOCK_PATIENT_FHIR_ID, MOCK_MRN_SYSTEM, MOCK_PATIENT_MRN, MOCK_PATIENT_NAME));
+            new FhirPatientProfile(MOCK_PATIENT_FHIR_ID, MOCK_MRN_SYSTEM, MOCK_PATIENT_MRN, MOCK_PATIENT_NAME),
+            MOCK_UNSCHEDULED_PATIENT_FHIR_ID,
+            new FhirPatientProfile(
+                    MOCK_UNSCHEDULED_PATIENT_FHIR_ID,
+                    MOCK_MRN_SYSTEM,
+                    MOCK_UNSCHEDULED_PATIENT_MRN,
+                    MOCK_UNSCHEDULED_PATIENT_NAME));
 
     /**
      * Returns the seeded synthetic patient profile for {@code fhirPatientId}.

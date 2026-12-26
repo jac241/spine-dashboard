@@ -9,6 +9,16 @@ package edu.jefferson.spine.fhir;
 public class FhirUnauthorizedException extends RuntimeException {
 
     /**
+     * Constructs the exception without an upstream cause (for example, when an Epic-authenticated
+     * session's server-side OAuth2 access token is missing or expired).
+     *
+     * @param message safe diagnostic message without tokens or PHI
+     */
+    public FhirUnauthorizedException(String message) {
+        super(message);
+    }
+
+    /**
      * Constructs the exception with a non-PHI diagnostic message.
      *
      * @param message safe diagnostic message without tokens or PHI

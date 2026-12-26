@@ -50,8 +50,21 @@ class SmartAuthorizationRequestResolverTest {
         assertThat(reg.getClientAuthenticationMethod()).isEqualTo(ClientAuthenticationMethod.CLIENT_SECRET_BASIC);
         assertThat(reg.getProviderDetails().getJwkSetUri()).isEqualTo(EPIC_SANDBOX_JWKS_URI);
         assertThat(reg.getScopes())
-                .contains("openid", "fhirUser", "launch/patient", "patient/Patient.read")
-                .doesNotContain("offline_access");
+                .contains(
+                        "openid",
+                        "fhirUser",
+                        "launch/patient",
+                        "patient/Patient.read",
+                        "patient/Appointment.read",
+                        "patient/Location.read",
+                        "patient/Practitioner.read",
+                        "patient/PractitionerRole.read",
+                        "patient/ServiceRequest.read",
+                        "patient/DiagnosticReport.read",
+                        "patient/Procedure.read",
+                        "patient/MedicationRequest.read",
+                        "patient/Observation.read")
+                .doesNotContain("offline_access", "patient/Condition.read");
 
         SmartAuthorizationRequestResolver resolver = new SmartAuthorizationRequestResolver(
                 repo,

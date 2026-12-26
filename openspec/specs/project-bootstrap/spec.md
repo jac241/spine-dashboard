@@ -7,11 +7,11 @@ Establishes the runnable Spring Boot 4.2.1 / Java 25 Maven application with JTE 
 ## Requirements
 
 ### Requirement: Runnable Spring Boot Maven Foundation
-The system SHALL build and run as a Maven-managed Spring Boot `4.2.1` web application on Java 25 LTS via `./mvnw`, rendering HTML with locally hosted HTMX, external vanilla JS (`/js/app.js`), and self-hosted fonts/icons with zero external runtime CDN dependencies. It SHALL expose `/actuator/health` and manage local PostgreSQL via Docker Compose integration.
+The system SHALL build and run as a Maven-managed Spring Boot `4.2.1` web application on Java 27 with `--enable-preview` (enabling JEP 533 `StructuredTaskScope`) via `./mvnw`, passing `--enable-preview` consistently across `maven-compiler-plugin`, `maven-surefire-plugin`, `maven-javadoc-plugin`, and `spring-boot-maven-plugin`. It SHALL render HTML with locally hosted HTMX, external vanilla JS (`/js/app.js`), and self-hosted fonts/icons with zero external runtime CDN dependencies, expose `/actuator/health`, and manage local PostgreSQL via Docker Compose integration.
 
 #### Scenario: Clean build and health check
-- **WHEN** a developer runs `./mvnw verify` with Docker available
-- **THEN** the project compiles on Java 25, passes automated tests, starts against PostgreSQL, and `GET /actuator/health` returns HTTP `200` with status `UP`
+- **WHEN** a developer runs `./mvnw verify` on Java 27 with Docker available
+- **THEN** the project compiles with `--enable-preview`, passes automated tests and Javadoc doclint under `--enable-preview`, starts against PostgreSQL, and `GET /actuator/health` returns HTTP `200` with status `UP`
 
 #### Scenario: Zero external CDN assets on rendered pages
 - **WHEN** an unauthenticated user loads `GET /login`
@@ -48,7 +48,7 @@ The build SHALL use `frontend-maven-plugin` and `package.json` without requiring
 - **THEN** the Maven frontend plugin executions are skipped and Java tests execute immediately
 
 ### Requirement: Simplified Local Dev Watch Loop and IntelliJ Run Configurations
-Local development SHALL run directly on `http://localhost:8085` using a Spring Boot dev server alongside a `tailwindcss --watch` process without a reverse proxy, supporting immediate manual browser refresh after `.jte` or CSS edits. Shareable IntelliJ `.run/` configurations SHALL launch the app (`dev,mock` and `dev,epic`), the Tailwind watcher, and a Compound configuration running both together.
+Local development SHALL run directly on `http://localhost:8085` using a Spring Boot dev server alongside a `tailwindcss --watch` process without a reverse proxy, supporting immediate manual browser refresh after `.jte` or CSS edits. Shareable IntelliJ `.run/` configurations SHALL launch the app (`dev,mock` and `dev,epic` with `--enable-preview` VM parameters), the Tailwind watcher, and a Compound configuration running both together.
 
 #### Scenario: Template and CSS edits reflect on localhost:8085 refresh
 - **WHEN** the app runs under `dev` alongside the Tailwind watcher and a `.jte` template or CSS file is saved
@@ -56,7 +56,7 @@ Local development SHALL run directly on `http://localhost:8085` using a Spring B
 
 #### Scenario: One-click IntelliJ compound launch
 - **WHEN** a developer opens the repository in IntelliJ IDEA
-- **THEN** `.run/` contains shareable configurations for the Spring Boot dev server (`dev,mock` and `dev,epic`), the Tailwind watch command, and a Compound configuration launching app plus watcher together
+- **THEN** `.run/` contains shareable configurations for the Spring Boot dev server (`SpineDashboard (dev,mock)` and `SpineDashboard (dev,epic)` configured with `--enable-preview` VM parameters), the Tailwind watch command, and a Compound configuration launching app plus watcher together
 
 ### Requirement: Production Content-Hash Asset Fingerprinting
 Under default (`prod`) configuration, the application SHALL enable Spring's content-hash resource chain for `/css/**`, `/js/**`, and `/fonts/**`, expose resolved fingerprinted URLs through `PageContext` asset resolution, rewrite relative CSS `url(...)` references to fingerprinted font URLs, and return long-lived public cache headers. Under `dev`, fingerprinting and long-term caching SHALL be disabled.

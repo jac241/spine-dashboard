@@ -3,6 +3,8 @@ package edu.jefferson.spine.config;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ca.uhn.fhir.context.FhirContext;
+import ca.uhn.fhir.rest.client.apache.ApacheRestfulClientFactory;
+import ca.uhn.fhir.rest.client.api.ServerValidationModeEnum;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -47,5 +49,21 @@ class FhirConfigTest {
 
         assertThat(patient.getIdElement().getIdPart()).isEqualTo("eSandboxNoMrn001");
         assertThat(patient.getNameFirstRep().getNameAsSingleString()).isEqualTo("Camila Lopez");
+    }
+
+    @Test
+    void configuresNonRetryingApacheClientFactoryWithTimeoutsAndNoServerValidation() {
+        FhirProperties properties = new FhirProperties(
+                "https://fhir.epic.com/interconnect-fhir-oauth/api/FHIR/R4",
+                null,
+                Duration.ofSeconds(3),
+                Duration.ofSeconds(7));
+        FhirContext context = new FhirConfig().fhirContextR4(properties);
+
+        assertThat(context.getRestfulClientFactory()).isInstanceOf(ApacheRestfulClientFactory.class);
+        assertThat(context.getRestfulClientFactory().getServerValidationMode())
+                .isEqualTo(ServerValidationModeEnum.NEVER);
+        assertThat(context.getRestfulClientFactory().getConnectTimeout()).isEqualTo(3_000);
+        assertThat(context.getRestfulClientFactory().getSocketTimeout()).isEqualTo(7_000);
     }
 }

@@ -17,7 +17,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 class SchemaMigrationTest extends AbstractWebIntegrationTest {
 
     @Test
-    void v1CreatesOnlyPatientsAndAuditEventsTables() {
+    void v1AndV2CreateIdentityAuditAndSpringSessionTables() {
         List<@Nullable String> tables = jdbcTemplate.queryForList("""
                 SELECT table_name
                 FROM information_schema.tables
@@ -25,7 +25,21 @@ class SchemaMigrationTest extends AbstractWebIntegrationTest {
                 ORDER BY table_name
                 """, String.class);
 
-        assertThat(tables).containsExactly("audit_events", "flyway_schema_history", "patients");
+        assertThat(tables)
+                .containsExactly(
+                        "audit_events",
+                        "flyway_schema_history",
+                        "patients",
+                        "spring_session",
+                        "spring_session_attributes");
+
+        List<@Nullable String> sessionIndexes = jdbcTemplate.queryForList("""
+                SELECT indexname
+                FROM pg_indexes
+                WHERE schemaname = 'public' AND tablename = 'spring_session'
+                """, String.class);
+
+        assertThat(sessionIndexes).contains("spring_session_ix1", "spring_session_ix2", "spring_session_ix3");
     }
 
     @Test

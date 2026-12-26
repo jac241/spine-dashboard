@@ -1,0 +1,27 @@
+{
+  "resourceType": "Practitioner",
+  "id": "prac-thorne",
+  "name": [
+    {
+      "use": "official",
+      "text": "Dr. Marcus Thorne, MD",
+      "family": "Thorne",
+      "given": ["Marcus"],
+      "prefix": ["Dr."],
+      "suffix": ["MD"]
+    }
+  ],
+  "qualification": [
+    {
+      "code": {
+        "coding": [
+          {
+            "code": "MD",
+            "display": "Doctor of Medicine"
+          }
+        ],
+        "text": "MD"
+      }
+    }
+  ]
+}

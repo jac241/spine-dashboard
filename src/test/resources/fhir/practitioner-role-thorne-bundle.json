@@ -1,0 +1,47 @@
+{
+  "resourceType": "Bundle",
+  "type": "searchset",
+  "entry": [
+    {
+      "resource": {
+        "resourceType": "OperationOutcome",
+        "issue": [
+          {
+            "severity": "warning",
+            "code": "suppressed",
+            "diagnostics": "Non-fatal Epic warning"
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "PractitionerRole",
+        "id": "role-thorne-spine",
+        "practitioner": {
+          "reference": "Practitioner/prac-thorne",
+          "display": "Dr. Marcus Thorne, MD"
+        },
+        "code": [
+          {
+            "text": "Attending Surgeon"
+          }
+        ],
+        "specialty": [
+          {
+            "text": "Neurosurgery"
+          },
+          {
+            "text": "Orthopedic Spine"
+          }
+        ],
+        "location": [
+          {
+            "reference": "Location/loc-jefferson-spine",
+            "display": "Jefferson Spine Clinic"
+          }
+        ]
+      }
+    }
+  ]
+}

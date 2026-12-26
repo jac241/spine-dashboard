@@ -1,6 +1,7 @@
 <component name="ProjectRunConfigurationManager">
   <configuration default="false" name="SpineDashboard (dev,mock)" type="SpringBootApplicationConfigurationType" factoryName="Spring Boot">
     <option name="ACTIVE_PROFILES" value="dev,mock" />
+    <option name="VM_PARAMETERS" value="--enable-preview" />
     <module name="spine-dashboard" />
     <option name="SPRING_BOOT_MAIN_CLASS" value="edu.jefferson.spine.SpineDashboardApplication" />
     <method v="2">

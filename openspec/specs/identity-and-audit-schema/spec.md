@@ -57,3 +57,10 @@ The system SHALL record security lifecycle events (`LOGIN_SUCCESS`, `LOGIN_FAILU
 #### Scenario: Successful login and first-time provisioning are audited
 - **WHEN** a patient signs in for the first time via Epic OAuth2 or mock persona login
 - **THEN** `audit_events` records both `PATIENT_PROVISIONED` (when newly inserted) and `LOGIN_SUCCESS` referencing the patient's internal `patient_id` and excluding OAuth access or ID tokens from `details`
+
+### Requirement: Spring Session JDBC Schema Migration
+Flyway migration `V2__create_spring_session.sql` SHALL create the Spring Session PostgreSQL tables (`SPRING_SESSION` and `SPRING_SESSION_ATTRIBUTES`) with primary keys, `ON DELETE CASCADE` foreign key from `SPRING_SESSION_ATTRIBUTES.SESSION_PRIMARY_ID` to `SPRING_SESSION.PRIMARY_ID`, and indexes `SPRING_SESSION_IX1`, `SPRING_SESSION_IX2`, and `SPRING_SESSION_IX3`. `spring.session.jdbc.initialize-schema` SHALL be set to `never` so Flyway owns schema lifecycle exclusively. No clinical workflow tables SHALL be added in `V2`.
+
+#### Scenario: V2 migration applies cleanly alongside V1
+- **WHEN** Flyway runs `V1__create_identity_and_audit.sql` and `V2__create_spring_session.sql` against an empty PostgreSQL database
+- **THEN** `patients`, `audit_events`, `spring_session`, `spring_session_attributes`, and `flyway_schema_history` exist with indexes `spring_session_ix1`, `spring_session_ix2`, and `spring_session_ix3`

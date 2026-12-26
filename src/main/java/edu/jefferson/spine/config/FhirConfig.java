@@ -1,7 +1,9 @@
 package edu.jefferson.spine.config;
 
 import ca.uhn.fhir.context.FhirContext;
+import ca.uhn.fhir.rest.client.apache.ApacheRestfulClientFactory;
 import ca.uhn.fhir.rest.client.api.ServerValidationModeEnum;
+import org.apache.http.impl.client.HttpClientBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -16,7 +18,12 @@ import org.springframework.context.annotation.Configuration;
 public class FhirConfig {
 
     /**
-     * Creates the shared HAPI FHIR R4 context with configured HTTP timeouts.
+     * Creates the shared HAPI FHIR R4 context with configured HTTP timeouts and automatic Apache
+     * HttpClient retries disabled.
+     *
+     * <p>Disabling automatic retries ensures {@code StructuredTaskScope} sibling cancellation on
+     * HTTP {@code 401} or stage timeouts aborts immediately without re-sending requests using a
+     * revoked bearer token.
      *
      * <p><strong>Preconditions:</strong> {@code fhirProperties.connectTimeout()} and
      * {@code fhirProperties.socketTimeout()} must be non-negative durations fitting in milliseconds.
@@ -27,12 +34,18 @@ public class FhirConfig {
     @Bean
     public FhirContext fhirContextR4(FhirProperties fhirProperties) {
         FhirContext context = FhirContext.forR4();
-        context.getRestfulClientFactory().setServerValidationMode(ServerValidationModeEnum.NEVER);
-        context.getRestfulClientFactory()
-                .setConnectTimeout(
-                        Math.toIntExact(fhirProperties.connectTimeout().toMillis()));
-        context.getRestfulClientFactory()
-                .setSocketTimeout(Math.toIntExact(fhirProperties.socketTimeout().toMillis()));
+        ApacheRestfulClientFactory clientFactory = new ApacheRestfulClientFactory(context) {
+            @Override
+            protected HttpClientBuilder getHttpClientBuilder() {
+                return super.getHttpClientBuilder().disableAutomaticRetries();
+            }
+        };
+        clientFactory.setServerValidationMode(ServerValidationModeEnum.NEVER);
+        clientFactory.setConnectTimeout(
+                Math.toIntExact(fhirProperties.connectTimeout().toMillis()));
+        clientFactory.setSocketTimeout(
+                Math.toIntExact(fhirProperties.socketTimeout().toMillis()));
+        context.setRestfulClientFactory(clientFactory);
         return context;
     }
 }

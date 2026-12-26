@@ -1,0 +1,88 @@
+{
+  "resourceType": "Bundle",
+  "type": "searchset",
+  "entry": [
+    {
+      "resource": {
+        "resourceType": "ServiceRequest",
+        "id": "ref-spine-older",
+        "status": "active",
+        "authoredOn": "2026-12-01T14:00:00Z",
+        "category": [
+          {
+            "text": "Consultation"
+          }
+        ],
+        "code": {
+          "text": "Lumbar Spine Evaluation"
+        },
+        "requester": {
+          "display": "Dr. Primary Care"
+        },
+        "performer": [
+          {
+            "display": "Jefferson Spine Clinic"
+          }
+        ],
+        "reasonCode": [
+          {
+            "text": "Back and leg symptoms"
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "ServiceRequest",
+        "id": "ref-spine-newer",
+        "status": "active",
+        "authoredOn": "2026-12-15T16:30:00Z",
+        "category": [
+          {
+            "text": "Referral"
+          }
+        ],
+        "code": {
+          "text": "Neurosurgery Spine Consultation"
+        },
+        "requester": {
+          "display": "Dr. Hannah Lee, MD"
+        },
+        "performer": [
+          {
+            "display": "Jefferson Spine (Dr. Marcus Thorne)"
+          }
+        ],
+        "reasonCode": [
+          {
+            "text": "Cervical radiculopathy evaluation"
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "ServiceRequest",
+        "id": "ref-pt-excluded",
+        "status": "active",
+        "authoredOn": "2026-12-20T10:00:00Z",
+        "category": [
+          {
+            "text": "Physical Therapy"
+          }
+        ],
+        "code": {
+          "text": "Moss-Magee Spine PT Evaluation"
+        },
+        "requester": {
+          "display": "Dr. Hannah Lee, MD"
+        },
+        "performer": [
+          {
+            "display": "Moss-Magee Spine PT"
+          }
+        ]
+      }
+    }
+  ]
+}

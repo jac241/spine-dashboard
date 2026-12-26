@@ -10,6 +10,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.authentication.event.InteractiveAuthenticationSuccessEvent;
 import org.springframework.security.core.Authentication;
@@ -24,14 +25,16 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Dev-only persona authentication controller populating the identical {@link SpineUserPrincipal}
  * and security audit trail as production Epic login.
  *
  * <p><strong>Data Provenance:</strong> Active strictly under {@code @Profile("dev")}. Under
- * {@code dev,mock}, enables Patient, Surgeon, and Navigator personas. Under {@code dev,epic},
- * enables only Surgeon and Navigator personas so patient logins exercise real Epic OAuth2.
+ * {@code dev,mock}, enables scheduled Patient ({@code Elena Vance}), unscheduled referral Patient
+ * ({@code Jordan Ellis}), Surgeon, and Navigator personas. Under {@code dev,epic}, enables only
+ * Surgeon and Navigator personas so patient logins exercise real Epic OAuth2.
  */
 @Controller
 @Profile("dev")
@@ -68,13 +71,16 @@ public class DevPersonaAuthController {
     /**
      * Establishes a server-side session for the selected mock persona and emits an audit event.
      *
-     * <p><strong>Preconditions:</strong> Only active under {@code dev}; the {@code patient}
-     * persona is accepted only when {@code mock} is also active.
+     * <p><strong>Preconditions:</strong> Only active under {@code dev}; the {@code patient} and
+     * {@code patient-unscheduled} personas are accepted only when {@code mock} is also active.
      *
-     * @param persona persona identifier ({@code patient}, {@code surgeon}, or {@code navigator})
+     * @param persona persona identifier ({@code patient}, {@code patient-unscheduled},
+     *     {@code surgeon}, or {@code navigator})
      * @param request current HTTP request
      * @param response current HTTP response
      * @return redirect to the persona's role home, or {@code /dev/login?error=invalid_persona}
+     * @throws ResponseStatusException with HTTP {@code 403 Forbidden} when a mock patient persona
+     *     is requested outside the {@code mock} profile
      */
     @PostMapping("/session")
     public String createPersonaSession(
@@ -86,8 +92,8 @@ public class DevPersonaAuthController {
         switch (persona) {
             case "patient" -> {
                 if (!mockPatientEnabled) {
-                    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                    return "redirect:/dev/login?error=invalid_persona";
+                    throw new ResponseStatusException(
+                            HttpStatus.FORBIDDEN, "Mock patient personas are unavailable outside mock profile");
                 }
                 PatientEntity patient = patientIdentityService.resolveOrProvisionPatient(
                         MockFhirPatientGateway.MOCK_PATIENT_FHIR_ID,
@@ -104,6 +110,28 @@ public class DevPersonaAuthController {
                         patient.getDisplayName() != null
                                 ? patient.getDisplayName()
                                 : MockFhirPatientGateway.MOCK_PATIENT_NAME);
+                redirectTarget = "/patient";
+            }
+            case "patient-unscheduled" -> {
+                if (!mockPatientEnabled) {
+                    throw new ResponseStatusException(
+                            HttpStatus.FORBIDDEN, "Mock patient personas are unavailable outside mock profile");
+                }
+                PatientEntity patient = patientIdentityService.resolveOrProvisionPatient(
+                        MockFhirPatientGateway.MOCK_UNSCHEDULED_PATIENT_FHIR_ID,
+                        "dev-mock-token",
+                        "urn:spine:dev-mock",
+                        "mock-patient-jordan",
+                        null,
+                        SpineUserPrincipal.ROLE_PATIENT);
+                principal = SpineUserPrincipal.forMockPersona(
+                        patient.getId(),
+                        patient.getFhirPatientId(),
+                        "mock-patient-jordan",
+                        SpineUserPrincipal.ROLE_PATIENT,
+                        patient.getDisplayName() != null
+                                ? patient.getDisplayName()
+                                : MockFhirPatientGateway.MOCK_UNSCHEDULED_PATIENT_NAME);
                 redirectTarget = "/patient";
             }
             case "surgeon" -> {

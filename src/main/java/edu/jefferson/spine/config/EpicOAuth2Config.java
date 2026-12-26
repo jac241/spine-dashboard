@@ -4,8 +4,6 @@ import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
-import org.springframework.security.oauth2.client.InMemoryOAuth2AuthorizedClientService;
-import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.client.endpoint.DefaultOAuth2TokenRequestHeadersConverter;
 import org.springframework.security.oauth2.client.endpoint.OAuth2AccessTokenResponseClient;
 import org.springframework.security.oauth2.client.endpoint.OAuth2AuthorizationCodeGrantRequest;
@@ -13,6 +11,8 @@ import org.springframework.security.oauth2.client.endpoint.RestClientAuthorizati
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
+import org.springframework.security.oauth2.client.web.HttpSessionOAuth2AuthorizedClientRepository;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepository;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 
@@ -22,7 +22,8 @@ import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
  * authentication.
  *
  * <p><strong>Data Provenance:</strong> Configuration-only bean; OAuth2 tokens issued via this
- * registration are kept strictly server-side inside {@link InMemoryOAuth2AuthorizedClientService}.
+ * registration are kept strictly server-side inside the PostgreSQL-backed {@code HttpSession} via
+ * {@link HttpSessionOAuth2AuthorizedClientRepository}.
  */
 @Configuration
 @Profile("!mock")
@@ -36,6 +37,9 @@ public class EpicOAuth2Config {
             "launch/patient",
             "patient/Patient.read",
             "patient/Appointment.read",
+            "patient/Location.read",
+            "patient/Practitioner.read",
+            "patient/PractitionerRole.read",
             "patient/ServiceRequest.read",
             "patient/DiagnosticReport.read",
             "patient/Procedure.read",
@@ -80,15 +84,18 @@ public class EpicOAuth2Config {
     }
 
     /**
-     * Stores issued OAuth2 access and ID tokens strictly on the server side.
+     * Stores issued OAuth2 access and ID tokens strictly inside the server-side
+     * {@code HttpSession} (persisted in PostgreSQL via Spring Session JDBC).
      *
-     * @param clientRegistrationRepository Epic client registration repository
-     * @return server-side {@link OAuth2AuthorizedClientService}
+     * <p>Tying tokens to the session lifecycle prevents unbounded memory leaks from abandoned
+     * MyChart WebViews, automatically purges tokens on idle timeout or logout, and survives
+     * DevTools restarts and production rolling deploys.
+     *
+     * @return session-backed {@link OAuth2AuthorizedClientRepository}
      */
     @Bean
-    public OAuth2AuthorizedClientService authorizedClientService(
-            ClientRegistrationRepository clientRegistrationRepository) {
-        return new InMemoryOAuth2AuthorizedClientService(clientRegistrationRepository);
+    public OAuth2AuthorizedClientRepository authorizedClientRepository() {
+        return new HttpSessionOAuth2AuthorizedClientRepository();
     }
 
     /**

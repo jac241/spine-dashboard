@@ -53,6 +53,7 @@ public abstract class AbstractWebIntegrationTest {
     @BeforeEach
     void resetState() {
         WIRE_MOCK.resetAll();
-        jdbcTemplate.execute("TRUNCATE TABLE audit_events, patients CASCADE");
+        jdbcTemplate.execute(
+                "TRUNCATE TABLE spring_session_attributes, spring_session, audit_events, patients CASCADE");
     }
 }

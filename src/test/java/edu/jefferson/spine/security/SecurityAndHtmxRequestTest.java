@@ -13,20 +13,29 @@ import edu.jefferson.spine.identity.PatientRepository;
 import edu.jefferson.spine.identity.SpineUserPrincipal;
 import edu.jefferson.spine.support.AbstractWebIntegrationTest;
 import edu.jefferson.spine.support.JsoupAssertions;
+import jakarta.servlet.http.Cookie;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Base64;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
+import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
-import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.web.HttpSessionOAuth2AuthorizedClientRepository;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.session.Session;
+import org.springframework.session.SessionRepository;
+import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
@@ -36,6 +45,9 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
  */
 class SecurityAndHtmxRequestTest extends AbstractWebIntegrationTest {
 
+    private static final String AUTHORIZED_CLIENTS_ATTR =
+            HttpSessionOAuth2AuthorizedClientRepository.class.getName() + ".AUTHORIZED_CLIENTS";
+
     @Autowired
     private AuditEventRepository auditEventRepository;
 
@@ -43,7 +55,7 @@ class SecurityAndHtmxRequestTest extends AbstractWebIntegrationTest {
     private PatientRepository patientRepository;
 
     @Autowired
-    private OAuth2AuthorizedClientService authorizedClientService;
+    private JdbcIndexedSessionRepository sessionRepository;
 
     @Autowired
     private ClientRegistrationRepository clientRegistrationRepository;
@@ -62,6 +74,9 @@ class SecurityAndHtmxRequestTest extends AbstractWebIntegrationTest {
     @Test
     void productionSessionTimeoutAndCookieFlagsAreConfigured() {
         assertThat(environment.getProperty("server.servlet.session.timeout")).isEqualTo("15m");
+        assertThat(environment.getProperty("spring.session.timeout")).isEqualTo("15m");
+        assertThat(environment.getProperty("server.servlet.session.cookie.name"))
+                .isEqualTo("JSESSIONID");
         assertThat(environment.getProperty("server.servlet.session.cookie.http-only"))
                 .isEqualTo("true");
         assertThat(environment.getProperty("server.servlet.session.cookie.same-site"))
@@ -152,6 +167,14 @@ class SecurityAndHtmxRequestTest extends AbstractWebIntegrationTest {
                 .contains("code_challenge_method=S256")
                 .contains("code_challenge=")
                 .doesNotContain("offline_access");
+
+        String setCookie = result.getResponse().getHeader("Set-Cookie");
+        assertThat(setCookie)
+                .isNotNull()
+                .contains("JSESSIONID=")
+                .contains("HttpOnly")
+                .contains("Secure")
+                .contains("SameSite=Lax");
     }
 
     @Test
@@ -240,27 +263,36 @@ class SecurityAndHtmxRequestTest extends AbstractWebIntegrationTest {
                 "secret-access-token",
                 Instant.now(),
                 Instant.now().plusSeconds(300));
-        authorizedClientService.saveAuthorizedClient(
-                new OAuth2AuthorizedClient(registration, patient.getName(), accessToken), authToken);
+        Map<String, OAuth2AuthorizedClient> authorizedClients = new HashMap<>();
+        authorizedClients.put(
+                EpicOAuth2Config.EPIC_REGISTRATION_ID,
+                new OAuth2AuthorizedClient(registration, patient.getName(), accessToken));
 
-        assertThat(mockMvc.post()
-                        .uri("/logout")
-                        .with(oidcLogin().oidcUser(patient).clientRegistration(registration)))
-                .hasStatus(403);
-        OAuth2AuthorizedClient stillStored =
-                authorizedClientService.loadAuthorizedClient(EpicOAuth2Config.EPIC_REGISTRATION_ID, patient.getName());
+        String sessionId = saveSession(sessionRepository, authToken, authorizedClients);
+
+        // Verify SpineUserPrincipal and OAuth2AuthorizedClient round-trip cleanly from PostgreSQL
+        Session reloaded = sessionRepository.findById(sessionId);
+        assertThat(reloaded).isNotNull();
+        SecurityContextImpl reloadedContext =
+                reloaded.getAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+        assertThat(reloadedContext).isNotNull();
+        assertThat(reloadedContext.getAuthentication()).isNotNull();
+        assertThat(reloadedContext.getAuthentication().getPrincipal()).isInstanceOf(SpineUserPrincipal.class);
+        Map<String, OAuth2AuthorizedClient> reloadedClients = reloaded.getAttribute(AUTHORIZED_CLIENTS_ATTR);
+        assertThat(reloadedClients).containsKey(EpicOAuth2Config.EPIC_REGISTRATION_ID);
+
+        Cookie sessionCookie = new Cookie(
+                "JSESSIONID", Base64.getEncoder().encodeToString(sessionId.getBytes(StandardCharsets.UTF_8)));
+
+        assertThat(mockMvc.post().uri("/logout").cookie(sessionCookie)).hasStatus(403);
+        Session stillStored = sessionRepository.findById(sessionId);
         assertThat(stillStored).isNotNull();
 
-        assertThat(mockMvc.post()
-                        .uri("/logout")
-                        .with(csrf().asHeader())
-                        .with(oidcLogin().oidcUser(patient).clientRegistration(registration)))
+        assertThat(mockMvc.post().uri("/logout").cookie(sessionCookie).with(csrf().asHeader()))
                 .hasStatus3xxRedirection()
                 .hasRedirectedUrl("/login?loggedOut");
 
-        OAuth2AuthorizedClient afterLogout =
-                authorizedClientService.loadAuthorizedClient(EpicOAuth2Config.EPIC_REGISTRATION_ID, patient.getName());
-        assertThat(afterLogout).isNull();
+        assertThat(sessionRepository.findById(sessionId)).isNull();
         assertThat(auditEventRepository.findByEventTypeOrderByOccurredAtDesc(AuditEventType.LOGOUT))
                 .hasSize(1);
     }
@@ -272,6 +304,20 @@ class SecurityAndHtmxRequestTest extends AbstractWebIntegrationTest {
                         .uri("/dev/session")
                         .param("persona", "surgeon")
                         .with(csrf()))
+                .hasStatus3xxRedirection()
+                .hasRedirectedUrl("/login");
+    }
+
+    @Test
+    void malformedAndLegacyHexSessionCookiesAreIgnoredWithoutDatabaseErrors() {
+        Cookie legacyTomcatHexCookie = new Cookie("JSESSIONID", "AAAA1111222233334444555566667777");
+        Cookie craftedNulBytesCookie = new Cookie("JSESSIONID", "AAAA");
+
+        assertThat(mockMvc.get().uri("/login").cookie(legacyTomcatHexCookie)).hasStatusOk();
+        assertThat(mockMvc.get().uri("/patient").cookie(legacyTomcatHexCookie))
+                .hasStatus3xxRedirection()
+                .hasRedirectedUrl("/login");
+        assertThat(mockMvc.get().uri("/patient").cookie(craftedNulBytesCookie))
                 .hasStatus3xxRedirection()
                 .hasRedirectedUrl("/login");
     }
@@ -294,6 +340,18 @@ class SecurityAndHtmxRequestTest extends AbstractWebIntegrationTest {
                 idToken,
                 null,
                 Map.of("sub", "sub-patient-" + patient.getId()));
+    }
+
+    private static <S extends Session> String saveSession(
+            SessionRepository<S> repository,
+            OAuth2AuthenticationToken authToken,
+            Map<String, OAuth2AuthorizedClient> authorizedClients) {
+        S session = repository.createSession();
+        session.setAttribute(
+                HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, new SecurityContextImpl(authToken));
+        session.setAttribute(AUTHORIZED_CLIENTS_ATTR, authorizedClients);
+        repository.save(session);
+        return session.getId();
     }
 
     private static SpineUserPrincipal clinicianPrincipal(String role, String name) {

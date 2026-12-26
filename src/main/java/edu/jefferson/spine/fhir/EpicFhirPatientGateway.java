@@ -4,13 +4,17 @@ import ca.uhn.fhir.context.FhirContext;
 import ca.uhn.fhir.rest.client.api.IGenericClient;
 import ca.uhn.fhir.rest.client.interceptor.BearerTokenAuthInterceptor;
 import ca.uhn.fhir.rest.server.exceptions.AuthenticationException;
+import ca.uhn.fhir.rest.server.exceptions.BaseServerResponseException;
 import edu.jefferson.spine.config.FhirProperties;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import org.hl7.fhir.r4.model.Coding;
 import org.hl7.fhir.r4.model.HumanName;
 import org.hl7.fhir.r4.model.Identifier;
 import org.hl7.fhir.r4.model.Patient;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
@@ -19,11 +23,15 @@ import org.springframework.stereotype.Component;
  *
  * <p><strong>Data Provenance:</strong> Live read from Epic FHIR R4 API
  * ({@code GET {spine.fhir.base-url}/Patient/{id}}) using a lightweight per-request
- * {@link IGenericClient} bound to the user's server-side bearer token.
+ * {@link IGenericClient} bound to the user's server-side bearer token. Logs contain structural
+ * status codes, boolean flags, and timings only — never bearer tokens, patient IDs, names, MRNs,
+ * or raw payloads.
  */
 @Component
 @Profile("!mock")
 public class EpicFhirPatientGateway implements FhirPatientGateway {
+
+    private static final Logger log = LoggerFactory.getLogger(EpicFhirPatientGateway.class);
 
     private final FhirContext fhirContext;
     private final FhirProperties fhirProperties;
@@ -51,6 +59,7 @@ public class EpicFhirPatientGateway implements FhirPatientGateway {
      */
     @Override
     public FhirPatientProfile fetchPatient(String fhirPatientId, String bearerToken) {
+        long startNanos = System.nanoTime();
         IGenericClient client = fhirContext.newRestfulGenericClient(fhirProperties.baseUrl());
         client.registerInterceptor(new BearerTokenAuthInterceptor(bearerToken));
         Patient patient;
@@ -58,14 +67,33 @@ public class EpicFhirPatientGateway implements FhirPatientGateway {
             patient =
                     client.read().resource(Patient.class).withId(fhirPatientId).execute();
         } catch (AuthenticationException ex) {
+            log.warn("FHIR Patient read failed: status=401, durationMs={}", elapsedMs(startNanos));
             throw new FhirUnauthorizedException("Upstream Epic FHIR returned 401 Unauthorized", ex);
+        } catch (RuntimeException ex) {
+            log.warn("FHIR Patient read failed: {}, durationMs={}", failureSummary(ex), elapsedMs(startNanos));
+            throw ex;
         }
 
         Identifier mrn = selectMrnIdentifier(patient.getIdentifier(), fhirProperties.mrnSystem());
         String mrnSystem = mrn != null && mrn.hasSystem() ? mrn.getSystem() : null;
         String mrnValue = mrn != null && mrn.hasValue() ? mrn.getValue() : null;
         String displayName = extractDisplayName(patient.getName());
+        log.debug(
+                "FHIR Patient read completed: status=200, mrnFound={}, durationMs={}",
+                mrnValue != null,
+                elapsedMs(startNanos));
         return new FhirPatientProfile(fhirPatientId, mrnSystem, mrnValue, displayName);
+    }
+
+    private static long elapsedMs(long startNanos) {
+        return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+    }
+
+    private static String failureSummary(RuntimeException ex) {
+        if (ex instanceof BaseServerResponseException serverEx) {
+            return "status=" + serverEx.getStatusCode();
+        }
+        return "error=" + ex.getClass().getSimpleName();
     }
 
     private static @Nullable Identifier selectMrnIdentifier(

@@ -18,13 +18,13 @@
     <description>Hybrid Epic FHIR R4 and PostgreSQL Spine Surgery Dashboard</description>
 
     <properties>
-        <java.version>25</java.version>
+        <java.version>27</java.version>
         <skip.frontend>false</skip.frontend>
         <jte.version>3.2.5</jte.version>
         <hapi-fhir.version>9.0.0</hapi-fhir.version>
         <error-prone.version>2.54.0</error-prone.version>
         <nullaway.version>0.14.4</nullaway.version>
-        <spotless.version>3.11.0</spotless.version>
+        <spotless.version>3.12.0</spotless.version>
         <archunit.version>1.5.1</archunit.version>
         <jsoup.version>1.19.1</jsoup.version>
         <wiremock.version>3.13.3</wiremock.version>
@@ -54,6 +54,10 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-flyway</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-session-jdbc</artifactId>
         </dependency>
         <dependency>
             <groupId>org.flywaydb</groupId>
@@ -203,6 +207,17 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+                <configuration>
+                    <jvmArguments>--enable-preview</jvmArguments>
+                </configuration>
+            </plugin>
+
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <argLine>--enable-preview</argLine>
+                </configuration>
             </plugin>
 
             <plugin>
@@ -211,6 +226,7 @@
                 <configuration>
                     <release>${java.version}</release>
                     <compilerArgs>
+                        <arg>--enable-preview</arg>
                         <arg>-XDcompilePolicy=simple</arg>
                         <arg>--should-stop=ifError=FLOW</arg>
                         <arg>-XDaddTypeAnnotationsToSymbol=true</arg>
@@ -307,7 +323,10 @@
                             <include>src/main/java/**/*.java</include>
                             <include>src/test/java/**/*.java</include>
                         </includes>
-                        <palantirJavaFormat/>
+                        <palantirJavaFormat>
+                            <groupArtifact>dev.openjavaformat:open-java-format</groupArtifact>
+                            <version>21.2.0</version>
+                        </palantirJavaFormat>
                         <removeUnusedImports/>
                         <trimTrailingWhitespace/>
                         <endWithNewline/>
@@ -331,7 +350,10 @@
                     <doclint>all</doclint>
                     <failOnError>true</failOnError>
                     <source>${java.version}</source>
-                    <additionalJOption>-Xdoclint:all</additionalJOption>
+                    <additionalJOptions>
+                        <additionalJOption>-Xdoclint:all</additionalJOption>
+                        <additionalJOption>--enable-preview</additionalJOption>
+                    </additionalJOptions>
                     <excludePackageNames>gg.jte.generated.*</excludePackageNames>
                     <quiet>true</quiet>
                 </configuration>
