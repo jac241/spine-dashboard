@@ -1,7 +1,6 @@
 package edu.jefferson.spine.outpatient;
 
 import edu.jefferson.spine.config.FhirProperties;
-import edu.jefferson.spine.config.MyChartProperties;
 import edu.jefferson.spine.config.OutpatientProperties;
 import edu.jefferson.spine.fhir.FhirAppointmentSummary;
 import edu.jefferson.spine.fhir.FhirCallContext;
@@ -12,16 +11,21 @@ import edu.jefferson.spine.fhir.FhirPractitionerDetails;
 import edu.jefferson.spine.fhir.FhirPractitionerRoleDetails;
 import edu.jefferson.spine.fhir.FhirReferralSummary;
 import edu.jefferson.spine.fhir.FhirUnauthorizedException;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.StructuredTaskScope;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -34,8 +38,8 @@ import org.springframework.stereotype.Service;
 /**
  * Orchestrates the three-stage concurrent outpatient FHIR R4 read pipeline using JDK 27
  * {@link StructuredTaskScope} (JEP 533) with fail-fast HTTP {@code 401} sibling cancellation,
- * scoped timeouts, spine classification, timezone formatting, telehealth handling, and
- * surgery-free-unless-scheduled status banner generation.
+ * scoped timeouts, spine classification, and telehealth detection, returning pure domain records
+ * free of presentation formatting or UI copy.
  *
  * <p><strong>Data Provenance:</strong> Reads per session through the single
  * {@link FhirOutpatientGateway} routed by {@link FhirCallContext} (live Epic FHIR R4 for
@@ -43,7 +47,7 @@ import org.springframework.stereotype.Service;
  * {@link FhirDataSource#DEMO} when {@code spine.demo.enabled=true}). Covers {@code Appointment}
  * ({@code appointment} and {@code surgery}), {@code Practitioner}, {@code PractitionerRole},
  * {@code Location}, and {@code ServiceRequest}. Reads zero local clinical tables and performs no
- * database writes.
+ * database writes. Presentation formatting lives in {@code edu.jefferson.spine.web.presenter}.
  */
 @Service
 public class OutpatientCareService {
@@ -51,26 +55,20 @@ public class OutpatientCareService {
     private static final Logger log = LoggerFactory.getLogger(OutpatientCareService.class);
     private static final Set<String> ALLOWED_APPOINTMENT_STATUSES = Set.of("booked", "arrived", "checked-in");
     private static final Duration DEFAULT_APPOINTMENT_DURATION = Duration.ofMinutes(60);
-    private static final DateTimeFormatter BANNER_DATE_FORMAT = DateTimeFormatter.ofPattern("MMMM d", Locale.US);
-    private static final DateTimeFormatter CARD_DATE_TIME_FORMAT =
-            DateTimeFormatter.ofPattern("MMM d · h:mm a z", Locale.US);
-    private static final DateTimeFormatter REFERRAL_DATE_FORMAT = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US);
 
     private final FhirOutpatientGateway outpatientGateway;
     private final SpineVisitClassifier classifier;
     private final OutpatientProperties outpatientProperties;
-    private final MyChartProperties myChartProperties;
     private final FhirProperties fhirProperties;
     private final Clock clock;
 
     /**
      * Creates the outpatient care orchestration service.
      *
-     * @param outpatientGateway single five-method FHIR R4 outpatient gateway routing Epic and Demo
-     *     calls via {@link FhirCallContext}
+     * @param outpatientGateway single FHIR R4 outpatient gateway routing Epic and Demo calls via
+     *     {@link FhirCallContext}
      * @param classifier configurable spine visit/surgery/referral classifier
-     * @param outpatientProperties clinic timezone, phone fallback, and classification configuration
-     * @param myChartProperties optional external MyChart PreCheck-In portal URL
+     * @param outpatientProperties clinic timezone and classification configuration
      * @param fhirProperties FHIR timeout configuration applied per {@link StructuredTaskScope} stage
      * @param clock injectable UTC clock for deterministic time-window cutoff evaluation
      */
@@ -78,19 +76,17 @@ public class OutpatientCareService {
             FhirOutpatientGateway outpatientGateway,
             SpineVisitClassifier classifier,
             OutpatientProperties outpatientProperties,
-            MyChartProperties myChartProperties,
             FhirProperties fhirProperties,
             Clock clock) {
         this.outpatientGateway = outpatientGateway;
         this.classifier = classifier;
         this.outpatientProperties = outpatientProperties;
-        this.myChartProperties = myChartProperties;
         this.fhirProperties = fhirProperties;
         this.clock = clock;
     }
 
     /**
-     * Loads and assembles the patient's outpatient dashboard view across three concurrent
+     * Loads and classifies the patient's upcoming outpatient spine schedule across three concurrent
      * {@link StructuredTaskScope} stages using the supplied {@link FhirCallContext}.
      *
      * <p><strong>Preconditions:</strong> {@code fhirPatientId} and {@code callContext} must come
@@ -100,9 +96,8 @@ public class OutpatientCareService {
      * thread-local {@code SecurityContextHolder}.
      *
      * @param fhirPatientId server-resolved FHIR {@code Patient.id}
-     * @param patientDisplayName authenticated patient display name from {@code SpineUserPrincipal}
      * @param callContext immutable per-call routing and authorization context
-     * @return assembled {@link OutpatientDashboardView}
+     * @return pure domain {@link OutpatientSchedule}
      * @throws IllegalStateException if {@link FhirDataSource#DEMO} is requested when
      *     {@code spine.demo.enabled=false}
      * @throws FhirUnauthorizedException if any subtask in Stage 1, 2, or 3 returns HTTP {@code 401}
@@ -112,8 +107,7 @@ public class OutpatientCareService {
      *     {@code Practitioner}/{@code Location} reads still maps to {@link Optional#empty()} in the
      *     gateway)
      */
-    public OutpatientDashboardView loadOutpatientDashboard(
-            String fhirPatientId, String patientDisplayName, FhirCallContext callContext) {
+    public OutpatientSchedule loadSchedule(String fhirPatientId, FhirCallContext callContext) {
         Instant now = clock.instant();
         ZoneId clinicZone = outpatientProperties.clinicTimezone();
         LocalDate clinicToday = LocalDate.ofInstant(now, clinicZone);
@@ -158,13 +152,10 @@ public class OutpatientCareService {
             }
             long stage3Ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - stage3Start);
 
-            StatusBannerView banner =
-                    buildStatusBanner(matchedSurgeries, matchedClinicVisits, activeReferral, clinicZone);
-            List<SpineVisitCardView> visitCards =
-                    buildVisitCards(matchedClinicVisits, practitioners, locations, clinicZone);
-            UnscheduledReferralView referralView = activeReferral != null && visitCards.isEmpty()
-                    ? buildReferralView(activeReferral, clinicZone)
-                    : null;
+            OutpatientStatus status = deriveStatus(matchedSurgeries, matchedClinicVisits, activeReferral);
+            Instant nextSurgeryAt = matchedSurgeries.isEmpty() ? null : requireStart(matchedSurgeries.getFirst());
+            List<SpineVisit> visits = buildVisits(matchedClinicVisits, practitioners, locations);
+            SpineReferral referral = activeReferral != null && visits.isEmpty() ? buildReferral(activeReferral) : null;
 
             long totalMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - totalStart);
             log.debug(
@@ -174,17 +165,11 @@ public class OutpatientCareService {
                     stage2Ms,
                     stage3Ms,
                     totalMs,
-                    visitCards.size(),
+                    visits.size(),
                     matchedSurgeries.size(),
-                    referralView != null);
+                    referral != null);
 
-            return new OutpatientDashboardView(
-                    patientDisplayName,
-                    banner,
-                    visitCards,
-                    referralView,
-                    outpatientProperties.schedulingPhone(),
-                    outpatientProperties.schedulingPhoneHref());
+            return new OutpatientSchedule(status, nextSurgeryAt, visits, referral);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new OutpatientDataUnavailableException("Interrupted while loading outpatient data", ex);
@@ -297,7 +282,7 @@ public class OutpatientCareService {
                         ALLOWED_APPOINTMENT_STATUSES.contains(appt.status().toLowerCase(Locale.ROOT)))
                 .filter(appt -> appt.start() != null)
                 .filter(appt -> effectiveEnd(appt).isAfter(now))
-                .sorted(Comparator.comparing(appt -> requireStart(appt)))
+                .sorted(Comparator.comparing(OutpatientCareService::requireStart))
                 .toList();
     }
 
@@ -336,49 +321,27 @@ public class OutpatientCareService {
                 .orElse(null);
     }
 
-    private StatusBannerView buildStatusBanner(
+    private static OutpatientStatus deriveStatus(
             List<FhirAppointmentSummary> matchedSurgeries,
             List<FhirAppointmentSummary> matchedClinicVisits,
-            @Nullable FhirReferralSummary activeReferral,
-            ZoneId clinicZone) {
+            @Nullable FhirReferralSummary activeReferral) {
         if (!matchedSurgeries.isEmpty()) {
-            String dateText = formatBannerDate(requireStart(matchedSurgeries.getFirst()), clinicZone);
-            return new StatusBannerView(
-                    OutpatientStatus.SURGERY_SCHEDULED,
-                    "Surgery Scheduled",
-                    "Your spine surgery is scheduled for " + dateText + ".");
+            return OutpatientStatus.SURGERY_SCHEDULED;
         }
-        if (matchedClinicVisits.size() == 1) {
-            String dateText = formatBannerDate(requireStart(matchedClinicVisits.getFirst()), clinicZone);
-            return new StatusBannerView(
-                    OutpatientStatus.VISIT_SCHEDULED,
-                    "Visit Scheduled",
-                    "Your next spine visit is on " + dateText + ".");
-        }
-        if (matchedClinicVisits.size() > 1) {
-            String dateText = formatBannerDate(requireStart(matchedClinicVisits.getFirst()), clinicZone);
-            return new StatusBannerView(
-                    OutpatientStatus.VISIT_SCHEDULED,
-                    "Visit Scheduled",
-                    "You have " + matchedClinicVisits.size() + " upcoming spine visits — next on " + dateText + ".");
+        if (!matchedClinicVisits.isEmpty()) {
+            return OutpatientStatus.VISIT_SCHEDULED;
         }
         if (activeReferral != null) {
-            return new StatusBannerView(
-                    OutpatientStatus.READY_TO_SCHEDULE,
-                    "Ready to Schedule",
-                    "You have an active spine referral. Call to schedule your visit.");
+            return OutpatientStatus.READY_TO_SCHEDULE;
         }
-        return new StatusBannerView(
-                OutpatientStatus.OUTPATIENT_CARE, "Outpatient Care", "You have no upcoming spine visits scheduled.");
+        return OutpatientStatus.OUTPATIENT_CARE;
     }
 
-    private List<SpineVisitCardView> buildVisitCards(
+    private List<SpineVisit> buildVisits(
             List<FhirAppointmentSummary> matchedVisits,
             EnrichmentMaps practitioners,
-            Map<String, FhirLocationDetails> locations,
-            ZoneId clinicZone) {
-        List<SpineVisitCardView> cards = new ArrayList<>(matchedVisits.size());
-        String configuredPortalUrl = myChartProperties.safePortalUrl();
+            Map<String, FhirLocationDetails> locations) {
+        List<SpineVisit> visits = new ArrayList<>(matchedVisits.size());
         for (FhirAppointmentSummary appt : matchedVisits) {
             FhirPractitionerDetails prac =
                     appt.practitionerId() != null ? practitioners.byId().get(appt.practitionerId()) : null;
@@ -391,60 +354,38 @@ public class OutpatientCareService {
             String roleOrSpecialty = resolveRoleOrSpecialty(appt, roles);
             String clinicName = location != null && hasText(location.name()) ? location.name() : appt.locationDisplay();
             boolean telehealth = classifier.isTelehealthVisit(appt, location);
-
-            boolean hasPhysicalStreet = !telehealth && location != null && hasText(location.streetAddress());
-            String displayAddress = null;
-            String mapsUrl = null;
-            if (hasPhysicalStreet && location != null) {
-                displayAddress =
-                        hasText(location.formattedAddress()) ? location.formattedAddress() : location.streetAddress();
-                if (displayAddress != null) {
-                    mapsUrl = "https://maps.google.com/?q=" + URLEncoder.encode(displayAddress, StandardCharsets.UTF_8);
-                }
-            }
-
+            String streetAddress =
+                    location != null && hasText(location.streetAddress()) ? location.streetAddress() : null;
+            String formattedAddress =
+                    location != null && hasText(location.formattedAddress()) ? location.formattedAddress() : null;
             String clinicPhone = location != null && hasText(location.phone()) ? location.phone() : null;
-            String clinicPhoneHref = clinicPhone != null ? sanitizePhoneHref(clinicPhone) : null;
             String visitSummary = firstNonBlank(appt.appointmentType(), appt.description());
-            boolean showPreCheckIn = "booked".equalsIgnoreCase(appt.status());
-            String preCheckInUrl = showPreCheckIn ? configuredPortalUrl : null;
 
-            cards.add(new SpineVisitCardView(
+            visits.add(new SpineVisit(
                     appt.fhirId(),
                     appt.status(),
-                    formatCardDateTime(requireStart(appt), clinicZone),
+                    requireStart(appt),
+                    appt.end(),
                     clinicianName,
                     roleOrSpecialty,
                     clinicName,
-                    displayAddress,
+                    streetAddress,
+                    formattedAddress,
                     clinicPhone,
-                    clinicPhoneHref,
                     visitSummary,
-                    telehealth,
-                    mapsUrl,
-                    showPreCheckIn,
-                    preCheckInUrl));
+                    telehealth));
         }
-        return List.copyOf(cards);
+        return List.copyOf(visits);
     }
 
-    private UnscheduledReferralView buildReferralView(FhirReferralSummary referral, ZoneId clinicZone) {
+    private static SpineReferral buildReferral(FhirReferralSummary referral) {
         String targetDisplay = referral.performerDisplays().isEmpty()
                 ? null
                 : referral.performerDisplays().getFirst();
         String codeText = referral.codes().isEmpty() ? null : referral.codes().getFirst();
         String description = firstNonBlank(codeText, referral.reasonText());
-        String authoredFormatted = referral.authoredOn() != null
-                ? REFERRAL_DATE_FORMAT.format(ZonedDateTime.ofInstant(referral.authoredOn(), clinicZone))
-                : null;
-        return new UnscheduledReferralView(
-                referral.fhirId(),
-                referral.requesterDisplay(),
-                targetDisplay,
-                description,
-                authoredFormatted,
-                outpatientProperties.schedulingPhone(),
-                outpatientProperties.schedulingPhoneHref());
+        return new SpineReferral(
+                referral.fhirId(), referral.requesterDisplay(), targetDisplay, description, referral.authoredOn());
     }
 
     private static String resolveClinicianName(
@@ -500,19 +441,6 @@ public class OutpatientCareService {
         return appt.locationId() != null ? locations.get(appt.locationId()) : null;
     }
 
-    private static String formatBannerDate(Instant instant, ZoneId zone) {
-        return BANNER_DATE_FORMAT.format(ZonedDateTime.ofInstant(instant, zone));
-    }
-
-    private static String formatCardDateTime(Instant instant, ZoneId zone) {
-        return CARD_DATE_TIME_FORMAT.format(ZonedDateTime.ofInstant(instant, zone));
-    }
-
-    private static @Nullable String sanitizePhoneHref(String phone) {
-        String digits = phone.replaceAll("[^0-9+]", "");
-        return digits.isBlank() ? null : digits;
-    }
-
     private static boolean hasText(@Nullable String value) {
         return value != null && !value.isBlank();
     }
@@ -539,17 +467,6 @@ public class OutpatientCareService {
     private record Stage1Result(
             List<FhirAppointmentSummary> clinicAppointments, List<FhirAppointmentSummary> surgeryAppointments) {}
 
-    /**
-     * Groups pending FHIR R4 reads for {@code GET /Practitioner/{id}} and
-     * {@code GET /PractitionerRole?practitioner={id}}. No results are persisted locally.
-     *
-     * <p><strong>Preconditions:</strong> Both subtasks belong to the same stage-two scope;
-     * their results may only be read after that scope joins successfully.
-     *
-     * @param practitionerId deduplicated FHIR practitioner ID associated with both reads
-     * @param practitioner pending optional practitioner details, empty when the resource is absent
-     * @param roles pending practitioner roles, empty when no matching roles exist
-     */
     private record PractitionerTasks(
             String practitionerId,
             StructuredTaskScope.Subtask<Optional<FhirPractitionerDetails>> practitioner,

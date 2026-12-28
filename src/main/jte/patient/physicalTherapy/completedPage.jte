@@ -1,5 +1,5 @@
-@import edu.jefferson.spine.pt.PtCompletedPageView
-@import edu.jefferson.spine.pt.PtSessionCardView
+@import edu.jefferson.spine.web.presenter.PtCompletedPageView
+@import edu.jefferson.spine.web.presenter.PtSessionCardView
 @import edu.jefferson.spine.web.PageContext
 
 @param PageContext page

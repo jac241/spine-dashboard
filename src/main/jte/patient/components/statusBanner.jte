@@ -1,4 +1,4 @@
-@import edu.jefferson.spine.outpatient.StatusBannerView
+@import edu.jefferson.spine.web.presenter.StatusBannerView
 @import edu.jefferson.spine.web.PageContext
 
 @param PageContext page

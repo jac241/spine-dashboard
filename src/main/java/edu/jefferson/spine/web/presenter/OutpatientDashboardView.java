@@ -1,4 +1,4 @@
-package edu.jefferson.spine.outpatient;
+package edu.jefferson.spine.web.presenter;
 
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -7,10 +7,10 @@ import org.jspecify.annotations.Nullable;
  * Top-level immutable view model rendered inside {@code patient/spineVisits/fragment.jte} and
  * {@code patient/spineVisits/index.jte}.
  *
- * <p><strong>Data Provenance:</strong> {@code patientDisplayName} comes from the server-side
- * {@code SpineUserPrincipal} (cached from FHIR {@code Patient}); scheduling status, visit cards,
- * and referral details come live from Epic FHIR R4 (or {@code dev,mock}) via
- * {@link OutpatientCareService}.
+ * <p><strong>Data Provenance:</strong> Built per request by {@link OutpatientDashboardPresenter}
+ * combining {@code patientDisplayName} from the server-side {@code SpineUserPrincipal} (cached from
+ * FHIR {@code Patient}) with the {@code OutpatientSchedule} domain result returned by
+ * {@code OutpatientCareService} (live Epic FHIR R4 or loopback demo HAPI FHIR R4).
  *
  * @param patientDisplayName authenticated patient's display name
  * @param statusBanner pure scheduling status banner

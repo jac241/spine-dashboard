@@ -4,35 +4,29 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Immutable view model powering the hydrated {@code /patient/physical-therapy/sessions} HTMX
- * fragment.
+ * Pure domain aggregate representing a patient's upcoming Physical Therapy visits, first page of
+ * completed sessions, and conditional active PT referral fallback.
  *
  * <p><strong>Data Provenance:</strong> Assembled per request by {@link PhysicalTherapyService} from
  * live Epic FHIR R4 (or loopback demo HAPI FHIR R4) {@code Appointment}, {@code Practitioner},
  * {@code PractitionerRole}, slice-scoped {@code Location}, and conditional {@code ServiceRequest}
- * resources. Stores no local data and includes zero fabricated clinical percentages.
+ * reads. Contains zero UI copy or date formatting.
  *
- * @param patientDisplayName authenticated patient display name from {@code SpineUserPrincipal}
  * @param status derived {@link PtStatus} across all four supported PT states
  * @param upcomingVisits upcoming matched PT visits sorted chronologically ascending
  * @param firstCompletedPage first stateless page of completed PT sessions sorted newest-first
  * @param activeReferral newest active matching PT referral when zero upcoming PT visits exist
- * @param schedulingPhone plain-text scheduling phone number fallback
- * @param schedulingPhoneHref dialable digits for the {@code tel:} link
  */
-public record PtSessionsView(
-        String patientDisplayName,
+public record PtSessions(
         PtStatus status,
-        List<PtSessionCardView> upcomingVisits,
-        PtCompletedPageView firstCompletedPage,
-        @Nullable PtReferralView activeReferral,
-        String schedulingPhone,
-        String schedulingPhoneHref) {
+        List<PtSession> upcomingVisits,
+        PtCompletedPage firstCompletedPage,
+        @Nullable PtReferral activeReferral) {
 
     /**
      * Compact constructor enforcing an immutable upcoming visits list.
      */
-    public PtSessionsView {
+    public PtSessions {
         upcomingVisits = List.copyOf(upcomingVisits);
     }
 }

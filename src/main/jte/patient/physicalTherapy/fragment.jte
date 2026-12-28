@@ -1,7 +1,7 @@
-@import edu.jefferson.spine.pt.PtReferralView
-@import edu.jefferson.spine.pt.PtSessionCardView
-@import edu.jefferson.spine.pt.PtSessionsView
 @import edu.jefferson.spine.pt.PtStatus
+@import edu.jefferson.spine.web.presenter.PtReferralView
+@import edu.jefferson.spine.web.presenter.PtSessionCardView
+@import edu.jefferson.spine.web.presenter.PtSessionsView
 @import edu.jefferson.spine.web.PageContext
 
 @param PageContext page

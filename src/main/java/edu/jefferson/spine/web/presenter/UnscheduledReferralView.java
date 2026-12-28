@@ -1,4 +1,4 @@
-package edu.jefferson.spine.outpatient;
+package edu.jefferson.spine.web.presenter;
 
 import org.jspecify.annotations.Nullable;
 
@@ -6,9 +6,11 @@ import org.jspecify.annotations.Nullable;
  * Immutable view model for the most recently authored active spine referral when no upcoming Spine
  * Visits are scheduled.
  *
- * <p><strong>Data Provenance:</strong> Derived per request from live Epic FHIR R4 (or
- * {@code dev,mock}) {@code ServiceRequest?patient={id}&status=active} combined with configured
- * fallback scheduling contact properties ({@code spine.outpatient.scheduling-phone*}).
+ * <p><strong>Data Provenance:</strong> Built per request by {@link OutpatientDashboardPresenter}
+ * from pure domain {@code SpineReferral} records returned by {@code OutpatientCareService} (live
+ * Epic FHIR R4 or loopback demo HAPI FHIR R4 {@code ServiceRequest?patient={id}&status=active}),
+ * combined with configured fallback scheduling contact properties
+ * ({@code spine.outpatient.scheduling-phone*}).
  *
  * @param fhirReferralId FHIR {@code ServiceRequest.id}
  * @param requesterDisplay referring clinician display name, if present

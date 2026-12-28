@@ -1,15 +1,16 @@
-package edu.jefferson.spine.pt;
+package edu.jefferson.spine.web.presenter;
 
+import edu.jefferson.spine.pt.PtStatus;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Immutable view model powering the {@code #pt-summary} HTMX card on {@code /patient}.
  *
- * <p><strong>Data Provenance:</strong> Assembled per request by {@link PhysicalTherapyService} from
- * live Epic FHIR R4 (or loopback demo HAPI FHIR R4) {@code Appointment}, {@code Practitioner},
- * {@code PractitionerRole}, {@code Location} (next upcoming PT visit only), and conditional
- * {@code ServiceRequest} (queried only when zero upcoming PT visits exist). Stores no local state
- * and includes zero fabricated clinical percentages.
+ * <p><strong>Data Provenance:</strong> Built per request by {@link PhysicalTherapyPresenter} from
+ * pure domain {@code PtSummary} records returned by {@code PhysicalTherapyService} (live Epic FHIR
+ * R4 or loopback demo HAPI FHIR R4 {@code Appointment}, {@code Practitioner},
+ * {@code PractitionerRole}, {@code Location}, and conditional {@code ServiceRequest} reads). Stores
+ * no local state and includes zero fabricated clinical percentages.
  *
  * @param status derived {@link PtStatus} across the four supported PT states
  * @param statusBadgeLabel patient-facing status pill text (e.g., {@code Scheduled},

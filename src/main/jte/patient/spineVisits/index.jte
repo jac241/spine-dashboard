@@ -1,4 +1,4 @@
-@import edu.jefferson.spine.outpatient.OutpatientDashboardView
+@import edu.jefferson.spine.web.presenter.OutpatientDashboardView
 @import edu.jefferson.spine.web.PageContext
 
 @param PageContext page

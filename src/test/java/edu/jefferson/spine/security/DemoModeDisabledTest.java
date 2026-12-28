@@ -131,8 +131,8 @@ class DemoModeDisabledTest extends AbstractWebIntegrationTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("spine.demo.enabled=false");
 
-        assertThatThrownBy(() -> outpatientCareService.loadOutpatientDashboard(
-                        DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID, "Elena Vance", FhirCallContext.demo()))
+        assertThatThrownBy(() -> outpatientCareService.loadSchedule(
+                        DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID, FhirCallContext.demo()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("spine.demo.enabled=false");
     }

@@ -1,14 +1,13 @@
-package edu.jefferson.spine.pt;
+package edu.jefferson.spine.web.presenter;
 
 import java.util.List;
 
 /**
- * Immutable stateless slice of completed ({@code fulfilled}) Physical Therapy sessions returned on
- * initial load and on {@code GET /patient/physical-therapy/sessions?completed=true&page={n}}.
+ * Immutable stateless slice of completed ({@code fulfilled}) Physical Therapy session cards.
  *
- * <p><strong>Data Provenance:</strong> Assembled per request by {@link PhysicalTherapyService} from
- * live Epic FHIR R4 (or loopback demo HAPI FHIR R4) {@code Appointment}, {@code Practitioner},
- * {@code PractitionerRole}, and slice-scoped {@code Location} reads.
+ * <p><strong>Data Provenance:</strong> Built per request by {@link PhysicalTherapyPresenter} from
+ * pure domain {@code PtCompletedPage} records returned by {@code PhysicalTherapyService} (live Epic
+ * FHIR R4 or loopback demo HAPI FHIR R4).
  *
  * @param sessions completed PT session cards for this page, sorted newest-first and numbered
  *     reverse-chronologically ({@code Visit #N} down to {@code Visit #1})

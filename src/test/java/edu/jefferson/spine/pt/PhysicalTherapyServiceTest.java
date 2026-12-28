@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import edu.jefferson.spine.config.FhirProperties;
-import edu.jefferson.spine.config.MyChartProperties;
 import edu.jefferson.spine.config.OutpatientProperties;
 import edu.jefferson.spine.config.PhysicalTherapyProperties;
 import edu.jefferson.spine.fhir.FhirAppointmentSummary;
@@ -106,31 +105,31 @@ class PhysicalTherapyServiceTest {
         PhysicalTherapyService service = createService(gateway, FIXED_CLOCK, Duration.ofSeconds(2));
 
         // 1. Summary fetches Location only for next upcoming PT visit and skips ServiceRequest
-        PtSummaryView summary = service.loadSummary("mock-elena-vance", FhirCallContext.demo());
+        PtSummary summary = service.loadSummary("mock-elena-vance", FhirCallContext.demo());
         assertThat(gateway.lastFromDate).isEqualTo(LocalDate.of(2026, 7, 5));
         assertThat(gateway.lastStatuses).containsExactly("booked", "arrived", "checked-in", "fulfilled");
         assertThat(gateway.locationCalls).containsExactly("loc-up-1");
         assertThat(gateway.referralCalls.get()).isEqualTo(0);
         assertThat(summary.status()).isEqualTo(PtStatus.UPCOMING_AND_COMPLETED);
-        assertThat(summary.statusBadgeLabel()).isEqualTo("Scheduled");
         assertThat(summary.upcomingCount()).isEqualTo(2);
         assertThat(summary.completedCount()).isEqualTo(12);
         assertThat(summary.primaryClinicName()).isEqualTo("Moss-Magee Spine PT");
-        assertThat(summary.nextVisitFormatted()).isEqualTo("Jan 7 · 10:00 AM EST");
-        assertThat(summary.latestCompletedDateFormatted()).isEqualTo("Dec 28, 2026");
+        assertThat(summary.nextVisitAt()).isEqualTo(FIXED_NOW.plus(Duration.ofDays(6)));
+        assertThat(summary.latestCompletedAt()).isEqualTo(FIXED_NOW.minus(Duration.ofDays(4)));
 
         // 2. Full sessions load fetches locations for upcoming + page 1 (1..5) only, skipping pages 2-3 &
         // ServiceRequest
         gateway.locationCalls.clear();
-        PtSessionsView sessions = service.loadSessions("mock-elena-vance", "Elena Vance", FhirCallContext.demo());
+        PtSessions sessions = service.loadSessions("mock-elena-vance", FhirCallContext.demo());
         assertThat(sessions.status()).isEqualTo(PtStatus.UPCOMING_AND_COMPLETED);
         assertThat(sessions.upcomingVisits())
-                .extracting(PtSessionCardView::fhirAppointmentId)
+                .extracting(PtSession::fhirAppointmentId)
                 .containsExactly("pt-up-1", "pt-up-2");
-        assertThat(sessions.upcomingVisits().getFirst().mapsUrl()).startsWith("https://maps.google.com/?q=");
-        assertThat(sessions.upcomingVisits().getFirst().showPreCheckIn()).isTrue();
+        assertThat(sessions.upcomingVisits().getFirst().formattedAddress())
+                .isEqualTo("1513 Race St, Philadelphia, PA 19102");
+        assertThat(sessions.upcomingVisits().getFirst().status()).isEqualTo("booked");
         assertThat(sessions.firstCompletedPage().sessions())
-                .extracting(PtSessionCardView::visitNumber)
+                .extracting(PtSession::visitNumber)
                 .containsExactly(12, 11, 10, 9, 8);
         assertThat(sessions.firstCompletedPage().remainingCount()).isEqualTo(7);
         assertThat(sessions.firstCompletedPage().hasMore()).isTrue();
@@ -142,8 +141,8 @@ class PhysicalTherapyServiceTest {
 
         // 3. Page 2 -> Visits 7..3 (locations 6..10 only)
         gateway.locationCalls.clear();
-        PtCompletedPageView page2 = service.loadCompletedPage("mock-elena-vance", FhirCallContext.demo(), 2);
-        assertThat(page2.sessions()).extracting(PtSessionCardView::visitNumber).containsExactly(7, 6, 5, 4, 3);
+        PtCompletedPage page2 = service.loadCompletedPage("mock-elena-vance", FhirCallContext.demo(), 2);
+        assertThat(page2.sessions()).extracting(PtSession::visitNumber).containsExactly(7, 6, 5, 4, 3);
         assertThat(page2.remainingCount()).isEqualTo(2);
         assertThat(page2.hasMore()).isTrue();
         assertThat(page2.nextPage()).isEqualTo(3);
@@ -152,25 +151,23 @@ class PhysicalTherapyServiceTest {
 
         // 4. Page 3 -> Visits 2..1 (final page, hasMore = false)
         gateway.locationCalls.clear();
-        PtCompletedPageView page3 = service.loadCompletedPage("mock-elena-vance", FhirCallContext.demo(), 3);
-        assertThat(page3.sessions()).extracting(PtSessionCardView::visitNumber).containsExactly(2, 1);
+        PtCompletedPage page3 = service.loadCompletedPage("mock-elena-vance", FhirCallContext.demo(), 3);
+        assertThat(page3.sessions()).extracting(PtSession::visitNumber).containsExactly(2, 1);
         assertThat(page3.remainingCount()).isEqualTo(0);
         assertThat(page3.hasMore()).isFalse();
         assertThat(gateway.locationCalls).containsExactlyInAnyOrder("loc-past-11", "loc-past-12");
 
         // 5. Out-of-range page returns empty without Stage 3 calls; non-positive normalizes to page 1
         gateway.locationCalls.clear();
-        PtCompletedPageView beyond = service.loadCompletedPage("mock-elena-vance", FhirCallContext.demo(), 99);
+        PtCompletedPage beyond = service.loadCompletedPage("mock-elena-vance", FhirCallContext.demo(), 99);
         assertThat(beyond.sessions()).isEmpty();
         assertThat(beyond.hasMore()).isFalse();
         assertThat(beyond.remainingCount()).isEqualTo(0);
         assertThat(gateway.locationCalls).isEmpty();
 
-        PtCompletedPageView normalized = service.loadCompletedPage("mock-elena-vance", FhirCallContext.demo(), 0);
+        PtCompletedPage normalized = service.loadCompletedPage("mock-elena-vance", FhirCallContext.demo(), 0);
         assertThat(normalized.currentPage()).isEqualTo(1);
-        assertThat(normalized.sessions())
-                .extracting(PtSessionCardView::visitNumber)
-                .containsExactly(12, 11, 10, 9, 8);
+        assertThat(normalized.sessions()).extracting(PtSession::visitNumber).containsExactly(12, 11, 10, 9, 8);
     }
 
     @Test
@@ -180,7 +177,7 @@ class PhysicalTherapyServiceTest {
         upcomingOnlyGw.appointments = List.of(
                 ptAppt("pt-robert", "booked", FIXED_NOW.plus(Duration.ofDays(10)), "loc-pt", "Moss-Magee Spine PT"));
         PhysicalTherapyService upcomingOnlySvc = createService(upcomingOnlyGw, FIXED_CLOCK, Duration.ofSeconds(2));
-        PtSessionsView robert = upcomingOnlySvc.loadSessions("mock-robert-chen", "Robert Chen", FhirCallContext.demo());
+        PtSessions robert = upcomingOnlySvc.loadSessions("mock-robert-chen", FhirCallContext.demo());
         assertThat(robert.status()).isEqualTo(PtStatus.UPCOMING_ONLY);
         assertThat(robert.upcomingVisits()).hasSize(1);
         assertThat(robert.firstCompletedPage().sessions()).isEmpty();
@@ -226,17 +223,16 @@ class PhysicalTherapyServiceTest {
                         List.of("Moss-Magee PM&R"),
                         null));
         PhysicalTherapyService refSvc = createService(referralGw, FIXED_CLOCK, Duration.ofSeconds(2));
-        PtSummaryView jordanSummary = refSvc.loadSummary("mock-jordan-ellis", FhirCallContext.demo());
+        PtSummary jordanSummary = refSvc.loadSummary("mock-jordan-ellis", FhirCallContext.demo());
         assertThat(jordanSummary.status()).isEqualTo(PtStatus.REFERRAL_ACTIVE);
-        assertThat(jordanSummary.statusBadgeLabel()).isEqualTo("Ready to Schedule");
         assertThat(jordanSummary.activeReferral()).isNotNull();
         assertThat(jordanSummary.activeReferral().fhirReferralId()).isEqualTo("ref-pt-new");
-        assertThat(jordanSummary.schedulingPhone()).isEqualTo("1-800-JEFF-NOW");
+        assertThat(jordanSummary.activeReferral().authoredOn()).isEqualTo(Instant.parse("2026-12-28T10:00:00Z"));
 
         // NO_RECORDS (Maya Brooks)
         StubGateway emptyGw = new StubGateway();
         PhysicalTherapyService emptySvc = createService(emptyGw, FIXED_CLOCK, Duration.ofSeconds(2));
-        PtSessionsView maya = emptySvc.loadSessions("mock-maya-brooks", "Maya Brooks", FhirCallContext.demo());
+        PtSessions maya = emptySvc.loadSessions("mock-maya-brooks", FhirCallContext.demo());
         assertThat(maya.status()).isEqualTo(PtStatus.NO_RECORDS);
         assertThat(maya.upcomingVisits()).isEmpty();
         assertThat(maya.firstCompletedPage().totalCompletedCount()).isEqualTo(0);
@@ -253,7 +249,7 @@ class PhysicalTherapyServiceTest {
                 "loc-ot",
                 new FhirLocationDetails(
                         "loc-ot", "Moss-Magee Occupational Therapy", "1513 Race St", "1513 Race St", null, false));
-        PtSummaryView summary = createService(lateExclusionGw, FIXED_CLOCK, Duration.ofSeconds(2))
+        PtSummary summary = createService(lateExclusionGw, FIXED_CLOCK, Duration.ofSeconds(2))
                 .loadSummary("pat-1", FhirCallContext.epic("tok"));
         assertThat(summary.status()).isEqualTo(PtStatus.NO_RECORDS);
         assertThat(summary.upcomingCount()).isEqualTo(0);
@@ -282,7 +278,7 @@ class PhysicalTherapyServiceTest {
                 ptApptWithPrac("pt-a", FIXED_NOW.plus(Duration.ofDays(2)), "prac-1", "loc-1"),
                 ptApptWithPrac("pt-b", FIXED_NOW.plus(Duration.ofDays(3)), "prac-2", "loc-1"));
         assertThatThrownBy(() -> createService(stage2AuthFail, FIXED_CLOCK, Duration.ofSeconds(5))
-                        .loadSessions("pat-1", "Elena", FhirCallContext.epic("tok")))
+                        .loadSessions("pat-1", FhirCallContext.epic("tok")))
                 .isInstanceOf(FhirUnauthorizedException.class);
         if (slowStarted.getCount() == 0) {
             assertThat(slowInterrupted.get()).isTrue();
@@ -299,7 +295,7 @@ class PhysicalTherapyServiceTest {
         StubGateway down = new StubGateway();
         down.appointmentsFailure = new RuntimeException("503");
         assertThatThrownBy(() -> createService(down, FIXED_CLOCK, Duration.ofSeconds(2))
-                        .loadSessions("pat-1", "Elena", FhirCallContext.epic("tok")))
+                        .loadSessions("pat-1", FhirCallContext.epic("tok")))
                 .isInstanceOf(PhysicalTherapyDataUnavailableException.class);
 
         StubGateway slow = new StubGateway() {
@@ -330,7 +326,6 @@ class PhysicalTherapyServiceTest {
                 new PtVisitClassifier(PhysicalTherapyProperties.defaults()),
                 PhysicalTherapyProperties.defaults(),
                 OutpatientProperties.defaults(),
-                new MyChartProperties(null),
                 new FhirProperties("https://fhir.example/R4", null, Duration.ofSeconds(2), socketTimeout),
                 clock);
     }

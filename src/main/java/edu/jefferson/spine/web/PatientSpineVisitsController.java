@@ -5,8 +5,10 @@ import edu.jefferson.spine.fhir.FhirCallContext;
 import edu.jefferson.spine.fhir.FhirUnauthorizedException;
 import edu.jefferson.spine.identity.SpineUserPrincipal;
 import edu.jefferson.spine.outpatient.OutpatientCareService;
-import edu.jefferson.spine.outpatient.OutpatientDashboardView;
 import edu.jefferson.spine.outpatient.OutpatientDataUnavailableException;
+import edu.jefferson.spine.outpatient.OutpatientSchedule;
+import edu.jefferson.spine.web.presenter.OutpatientDashboardPresenter;
+import edu.jefferson.spine.web.presenter.OutpatientDashboardView;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -36,21 +38,25 @@ import org.springframework.web.bind.annotation.RequestMapping;
 public class PatientSpineVisitsController {
 
     private final OutpatientCareService outpatientCareService;
+    private final OutpatientDashboardPresenter outpatientDashboardPresenter;
     private final UiProperties uiProperties;
     private final PatientFhirCallContextResolver contextResolver;
 
     /**
      * Creates the patient Spine Visits controller.
      *
-     * @param outpatientCareService outpatient orchestration service
+     * @param outpatientCareService outpatient domain orchestration service
+     * @param outpatientDashboardPresenter presenter formatting domain schedules into JTE view models
      * @param uiProperties UI feature flags (e.g., demo care-phase switcher visibility)
      * @param contextResolver shared server-side patient FHIR context resolver
      */
     public PatientSpineVisitsController(
             OutpatientCareService outpatientCareService,
+            OutpatientDashboardPresenter outpatientDashboardPresenter,
             UiProperties uiProperties,
             PatientFhirCallContextResolver contextResolver) {
         this.outpatientCareService = outpatientCareService;
+        this.outpatientDashboardPresenter = outpatientDashboardPresenter;
         this.uiProperties = uiProperties;
         this.contextResolver = contextResolver;
     }
@@ -86,8 +92,9 @@ public class PatientSpineVisitsController {
         PatientFhirCallContextResolver.ResolvedPatientContext resolved =
                 contextResolver.resolve(principal, authentication, request);
         try {
-            OutpatientDashboardView dashboard = outpatientCareService.loadOutpatientDashboard(
-                    resolved.fhirPatientId(), principal.displayName(), resolved.callContext());
+            OutpatientSchedule schedule =
+                    outpatientCareService.loadSchedule(resolved.fhirPatientId(), resolved.callContext());
+            OutpatientDashboardView dashboard = outpatientDashboardPresenter.present(schedule, principal.displayName());
             model.addAttribute("dashboard", dashboard);
             model.addAttribute("loadError", false);
         } catch (OutpatientDataUnavailableException ex) {

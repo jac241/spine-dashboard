@@ -1,14 +1,15 @@
-package edu.jefferson.spine.pt;
+package edu.jefferson.spine.web.presenter;
 
 import org.jspecify.annotations.Nullable;
 
 /**
  * Immutable view model for a single upcoming or completed Physical Therapy session card.
  *
- * <p><strong>Data Provenance:</strong> Assembled per request by {@link PhysicalTherapyService} from
- * live Epic FHIR R4 (or loopback demo HAPI FHIR R4) {@code Appointment}, {@code Practitioner},
- * {@code PractitionerRole}, and {@code Location} resources, plus {@code spine.mychart.portal-url}
- * configuration for PreCheck-In links on {@code booked} upcoming visits. Contains zero fabricated
+ * <p><strong>Data Provenance:</strong> Built per request by {@link PhysicalTherapyPresenter} from
+ * pure domain {@code PtSession} records returned by {@code PhysicalTherapyService} (live Epic FHIR
+ * R4 or loopback demo HAPI FHIR R4 {@code Appointment}, {@code Practitioner},
+ * {@code PractitionerRole}, and {@code Location} resources), formatted using
+ * {@link ClinicalDisplayFormatter} and {@code spine.mychart.portal-url}. Contains zero fabricated
  * clinical relief percentages or ratings.
  *
  * @param fhirAppointmentId FHIR {@code Appointment.id}

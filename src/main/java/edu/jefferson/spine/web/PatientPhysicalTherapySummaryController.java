@@ -4,7 +4,9 @@ import edu.jefferson.spine.fhir.FhirUnauthorizedException;
 import edu.jefferson.spine.identity.SpineUserPrincipal;
 import edu.jefferson.spine.pt.PhysicalTherapyDataUnavailableException;
 import edu.jefferson.spine.pt.PhysicalTherapyService;
-import edu.jefferson.spine.pt.PtSummaryView;
+import edu.jefferson.spine.pt.PtSummary;
+import edu.jefferson.spine.web.presenter.PhysicalTherapyPresenter;
+import edu.jefferson.spine.web.presenter.PtSummaryView;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -30,17 +32,22 @@ import org.springframework.web.bind.annotation.RequestMapping;
 public class PatientPhysicalTherapySummaryController {
 
     private final PhysicalTherapyService physicalTherapyService;
+    private final PhysicalTherapyPresenter physicalTherapyPresenter;
     private final PatientFhirCallContextResolver contextResolver;
 
     /**
      * Creates the PT summary controller.
      *
-     * @param physicalTherapyService Physical Therapy orchestration service
+     * @param physicalTherapyService Physical Therapy domain orchestration service
+     * @param physicalTherapyPresenter presenter formatting PT domain models into JTE view models
      * @param contextResolver shared server-side patient FHIR context resolver
      */
     public PatientPhysicalTherapySummaryController(
-            PhysicalTherapyService physicalTherapyService, PatientFhirCallContextResolver contextResolver) {
+            PhysicalTherapyService physicalTherapyService,
+            PhysicalTherapyPresenter physicalTherapyPresenter,
+            PatientFhirCallContextResolver contextResolver) {
         this.physicalTherapyService = physicalTherapyService;
+        this.physicalTherapyPresenter = physicalTherapyPresenter;
         this.contextResolver = contextResolver;
     }
 
@@ -75,9 +82,9 @@ public class PatientPhysicalTherapySummaryController {
         PatientFhirCallContextResolver.ResolvedPatientContext resolved =
                 contextResolver.resolve(principal, authentication, request);
         try {
-            PtSummaryView summary =
-                    physicalTherapyService.loadSummary(resolved.fhirPatientId(), resolved.callContext());
-            model.addAttribute("summary", summary);
+            PtSummary summary = physicalTherapyService.loadSummary(resolved.fhirPatientId(), resolved.callContext());
+            PtSummaryView view = physicalTherapyPresenter.presentSummary(summary);
+            model.addAttribute("summary", view);
             model.addAttribute("loadError", false);
         } catch (PhysicalTherapyDataUnavailableException ex) {
             model.addAttribute("loadError", true);

@@ -1,6 +1,6 @@
-@import edu.jefferson.spine.outpatient.OutpatientDashboardView
-@import edu.jefferson.spine.outpatient.SpineVisitCardView
-@import edu.jefferson.spine.outpatient.UnscheduledReferralView
+@import edu.jefferson.spine.web.presenter.OutpatientDashboardView
+@import edu.jefferson.spine.web.presenter.SpineVisitCardView
+@import edu.jefferson.spine.web.presenter.UnscheduledReferralView
 @import edu.jefferson.spine.web.PageContext
 
 @param PageContext page

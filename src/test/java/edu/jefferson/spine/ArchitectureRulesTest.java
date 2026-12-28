@@ -90,6 +90,26 @@ class ArchitectureRulesTest {
     }
 
     @Test
+    void domainPackagesDoNotDependOnWebOrPresentationFormatting() {
+        noClasses()
+                .that()
+                .resideInAnyPackage("..outpatient..", "..pt..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAPackage("..web..")
+                .orShould()
+                .dependOnClassesThat()
+                .haveFullyQualifiedName("edu.jefferson.spine.config.MyChartProperties")
+                .orShould()
+                .dependOnClassesThat()
+                .haveFullyQualifiedName("java.net.URLEncoder")
+                .orShould()
+                .dependOnClassesThat()
+                .haveFullyQualifiedName("java.time.format.DateTimeFormatter")
+                .check(PRODUCTION_CLASSES);
+    }
+
+    @Test
     void patientControllersNeverAcceptClientSuppliedPatientId() {
         for (JavaClass clazz : PRODUCTION_CLASSES) {
             if (!isPatientController(clazz)) {

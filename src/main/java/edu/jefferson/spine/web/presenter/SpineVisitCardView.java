@@ -1,14 +1,15 @@
-package edu.jefferson.spine.outpatient;
+package edu.jefferson.spine.web.presenter;
 
 import org.jspecify.annotations.Nullable;
 
 /**
  * Immutable view model for a single upcoming Spine Visit card.
  *
- * <p><strong>Data Provenance:</strong> Assembled per request by {@link OutpatientCareService} from
- * live Epic FHIR R4 (or {@code dev,mock}) {@code Appointment}, {@code Practitioner},
- * {@code PractitionerRole}, and {@code Location} resources, plus {@code spine.mychart.portal-url}
- * configuration for PreCheck-In links.
+ * <p><strong>Data Provenance:</strong> Built per request by {@link OutpatientDashboardPresenter}
+ * from pure domain {@code SpineVisit} records returned by {@code OutpatientCareService} (live Epic
+ * FHIR R4 or loopback demo HAPI FHIR R4 {@code Appointment}, {@code Practitioner},
+ * {@code PractitionerRole}, and {@code Location} resources), formatted using
+ * {@link ClinicalDisplayFormatter} and {@code spine.mychart.portal-url}.
  *
  * @param fhirAppointmentId FHIR {@code Appointment.id}
  * @param status normalized FHIR appointment status (e.g., {@code booked}, {@code arrived})

@@ -4,8 +4,11 @@ import edu.jefferson.spine.fhir.FhirUnauthorizedException;
 import edu.jefferson.spine.identity.SpineUserPrincipal;
 import edu.jefferson.spine.pt.PhysicalTherapyDataUnavailableException;
 import edu.jefferson.spine.pt.PhysicalTherapyService;
-import edu.jefferson.spine.pt.PtCompletedPageView;
-import edu.jefferson.spine.pt.PtSessionsView;
+import edu.jefferson.spine.pt.PtCompletedPage;
+import edu.jefferson.spine.pt.PtSessions;
+import edu.jefferson.spine.web.presenter.PhysicalTherapyPresenter;
+import edu.jefferson.spine.web.presenter.PtCompletedPageView;
+import edu.jefferson.spine.web.presenter.PtSessionsView;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -32,17 +35,22 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class PatientPhysicalTherapySessionsController {
 
     private final PhysicalTherapyService physicalTherapyService;
+    private final PhysicalTherapyPresenter physicalTherapyPresenter;
     private final PatientFhirCallContextResolver contextResolver;
 
     /**
      * Creates the PT sessions controller.
      *
-     * @param physicalTherapyService Physical Therapy orchestration service
+     * @param physicalTherapyService Physical Therapy domain orchestration service
+     * @param physicalTherapyPresenter presenter formatting PT domain models into JTE view models
      * @param contextResolver shared server-side patient FHIR context resolver
      */
     public PatientPhysicalTherapySessionsController(
-            PhysicalTherapyService physicalTherapyService, PatientFhirCallContextResolver contextResolver) {
+            PhysicalTherapyService physicalTherapyService,
+            PhysicalTherapyPresenter physicalTherapyPresenter,
+            PatientFhirCallContextResolver contextResolver) {
         this.physicalTherapyService = physicalTherapyService;
+        this.physicalTherapyPresenter = physicalTherapyPresenter;
         this.contextResolver = contextResolver;
     }
 
@@ -88,9 +96,10 @@ public class PatientPhysicalTherapySessionsController {
             int normalizedPage = Math.max(1, page);
             model.addAttribute("requestedPage", normalizedPage);
             try {
-                PtCompletedPageView completedPage = physicalTherapyService.loadCompletedPage(
+                PtCompletedPage completedPage = physicalTherapyService.loadCompletedPage(
                         resolved.fhirPatientId(), resolved.callContext(), normalizedPage);
-                model.addAttribute("completedPage", completedPage);
+                PtCompletedPageView view = physicalTherapyPresenter.presentCompletedPage(completedPage);
+                model.addAttribute("completedPage", view);
                 model.addAttribute("loadError", false);
             } catch (PhysicalTherapyDataUnavailableException ex) {
                 model.addAttribute("loadError", true);
@@ -99,9 +108,9 @@ public class PatientPhysicalTherapySessionsController {
         }
 
         try {
-            PtSessionsView sessions = physicalTherapyService.loadSessions(
-                    resolved.fhirPatientId(), principal.displayName(), resolved.callContext());
-            model.addAttribute("sessions", sessions);
+            PtSessions sessions = physicalTherapyService.loadSessions(resolved.fhirPatientId(), resolved.callContext());
+            PtSessionsView view = physicalTherapyPresenter.presentSessions(sessions, principal.displayName());
+            model.addAttribute("sessions", view);
             model.addAttribute("loadError", false);
         } catch (PhysicalTherapyDataUnavailableException ex) {
             model.addAttribute("loadError", true);
