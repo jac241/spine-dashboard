@@ -3,7 +3,6 @@ package edu.jefferson.spine.config;
 import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Profile;
 import org.springframework.security.oauth2.client.endpoint.DefaultOAuth2TokenRequestHeadersConverter;
 import org.springframework.security.oauth2.client.endpoint.OAuth2AccessTokenResponseClient;
 import org.springframework.security.oauth2.client.endpoint.OAuth2AuthorizationCodeGrantRequest;
@@ -26,7 +25,6 @@ import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
  * {@link HttpSessionOAuth2AuthorizedClientRepository}.
  */
 @Configuration
-@Profile("!mock")
 public class EpicOAuth2Config {
 
     public static final String EPIC_REGISTRATION_ID = "epic-patient";

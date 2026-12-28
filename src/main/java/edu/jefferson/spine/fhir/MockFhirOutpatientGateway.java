@@ -13,19 +13,20 @@ import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.annotation.Profile;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
- * Seeded offline outpatient FHIR gateway active strictly under {@code dev,mock}.
+ * Seeded offline outpatient FHIR gateway active whenever {@code spine.demo.enabled=true} (default
+ * in both {@code dev} and {@code prod}).
  *
  * <p><strong>Data Provenance:</strong> Returns synthetic fixture data computed relative to the
- * injected {@link Clock} so offline demos always show realistic upcoming spine visits for
+ * injected {@link Clock} so demo sessions always show realistic upcoming spine visits for
  * {@code Elena Vance} and an active unscheduled spine referral for {@code Jordan Ellis}. Makes zero
- * external network calls and is never active outside {@code dev}.
+ * external network calls and is selected per session only for {@link FhirDataSource#DEMO} requests.
  */
 @Component
-@Profile("dev & mock")
+@ConditionalOnProperty(name = "spine.demo.enabled", havingValue = "true", matchIfMissing = true)
 public class MockFhirOutpatientGateway implements FhirOutpatientGateway {
 
     private static final Logger log = LoggerFactory.getLogger(MockFhirOutpatientGateway.class);
@@ -89,8 +90,7 @@ public class MockFhirOutpatientGateway implements FhirOutpatientGateway {
     /**
      * {@inheritDoc}
      *
-     * <p><strong>Preconditions:</strong> Active only when both {@code dev} and {@code mock}
-     * profiles are enabled.
+     * <p><strong>Preconditions:</strong> Registered when {@code spine.demo.enabled=true} (default).
      */
     @Override
     public List<FhirAppointmentSummary> fetchAppointments(
@@ -164,8 +164,7 @@ public class MockFhirOutpatientGateway implements FhirOutpatientGateway {
     /**
      * {@inheritDoc}
      *
-     * <p><strong>Preconditions:</strong> Active only when both {@code dev} and {@code mock}
-     * profiles are enabled.
+     * <p><strong>Preconditions:</strong> Registered when {@code spine.demo.enabled=true} (default).
      */
     @Override
     public Optional<FhirPractitionerDetails> fetchPractitioner(String practitionerId, String bearerToken) {
@@ -181,8 +180,7 @@ public class MockFhirOutpatientGateway implements FhirOutpatientGateway {
     /**
      * {@inheritDoc}
      *
-     * <p><strong>Preconditions:</strong> Active only when both {@code dev} and {@code mock}
-     * profiles are enabled.
+     * <p><strong>Preconditions:</strong> Registered when {@code spine.demo.enabled=true} (default).
      */
     @Override
     public List<FhirPractitionerRoleDetails> fetchPractitionerRoles(String practitionerId, String bearerToken) {
@@ -198,8 +196,7 @@ public class MockFhirOutpatientGateway implements FhirOutpatientGateway {
     /**
      * {@inheritDoc}
      *
-     * <p><strong>Preconditions:</strong> Active only when both {@code dev} and {@code mock}
-     * profiles are enabled.
+     * <p><strong>Preconditions:</strong> Registered when {@code spine.demo.enabled=true} (default).
      */
     @Override
     public Optional<FhirLocationDetails> fetchLocation(String locationId, String bearerToken) {
@@ -215,8 +212,7 @@ public class MockFhirOutpatientGateway implements FhirOutpatientGateway {
     /**
      * {@inheritDoc}
      *
-     * <p><strong>Preconditions:</strong> Active only when both {@code dev} and {@code mock}
-     * profiles are enabled.
+     * <p><strong>Preconditions:</strong> Registered when {@code spine.demo.enabled=true} (default).
      */
     @Override
     public List<FhirReferralSummary> fetchActiveReferrals(String fhirPatientId, String bearerToken) {

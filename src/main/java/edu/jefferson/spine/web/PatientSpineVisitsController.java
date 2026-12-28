@@ -2,6 +2,7 @@ package edu.jefferson.spine.web;
 
 import edu.jefferson.spine.config.EpicOAuth2Config;
 import edu.jefferson.spine.config.UiProperties;
+import edu.jefferson.spine.fhir.FhirDataSource;
 import edu.jefferson.spine.fhir.FhirUnauthorizedException;
 import edu.jefferson.spine.identity.SpineUserPrincipal;
 import edu.jefferson.spine.outpatient.OutpatientCareService;
@@ -29,17 +30,17 @@ import org.springframework.web.bind.annotation.RequestMapping;
  * ({@code GET /patient/spine-visits}).
  *
  * <p><strong>Data Provenance:</strong> Resolves patient identity strictly from the server-side
- * {@link SpineUserPrincipal} (never from client-supplied query or path parameters). Reads live
- * Epic FHIR R4 (or {@code dev,mock}) outpatient resources via {@link OutpatientCareService}.
- * Returns the HTMX fragment (with an out-of-band {@code #patient-status-banner} swap) when
- * {@code HX-Request: true} is present, or a full progressively enhanced page inside
- * {@code layout/patient.jte} for direct browser and {@code <noscript>} navigation.
+ * {@link SpineUserPrincipal} (never from client-supplied query or path parameters). Derives
+ * {@link FhirDataSource} strictly from {@link SpineUserPrincipal#isEpicAuthenticated()} and reads
+ * live Epic FHIR R4 (or seeded demo fixtures when {@code spine.demo.enabled=true}) via
+ * {@link OutpatientCareService}. Returns the HTMX fragment (with an out-of-band
+ * {@code #patient-status-banner} swap) when {@code HX-Request: true} is present, or a full
+ * progressively enhanced page inside {@code layout/patient.jte} for direct browser and
+ * {@code <noscript>} navigation.
  */
 @Controller
 @RequestMapping("/patient/spine-visits")
 public class PatientSpineVisitsController {
-
-    private static final String MOCK_BEARER_TOKEN = "dev-mock-token";
 
     private final OutpatientCareService outpatientCareService;
     private final UiProperties uiProperties;
@@ -52,7 +53,6 @@ public class PatientSpineVisitsController {
      * @param outpatientCareService outpatient orchestration service
      * @param uiProperties UI feature flags (e.g., demo care-phase switcher visibility)
      * @param authorizedClientRepositoryProvider optional server-side OAuth2 token repository
-     *     (absent in {@code mock}-only contexts)
      * @param clock injectable UTC clock for validating access-token expiration
      */
     public PatientSpineVisitsController(
@@ -99,10 +99,11 @@ public class PatientSpineVisitsController {
             throw new FhirUnauthorizedException("Authenticated patient session lacks patient identifier");
         }
 
-        String bearerToken = resolveBearerToken(principal, authentication, request);
+        FhirDataSource dataSource = principal.isEpicAuthenticated() ? FhirDataSource.EPIC : FhirDataSource.DEMO;
+        String bearerToken = resolveBearerToken(dataSource, authentication, request);
         try {
-            OutpatientDashboardView dashboard =
-                    outpatientCareService.loadOutpatientDashboard(fhirPatientId, principal.displayName(), bearerToken);
+            OutpatientDashboardView dashboard = outpatientCareService.loadOutpatientDashboard(
+                    fhirPatientId, principal.displayName(), bearerToken, dataSource);
             model.addAttribute("dashboard", dashboard);
             model.addAttribute("loadError", false);
         } catch (OutpatientDataUnavailableException ex) {
@@ -113,9 +114,9 @@ public class PatientSpineVisitsController {
     }
 
     private String resolveBearerToken(
-            SpineUserPrincipal principal, Authentication authentication, HttpServletRequest request) {
-        if (!principal.isEpicAuthenticated()) {
-            return MOCK_BEARER_TOKEN;
+            FhirDataSource dataSource, Authentication authentication, HttpServletRequest request) {
+        if (dataSource == FhirDataSource.DEMO) {
+            return "";
         }
 
         OAuth2AuthorizedClientRepository clientRepository = authorizedClientRepositoryProvider.getIfAvailable();

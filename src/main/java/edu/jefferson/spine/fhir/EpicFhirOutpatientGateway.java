@@ -37,7 +37,6 @@ import org.hl7.fhir.r4.model.StringType;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 /**
@@ -50,7 +49,6 @@ import org.springframework.stereotype.Component;
  * codes only — never bearer tokens, patient names, MRNs, addresses, phones, or raw payloads.
  */
 @Component
-@Profile("!mock")
 public class EpicFhirOutpatientGateway implements FhirOutpatientGateway {
 
     private static final Logger log = LoggerFactory.getLogger(EpicFhirOutpatientGateway.class);
@@ -72,8 +70,6 @@ public class EpicFhirOutpatientGateway implements FhirOutpatientGateway {
 
     /**
      * {@inheritDoc}
-     *
-     * <p><strong>Preconditions:</strong> Active profile must not be {@code mock}.
      */
     @Override
     public List<FhirAppointmentSummary> fetchAppointments(
@@ -116,8 +112,6 @@ public class EpicFhirOutpatientGateway implements FhirOutpatientGateway {
 
     /**
      * {@inheritDoc}
-     *
-     * <p><strong>Preconditions:</strong> Active profile must not be {@code mock}.
      */
     @Override
     public Optional<FhirPractitionerDetails> fetchPractitioner(String practitionerId, String bearerToken) {
@@ -147,8 +141,6 @@ public class EpicFhirOutpatientGateway implements FhirOutpatientGateway {
 
     /**
      * {@inheritDoc}
-     *
-     * <p><strong>Preconditions:</strong> Active profile must not be {@code mock}.
      */
     @Override
     public List<FhirPractitionerRoleDetails> fetchPractitionerRoles(String practitionerId, String bearerToken) {
@@ -185,8 +177,6 @@ public class EpicFhirOutpatientGateway implements FhirOutpatientGateway {
 
     /**
      * {@inheritDoc}
-     *
-     * <p><strong>Preconditions:</strong> Active profile must not be {@code mock}.
      */
     @Override
     public Optional<FhirLocationDetails> fetchLocation(String locationId, String bearerToken) {
@@ -212,8 +202,6 @@ public class EpicFhirOutpatientGateway implements FhirOutpatientGateway {
 
     /**
      * {@inheritDoc}
-     *
-     * <p><strong>Preconditions:</strong> Active profile must not be {@code mock}.
      */
     @Override
     public List<FhirReferralSummary> fetchActiveReferrals(String fhirPatientId, String bearerToken) {

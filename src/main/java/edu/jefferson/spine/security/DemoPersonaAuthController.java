@@ -1,16 +1,14 @@
 package edu.jefferson.spine.security;
 
+import edu.jefferson.spine.fhir.FhirDataSource;
 import edu.jefferson.spine.fhir.MockFhirPatientGateway;
 import edu.jefferson.spine.identity.PatientEntity;
 import edu.jefferson.spine.identity.PatientIdentityService;
 import edu.jefferson.spine.identity.SpineUserPrincipal;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.context.annotation.Profile;
-import org.springframework.core.env.Environment;
-import org.springframework.core.env.Profiles;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.authentication.event.InteractiveAuthenticationSuccessEvent;
 import org.springframework.security.core.Authentication;
@@ -20,88 +18,87 @@ import org.springframework.security.web.authentication.WebAuthenticationDetailsS
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.stereotype.Controller;
-import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Dev-only persona authentication controller populating the identical {@link SpineUserPrincipal}
- * and security audit trail as production Epic login.
+ * Demo persona authentication controller running side-by-side with live Epic SMART OAuth2 and
+ * populating the identical {@link SpineUserPrincipal} and security audit trail.
  *
- * <p><strong>Data Provenance:</strong> Active strictly under {@code @Profile("dev")}. Under
- * {@code dev,mock}, enables scheduled Patient ({@code Elena Vance}), unscheduled referral Patient
- * ({@code Jordan Ellis}), Surgeon, and Navigator personas. Under {@code dev,epic}, enables only
- * Surgeon and Navigator personas so patient logins exercise real Epic OAuth2.
+ * <p><strong>Data Provenance:</strong> Active whenever {@code spine.demo.enabled=true} (default in
+ * both {@code dev} and {@code prod}). Provisions synthetic patient records in local PostgreSQL
+ * table {@code patients} strictly via {@link FhirDataSource#DEMO} ({@link MockFhirPatientGateway})
+ * with zero outbound Epic HTTP calls, and audits sign-ins via {@code audit_events} with
+ * {@code authMethod: "demo_persona"}.
  */
 @Controller
-@Profile("dev")
-@RequestMapping("/dev")
-public class DevPersonaAuthController {
+@ConditionalOnProperty(name = "spine.demo.enabled", havingValue = "true", matchIfMissing = true)
+@RequestMapping("/demo")
+public class DemoPersonaAuthController {
 
-    private final Environment environment;
+    private static final String DEMO_ISSUER = "urn:spine:demo";
+
     private final PatientIdentityService patientIdentityService;
     private final ApplicationEventPublisher eventPublisher;
     private final SecurityContextRepository securityContextRepository = new HttpSessionSecurityContextRepository();
 
-    public DevPersonaAuthController(
-            Environment environment,
-            PatientIdentityService patientIdentityService,
-            ApplicationEventPublisher eventPublisher) {
-        this.environment = environment;
+    /**
+     * Creates the demo persona authentication controller.
+     *
+     * @param patientIdentityService local patient identity linking service
+     * @param eventPublisher Spring event publisher emitting {@link InteractiveAuthenticationSuccessEvent}
+     */
+    public DemoPersonaAuthController(
+            PatientIdentityService patientIdentityService, ApplicationEventPublisher eventPublisher) {
         this.patientIdentityService = patientIdentityService;
         this.eventPublisher = eventPublisher;
     }
 
     /**
-     * Renders the local developer persona selector.
+     * Renders the demo persona selector displaying all four roles alongside a link back to
+     * {@code /login}.
      *
-     * @param model view model receiving whether the mock patient persona is permitted
-     * @return JTE template name {@code devLogin}
+     * @return JTE template name {@code demoLogin}
      */
     @GetMapping("/login")
-    public String showDevLogin(Model model) {
-        boolean mockPatientEnabled = environment.acceptsProfiles(Profiles.of("mock"));
-        model.addAttribute("mockPatientEnabled", mockPatientEnabled);
-        return "devLogin";
+    public String showDemoLogin() {
+        return "demoLogin";
     }
 
     /**
-     * Establishes a server-side session for the selected mock persona and emits an audit event.
+     * Establishes a server-side session for the selected demo persona and emits a
+     * {@code LOGIN_SUCCESS} audit event tagged with {@code authMethod: "demo_persona"}.
      *
-     * <p><strong>Preconditions:</strong> Only active under {@code dev}; the {@code patient} and
-     * {@code patient-unscheduled} personas are accepted only when {@code mock} is also active.
+     * <p><strong>Preconditions:</strong> Registered when {@code spine.demo.enabled=true} (default).
+     * Requests must carry a valid CSRF token. Patient personas always resolve through
+     * {@link FhirDataSource#DEMO}.
      *
      * @param persona persona identifier ({@code patient}, {@code patient-unscheduled},
      *     {@code surgeon}, or {@code navigator})
      * @param request current HTTP request
      * @param response current HTTP response
-     * @return redirect to the persona's role home, or {@code /dev/login?error=invalid_persona}
-     * @throws ResponseStatusException with HTTP {@code 403 Forbidden} when a mock patient persona
-     *     is requested outside the {@code mock} profile
+     * @return redirect to the persona's role home, or {@code /demo/login?error=invalid_persona}
+     * @throws IllegalStateException if {@link FhirDataSource#DEMO} cannot resolve
+     *     {@link MockFhirPatientGateway}
      */
     @PostMapping("/session")
     public String createPersonaSession(
             @RequestParam("persona") String persona, HttpServletRequest request, HttpServletResponse response) {
-        boolean mockPatientEnabled = environment.acceptsProfiles(Profiles.of("mock"));
         SpineUserPrincipal principal;
         String redirectTarget;
 
         switch (persona) {
             case "patient" -> {
-                if (!mockPatientEnabled) {
-                    throw new ResponseStatusException(
-                            HttpStatus.FORBIDDEN, "Mock patient personas are unavailable outside mock profile");
-                }
                 PatientEntity patient = patientIdentityService.resolveOrProvisionPatient(
                         MockFhirPatientGateway.MOCK_PATIENT_FHIR_ID,
-                        "dev-mock-token",
-                        "urn:spine:dev-mock",
+                        "",
+                        DEMO_ISSUER,
                         "mock-patient-elena",
                         null,
-                        SpineUserPrincipal.ROLE_PATIENT);
+                        SpineUserPrincipal.ROLE_PATIENT,
+                        FhirDataSource.DEMO);
                 principal = SpineUserPrincipal.forMockPersona(
                         patient.getId(),
                         patient.getFhirPatientId(),
@@ -113,17 +110,14 @@ public class DevPersonaAuthController {
                 redirectTarget = "/patient";
             }
             case "patient-unscheduled" -> {
-                if (!mockPatientEnabled) {
-                    throw new ResponseStatusException(
-                            HttpStatus.FORBIDDEN, "Mock patient personas are unavailable outside mock profile");
-                }
                 PatientEntity patient = patientIdentityService.resolveOrProvisionPatient(
                         MockFhirPatientGateway.MOCK_UNSCHEDULED_PATIENT_FHIR_ID,
-                        "dev-mock-token",
-                        "urn:spine:dev-mock",
+                        "",
+                        DEMO_ISSUER,
                         "mock-patient-jordan",
                         null,
-                        SpineUserPrincipal.ROLE_PATIENT);
+                        SpineUserPrincipal.ROLE_PATIENT,
+                        FhirDataSource.DEMO);
                 principal = SpineUserPrincipal.forMockPersona(
                         patient.getId(),
                         patient.getFhirPatientId(),
@@ -154,7 +148,7 @@ public class DevPersonaAuthController {
             }
             default -> {
                 response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                return "redirect:/dev/login?error=invalid_persona";
+                return "redirect:/demo/login?error=invalid_persona";
             }
         }
 

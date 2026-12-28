@@ -15,7 +15,6 @@ import org.hl7.fhir.r4.model.Patient;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 /**
@@ -28,7 +27,6 @@ import org.springframework.stereotype.Component;
  * or raw payloads.
  */
 @Component
-@Profile("!mock")
 public class EpicFhirPatientGateway implements FhirPatientGateway {
 
     private static final Logger log = LoggerFactory.getLogger(EpicFhirPatientGateway.class);
@@ -49,8 +47,8 @@ public class EpicFhirPatientGateway implements FhirPatientGateway {
      * otherwise falls back to the first {@code MR} identifier. Returns {@code null} MRN fields if
      * none is present (common on some public sandbox test patients).
      *
-     * <p><strong>Preconditions:</strong> Active profile must not be {@code mock}; caller must pass
-     * a valid Epic OAuth2 access token scoped for {@code patient/Patient.read}.
+     * <p><strong>Preconditions:</strong> Caller must pass a valid Epic OAuth2 access token scoped
+     * for {@code patient/Patient.read}.
      *
      * @param fhirPatientId Epic FHIR {@code Patient.id}
      * @param bearerToken server-side OAuth2 bearer token

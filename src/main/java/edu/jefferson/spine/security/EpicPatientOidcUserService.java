@@ -1,5 +1,6 @@
 package edu.jefferson.spine.security;
 
+import edu.jefferson.spine.fhir.FhirDataSource;
 import edu.jefferson.spine.fhir.FhirUnauthorizedException;
 import edu.jefferson.spine.identity.PatientEntity;
 import edu.jefferson.spine.identity.PatientIdentityService;
@@ -93,7 +94,8 @@ public class EpicPatientOidcUserService implements OAuth2UserService<OidcUserReq
                     actorIssuer,
                     actorSubject,
                     actorFhirUser,
-                    SpineUserPrincipal.ROLE_PATIENT);
+                    SpineUserPrincipal.ROLE_PATIENT,
+                    FhirDataSource.EPIC);
         } catch (FhirUnauthorizedException ex) {
             throw new OAuth2AuthenticationException(
                     new OAuth2Error("session_expired"), "FHIR authorization rejected", ex);

@@ -7,6 +7,7 @@ import edu.jefferson.spine.config.FhirProperties;
 import edu.jefferson.spine.config.MyChartProperties;
 import edu.jefferson.spine.config.OutpatientProperties;
 import edu.jefferson.spine.fhir.FhirAppointmentSummary;
+import edu.jefferson.spine.fhir.FhirDataSource;
 import edu.jefferson.spine.fhir.FhirLocationDetails;
 import edu.jefferson.spine.fhir.FhirOutpatientGateway;
 import edu.jefferson.spine.fhir.FhirPractitionerDetails;
@@ -121,7 +122,8 @@ class OutpatientCareServiceTest {
                         false));
 
         OutpatientCareService service = createService(gateway, FIXED_CLOCK, null, Duration.ofSeconds(2));
-        OutpatientDashboardView view = service.loadOutpatientDashboard("pat-1", "Elena Vance", "tok");
+        OutpatientDashboardView view =
+                service.loadOutpatientDashboard("pat-1", "Elena Vance", "tok", FhirDataSource.EPIC);
 
         // Stage 1: clinic + surgery fetched
         assertThat(gateway.appointmentCategories).containsExactlyInAnyOrder("appointment", "surgery");
@@ -176,7 +178,8 @@ class OutpatientCareServiceTest {
 
         OutpatientCareService service = createService(gateway, FIXED_CLOCK, null, Duration.ofSeconds(5));
         long startNanos = System.nanoTime();
-        assertThatThrownBy(() -> service.loadOutpatientDashboard("pat-1", "Elena Vance", "expired"))
+        assertThatThrownBy(
+                        () -> service.loadOutpatientDashboard("pat-1", "Elena Vance", "expired", FhirDataSource.EPIC))
                 .isInstanceOf(FhirUnauthorizedException.class);
         long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
 
@@ -205,7 +208,7 @@ class OutpatientCareServiceTest {
         stage2Gateway.roleFailure = new FhirUnauthorizedException("401 on PractitionerRole");
 
         assertThatThrownBy(() -> createService(stage2Gateway, FIXED_CLOCK, null, Duration.ofSeconds(2))
-                        .loadOutpatientDashboard("pat-1", "Elena", "tok"))
+                        .loadOutpatientDashboard("pat-1", "Elena", "tok", FhirDataSource.EPIC))
                 .isInstanceOf(FhirUnauthorizedException.class);
 
         StubGateway stage3Gateway = new StubGateway();
@@ -213,14 +216,14 @@ class OutpatientCareServiceTest {
         stage3Gateway.locationFailure = new FhirUnauthorizedException("401 on Location");
 
         assertThatThrownBy(() -> createService(stage3Gateway, FIXED_CLOCK, null, Duration.ofSeconds(2))
-                        .loadOutpatientDashboard("pat-1", "Elena", "tok"))
+                        .loadOutpatientDashboard("pat-1", "Elena", "tok", FhirDataSource.EPIC))
                 .isInstanceOf(FhirUnauthorizedException.class);
 
         StubGateway ref401Gateway = new StubGateway();
         ref401Gateway.referralFailure = new FhirUnauthorizedException("401 on ServiceRequest");
 
         assertThatThrownBy(() -> createService(ref401Gateway, FIXED_CLOCK, null, Duration.ofSeconds(2))
-                        .loadOutpatientDashboard("pat-1", "Jordan", "tok"))
+                        .loadOutpatientDashboard("pat-1", "Jordan", "tok", FhirDataSource.EPIC))
                 .isInstanceOf(FhirUnauthorizedException.class);
     }
 
@@ -244,7 +247,7 @@ class OutpatientCareServiceTest {
 
         OutpatientDashboardView view = createService(
                         emptyReads, FIXED_CLOCK, "https://mychart.example/precheck", Duration.ofSeconds(2))
-                .loadOutpatientDashboard("pat-1", "Elena Vance", "tok");
+                .loadOutpatientDashboard("pat-1", "Elena Vance", "tok", FhirDataSource.EPIC);
 
         assertThat(view.statusBanner().status()).isEqualTo(OutpatientStatus.VISIT_SCHEDULED);
         assertThat(view.statusBanner().message())
@@ -259,7 +262,7 @@ class OutpatientCareServiceTest {
         StubGateway clinicDown = new StubGateway();
         clinicDown.clinicFailure = new RuntimeException("Epic 503");
         assertThatThrownBy(() -> createService(clinicDown, FIXED_CLOCK, null, Duration.ofSeconds(2))
-                        .loadOutpatientDashboard("pat-1", "Elena Vance", "tok"))
+                        .loadOutpatientDashboard("pat-1", "Elena Vance", "tok", FhirDataSource.EPIC))
                 .isInstanceOf(OutpatientDataUnavailableException.class);
 
         StubGateway surgeryDown = new StubGateway() {
@@ -274,34 +277,34 @@ class OutpatientCareServiceTest {
         };
         surgeryDown.clinicAppointments = emptyReads.clinicAppointments;
         assertThatThrownBy(() -> createService(surgeryDown, FIXED_CLOCK, null, Duration.ofSeconds(2))
-                        .loadOutpatientDashboard("pat-1", "Elena Vance", "tok"))
+                        .loadOutpatientDashboard("pat-1", "Elena Vance", "tok", FhirDataSource.EPIC))
                 .isInstanceOf(OutpatientDataUnavailableException.class);
 
         StubGateway practitionerDown = new StubGateway();
         practitionerDown.clinicAppointments = emptyReads.clinicAppointments;
         practitionerDown.practitionerFailure = new RuntimeException("500 practitioner");
         assertThatThrownBy(() -> createService(practitionerDown, FIXED_CLOCK, null, Duration.ofSeconds(2))
-                        .loadOutpatientDashboard("pat-1", "Elena Vance", "tok"))
+                        .loadOutpatientDashboard("pat-1", "Elena Vance", "tok", FhirDataSource.EPIC))
                 .isInstanceOf(OutpatientDataUnavailableException.class);
 
         StubGateway roleDown = new StubGateway();
         roleDown.clinicAppointments = emptyReads.clinicAppointments;
         roleDown.roleFailure = new RuntimeException("500 role");
         assertThatThrownBy(() -> createService(roleDown, FIXED_CLOCK, null, Duration.ofSeconds(2))
-                        .loadOutpatientDashboard("pat-1", "Elena Vance", "tok"))
+                        .loadOutpatientDashboard("pat-1", "Elena Vance", "tok", FhirDataSource.EPIC))
                 .isInstanceOf(OutpatientDataUnavailableException.class);
 
         StubGateway locationDown = new StubGateway();
         locationDown.clinicAppointments = emptyReads.clinicAppointments;
         locationDown.locationFailure = new RuntimeException("500 location");
         assertThatThrownBy(() -> createService(locationDown, FIXED_CLOCK, null, Duration.ofSeconds(2))
-                        .loadOutpatientDashboard("pat-1", "Elena Vance", "tok"))
+                        .loadOutpatientDashboard("pat-1", "Elena Vance", "tok", FhirDataSource.EPIC))
                 .isInstanceOf(OutpatientDataUnavailableException.class);
 
         StubGateway referralDown = new StubGateway();
         referralDown.referralFailure = new RuntimeException("500 referral");
         assertThatThrownBy(() -> createService(referralDown, FIXED_CLOCK, null, Duration.ofSeconds(2))
-                        .loadOutpatientDashboard("pat-1", "Jordan Ellis", "tok"))
+                        .loadOutpatientDashboard("pat-1", "Jordan Ellis", "tok", FhirDataSource.EPIC))
                 .isInstanceOf(OutpatientDataUnavailableException.class);
     }
 
@@ -395,7 +398,7 @@ class OutpatientCareServiceTest {
 
         OutpatientDashboardView view = createService(
                         gateway, Clock.fixed(summerNow, ZoneOffset.UTC), null, Duration.ofSeconds(2))
-                .loadOutpatientDashboard("pat-1", "Elena Vance", "tok");
+                .loadOutpatientDashboard("pat-1", "Elena Vance", "tok", FhirDataSource.EPIC);
 
         assertThat(view.spineVisits())
                 .extracting(SpineVisitCardView::fhirAppointmentId)
@@ -423,7 +426,7 @@ class OutpatientCareServiceTest {
         telehealthGw.locations.put(
                 "loc-v", new FhirLocationDetails("loc-v", "Jefferson Video Visit", null, null, "1-800-533-3669", true));
         OutpatientDashboardView thView = createService(telehealthGw, FIXED_CLOCK, null, Duration.ofSeconds(2))
-                .loadOutpatientDashboard("pat-1", "Elena", "tok");
+                .loadOutpatientDashboard("pat-1", "Elena", "tok", FhirDataSource.EPIC);
         assertThat(thView.spineVisits().getFirst().telehealth()).isTrue();
         assertThat(thView.spineVisits().getFirst().mapsUrl()).isNull();
 
@@ -443,7 +446,7 @@ class OutpatientCareServiceTest {
                 "Eye Center",
                 false));
         OutpatientDashboardView eyeView = createService(cataractGw, FIXED_CLOCK, null, Duration.ofSeconds(2))
-                .loadOutpatientDashboard("pat-1", "Elena", "tok");
+                .loadOutpatientDashboard("pat-1", "Elena", "tok", FhirDataSource.EPIC);
         assertThat(eyeView.statusBanner().status()).isEqualTo(OutpatientStatus.OUTPATIENT_CARE);
         assertThat(eyeView.statusBanner().pillLabel()).isEqualTo("Outpatient Care");
         assertThat(eyeView.statusBanner().message())
@@ -467,7 +470,7 @@ class OutpatientCareServiceTest {
                 "Jefferson Spine OR",
                 false));
         OutpatientDashboardView surgView = createService(spineSurgGw, FIXED_CLOCK, null, Duration.ofSeconds(2))
-                .loadOutpatientDashboard("pat-1", "Elena", "tok");
+                .loadOutpatientDashboard("pat-1", "Elena", "tok", FhirDataSource.EPIC);
         assertThat(surgView.statusBanner().status()).isEqualTo(OutpatientStatus.SURGERY_SCHEDULED);
         assertThat(surgView.statusBanner().pillLabel()).isEqualTo("Surgery Scheduled");
         assertThat(surgView.statusBanner().message()).isEqualTo("Your spine surgery is scheduled for February 10.");
@@ -503,7 +506,7 @@ class OutpatientCareServiceTest {
                         List.of("Moss-Magee Spine PT"),
                         null));
         OutpatientDashboardView refView = createService(refGw, FIXED_CLOCK, null, Duration.ofSeconds(2))
-                .loadOutpatientDashboard("pat-jordan", "Jordan Ellis", "tok");
+                .loadOutpatientDashboard("pat-jordan", "Jordan Ellis", "tok", FhirDataSource.EPIC);
         assertThat(refView.statusBanner().status()).isEqualTo(OutpatientStatus.READY_TO_SCHEDULE);
         assertThat(refView.statusBanner().pillLabel()).isEqualTo("Ready to Schedule");
         assertThat(refView.statusBanner().message())
@@ -549,7 +552,7 @@ class OutpatientCareServiceTest {
 
         long surgeryStartNanos = System.nanoTime();
         assertThatThrownBy(() -> createService(slowSurgery, FIXED_CLOCK, null, Duration.ofMillis(120))
-                        .loadOutpatientDashboard("pat-1", "Elena Vance", "tok"))
+                        .loadOutpatientDashboard("pat-1", "Elena Vance", "tok", FhirDataSource.EPIC))
                 .isInstanceOf(OutpatientDataUnavailableException.class);
         assertThat(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - surgeryStartNanos))
                 .isLessThan(1_500);
@@ -570,8 +573,90 @@ class OutpatientCareServiceTest {
         };
 
         assertThatThrownBy(() -> createService(slowClinic, FIXED_CLOCK, null, Duration.ofMillis(120))
-                        .loadOutpatientDashboard("pat-1", "Elena Vance", "tok"))
+                        .loadOutpatientDashboard("pat-1", "Elena Vance", "tok", FhirDataSource.EPIC))
                 .isInstanceOf(OutpatientDataUnavailableException.class);
+    }
+
+    @Test
+    void routesExplicitlyBetweenEpicAndDemoGatewaysAndFailsWhenDemoDisabled() {
+        StubGateway epicGateway = new StubGateway();
+        epicGateway.clinicAppointments = List.of(appointment(
+                "epic-appt-1",
+                "booked",
+                Instant.parse("2027-01-08T15:00:00Z"),
+                Instant.parse("2027-01-08T15:30:00Z"),
+                "Epic Spine Visit",
+                List.of("Spine"),
+                List.of(),
+                "p-epic",
+                "Dr. Epic",
+                "loc-epic",
+                "Jefferson Spine",
+                false));
+        StubGateway demoGateway = new StubGateway();
+        demoGateway.clinicAppointments = List.of(appointment(
+                "demo-appt-1",
+                "booked",
+                Instant.parse("2027-01-09T15:00:00Z"),
+                Instant.parse("2027-01-09T15:30:00Z"),
+                "Demo Spine Visit",
+                List.of("Spine"),
+                List.of(),
+                "p-demo",
+                "Dr. Demo",
+                "loc-demo",
+                "Demo Clinic",
+                false));
+
+        OutpatientProperties props = OutpatientProperties.defaults();
+        OutpatientCareService service = new OutpatientCareService(
+                dataSource -> dataSource == FhirDataSource.EPIC ? epicGateway : demoGateway,
+                new SpineVisitClassifier(props),
+                props,
+                new MyChartProperties(null),
+                new FhirProperties("https://fhir.example/R4", null, Duration.ofSeconds(2), Duration.ofSeconds(2)),
+                FIXED_CLOCK);
+
+        OutpatientDashboardView epicView =
+                service.loadOutpatientDashboard("pat-epic", "Epic Patient", "tok", FhirDataSource.EPIC);
+        assertThat(epicView.spineVisits())
+                .extracting(SpineVisitCardView::fhirAppointmentId)
+                .containsExactly("epic-appt-1");
+        assertThat(demoGateway.appointmentCategories).isEmpty();
+        assertThat(demoGateway.practitionerCounts).isEmpty();
+        assertThat(demoGateway.locationCalls).isEmpty();
+
+        epicGateway.appointmentCategories.clear();
+        epicGateway.practitionerCounts.clear();
+        epicGateway.locationCalls.clear();
+
+        OutpatientDashboardView demoView =
+                service.loadOutpatientDashboard("pat-demo", "Demo Patient", "", FhirDataSource.DEMO);
+        assertThat(demoView.spineVisits())
+                .extracting(SpineVisitCardView::fhirAppointmentId)
+                .containsExactly("demo-appt-1");
+        assertThat(epicGateway.appointmentCategories).isEmpty();
+        assertThat(epicGateway.practitionerCounts).isEmpty();
+        assertThat(epicGateway.locationCalls).isEmpty();
+
+        OutpatientCareService disabledDemoService = new OutpatientCareService(
+                dataSource -> {
+                    if (dataSource == FhirDataSource.DEMO) {
+                        throw new IllegalStateException(
+                                "Demo FHIR outpatient gateway is unavailable when spine.demo.enabled=false");
+                    }
+                    return epicGateway;
+                },
+                new SpineVisitClassifier(props),
+                props,
+                new MyChartProperties(null),
+                new FhirProperties("https://fhir.example/R4", null, Duration.ofSeconds(2), Duration.ofSeconds(2)),
+                FIXED_CLOCK);
+
+        assertThatThrownBy(() -> disabledDemoService.loadOutpatientDashboard(
+                        "pat-demo", "Demo Patient", "", FhirDataSource.DEMO))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("spine.demo.enabled=false");
     }
 
     private static OutpatientCareService createService(

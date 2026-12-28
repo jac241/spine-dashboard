@@ -32,12 +32,12 @@
                 <span>${page.i18n().lookup("login.epic.cta")}</span>
             </a>
 
-            @if(page.devProfileActive())
+            @if(page.demoEnabled())
                 <div class="pt-4 border-t border-light-outline-variant flex flex-col gap-2">
-                    <a href="/dev/login"
+                    <a href="/demo/login"
                        class="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded border border-light-outline-variant bg-light-surface-container-low text-light-primary font-label text-label-md hover:bg-light-surface-container transition-colors duration-state-change">
                         <span class="material-symbols-outlined text-title-md" aria-hidden="true">engineering</span>
-                        <span>${page.i18n().lookup("login.dev.link")}</span>
+                        <span>${page.i18n().lookup("login.demo.link")}</span>
                     </a>
                 </div>
             @endif

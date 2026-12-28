@@ -5,7 +5,8 @@ package edu.jefferson.spine.fhir;
  * services.
  *
  * <p><strong>Data Provenance:</strong> Reads live from Epic FHIR R4 ({@code GET /Patient/{id}})
- * in {@code !mock} profiles, or returns seeded synthetic profiles under {@code dev,mock}.
+ * for {@link FhirDataSource#EPIC} sessions, or returns seeded synthetic profiles for
+ * {@link FhirDataSource#DEMO} sessions when {@code spine.demo.enabled=true}.
  */
 public interface FhirPatientGateway {
 

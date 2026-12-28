@@ -40,8 +40,8 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
  * Request-level security tests covering 3-namespace RBAC, CSRF, HTMX {@code 401}/{@code 403},
- * security headers, logout cleanup, actuator health, and non-{@code dev} isolation of
- * {@code /dev/**}.
+ * security headers, logout cleanup, actuator health, default demo mode link, and unmapped legacy
+ * {@code /dev/**} routes.
  */
 class SecurityAndHtmxRequestTest extends AbstractWebIntegrationTest {
 
@@ -100,6 +100,7 @@ class SecurityAndHtmxRequestTest extends AbstractWebIntegrationTest {
         assertThat(doc.select("meta[name=htmx-config]").attr("content"))
                 .contains("includeIndicatorStyles")
                 .contains("allowEval");
+        assertThat(doc.select("a[href=/demo/login]")).isNotEmpty();
         assertThat(doc.select("a[href=/dev/login]")).isEmpty();
     }
 
@@ -298,7 +299,7 @@ class SecurityAndHtmxRequestTest extends AbstractWebIntegrationTest {
     }
 
     @Test
-    void devLoginRoutesAreAbsentOutsideDevProfile() {
+    void legacyDevRoutesAreUnmappedAndDemoSessionRequiresCsrf() {
         assertThat(mockMvc.get().uri("/dev/login")).hasStatus3xxRedirection().hasRedirectedUrl("/login");
         assertThat(mockMvc.post()
                         .uri("/dev/session")
@@ -306,6 +307,8 @@ class SecurityAndHtmxRequestTest extends AbstractWebIntegrationTest {
                         .with(csrf()))
                 .hasStatus3xxRedirection()
                 .hasRedirectedUrl("/login");
+        assertThat(mockMvc.post().uri("/demo/session").param("persona", "surgeon"))
+                .hasStatus(403);
     }
 
     @Test

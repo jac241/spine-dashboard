@@ -10,8 +10,9 @@ import java.util.Optional;
  *
  * <p><strong>Data Provenance:</strong> Reads live from Epic FHIR R4 API endpoints
  * ({@code Appointment}, {@code Practitioner}, {@code PractitionerRole}, {@code Location},
- * {@code ServiceRequest}) in {@code !mock} profiles, or returns seeded synthetic fixtures under
- * {@code dev,mock}. None of these resources are persisted locally in PostgreSQL.
+ * {@code ServiceRequest}) for {@link FhirDataSource#EPIC} sessions, or returns seeded synthetic
+ * fixtures for {@link FhirDataSource#DEMO} sessions when {@code spine.demo.enabled=true}. None of
+ * these resources are persisted locally in PostgreSQL.
  */
 public interface FhirOutpatientGateway {
 
@@ -21,7 +22,7 @@ public interface FhirOutpatientGateway {
      *
      * <p><strong>Data Provenance:</strong> Live Epic FHIR R4
      * {@code GET /Appointment?patient={id}&service-category={serviceCategory}&status=booked,arrived,checked-in&date=ge{fromDate}}
-     * (or mock fixtures under {@code dev,mock}).
+     * for {@link FhirDataSource#EPIC} (or seeded fixtures for {@link FhirDataSource#DEMO}).
      *
      * <p><strong>Preconditions:</strong> {@code fhirPatientId}, {@code bearerToken}, and
      * {@code serviceCategory} must be non-blank; {@code bearerToken} must carry
@@ -40,8 +41,8 @@ public interface FhirOutpatientGateway {
     /**
      * Reads a single FHIR R4 {@code Practitioner} resource by ID.
      *
-     * <p><strong>Data Provenance:</strong> Live Epic FHIR R4 {@code GET /Practitioner/{id}} (or
-     * mock fixtures under {@code dev,mock}).
+     * <p><strong>Data Provenance:</strong> Live Epic FHIR R4 {@code GET /Practitioner/{id}} for
+     * {@link FhirDataSource#EPIC} (or seeded fixtures for {@link FhirDataSource#DEMO}).
      *
      * <p><strong>Preconditions:</strong> {@code practitionerId} and {@code bearerToken} must be
      * non-blank; {@code bearerToken} must carry {@code patient/Practitioner.read} on Epic sessions.
@@ -57,7 +58,8 @@ public interface FhirOutpatientGateway {
      * Searches FHIR R4 {@code PractitionerRole} records for a practitioner ID.
      *
      * <p><strong>Data Provenance:</strong> Live Epic FHIR R4
-     * {@code GET /PractitionerRole?practitioner={id}} (or mock fixtures under {@code dev,mock}).
+     * {@code GET /PractitionerRole?practitioner={id}} for {@link FhirDataSource#EPIC} (or seeded
+     * fixtures for {@link FhirDataSource#DEMO}).
      *
      * <p><strong>Preconditions:</strong> {@code practitionerId} and {@code bearerToken} must be
      * non-blank; {@code bearerToken} must carry {@code patient/PractitionerRole.read} on Epic
@@ -73,8 +75,8 @@ public interface FhirOutpatientGateway {
     /**
      * Reads a single FHIR R4 {@code Location} resource by ID.
      *
-     * <p><strong>Data Provenance:</strong> Live Epic FHIR R4 {@code GET /Location/{id}} (or mock
-     * fixtures under {@code dev,mock}).
+     * <p><strong>Data Provenance:</strong> Live Epic FHIR R4 {@code GET /Location/{id}} for
+     * {@link FhirDataSource#EPIC} (or seeded fixtures for {@link FhirDataSource#DEMO}).
      *
      * <p><strong>Preconditions:</strong> {@code locationId} and {@code bearerToken} must be
      * non-blank; {@code bearerToken} must carry {@code patient/Location.read} on Epic sessions.
@@ -90,8 +92,8 @@ public interface FhirOutpatientGateway {
      * Searches active FHIR R4 {@code ServiceRequest} referrals for a patient.
      *
      * <p><strong>Data Provenance:</strong> Live Epic FHIR R4
-     * {@code GET /ServiceRequest?patient={id}&status=active} (or mock fixtures under
-     * {@code dev,mock}).
+     * {@code GET /ServiceRequest?patient={id}&status=active} for {@link FhirDataSource#EPIC} (or
+     * seeded fixtures for {@link FhirDataSource#DEMO}).
      *
      * <p><strong>Preconditions:</strong> {@code fhirPatientId} and {@code bearerToken} must be
      * non-blank; {@code bearerToken} must carry {@code patient/ServiceRequest.read} on Epic

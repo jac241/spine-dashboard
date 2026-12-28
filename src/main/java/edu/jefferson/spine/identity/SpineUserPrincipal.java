@@ -15,7 +15,7 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 
 /**
  * Server-side authenticated principal shared identically across Epic SMART OAuth2 patient logins
- * and {@code dev}-only mock persona logins.
+ * and demo persona logins (when {@code spine.demo.enabled=true}).
  *
  * <p><strong>Data Provenance:</strong> Stored strictly inside the server-side {@code HttpSession}
  * persisted in PostgreSQL ({@code spring_session} / {@code spring_session_attributes}) via Spring
@@ -23,7 +23,7 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUser;
  * maps to local PostgreSQL {@code patients.id} resolved from the OAuth2 token response's top-level
  * {@code "patient"} claim (not {@code id_token.sub}) to preserve MyChart proxy isolation.
  * {@code actorIssuer}, {@code actorSubject}, and {@code actorFhirUser} identify the caller from
- * the OIDC {@code id_token} (or synthetic values under {@code dev} mock logins).
+ * the OIDC {@code id_token} (or synthetic values for demo persona logins).
  */
 public final class SpineUserPrincipal implements OidcUser, Serializable {
 
@@ -90,10 +90,10 @@ public final class SpineUserPrincipal implements OidcUser, Serializable {
     }
 
     /**
-     * Constructs a principal for a {@code dev}-only mock persona session.
+     * Constructs a principal for a demo persona session when {@code spine.demo.enabled=true}.
      *
-     * <p><strong>Preconditions:</strong> May only be invoked from {@code @Profile("dev")}
-     * authentication handlers; {@code role} must be one of {@value #ROLE_PATIENT},
+     * <p><strong>Preconditions:</strong> May only be invoked from demo authentication handlers
+     * gated on {@code spine.demo.enabled=true}; {@code role} must be one of {@value #ROLE_PATIENT},
      * {@value #ROLE_SURGEON}, or {@value #ROLE_NAVIGATOR}.
      *
      * @param patientUuid local {@code patients.id} UUID for patient personas, or {@code null} for clinicians
@@ -109,15 +109,15 @@ public final class SpineUserPrincipal implements OidcUser, Serializable {
             String actorSubject,
             String role,
             String displayName) {
-        OidcIdToken syntheticToken = OidcIdToken.withTokenValue("dev-mock-no-token")
+        OidcIdToken syntheticToken = OidcIdToken.withTokenValue("demo-no-token")
                 .subject(actorSubject)
-                .claim("iss", "urn:spine:dev-mock")
+                .claim("iss", "urn:spine:demo")
                 .claim("role", role)
                 .build();
         return new SpineUserPrincipal(
                 patientUuid,
                 fhirPatientId,
-                "urn:spine:dev-mock",
+                "urn:spine:demo",
                 actorSubject,
                 null,
                 role,
@@ -183,10 +183,9 @@ public final class SpineUserPrincipal implements OidcUser, Serializable {
     }
 
     /**
-     * Returns whether this session was established via real Epic OIDC rather than a {@code dev}
-     * mock persona.
+     * Returns whether this session was established via real Epic OIDC rather than a demo persona.
      *
-     * @return {@code true} for Epic OIDC sessions, {@code false} for mock persona sessions
+     * @return {@code true} for Epic OIDC sessions, {@code false} for demo persona sessions
      */
     public boolean isEpicAuthenticated() {
         return epicAuthenticated;

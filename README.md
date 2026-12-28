@@ -17,23 +17,21 @@ export JAVA_HOME=/home/jac241/.sdkman/candidates/java/current
 
 This downloads local Node/npm into `.frontend-tools/`, installs frontend devDependencies (`tailwindcss@3.4`, `@tailwindcss/forms`, `@tailwindcss/container-queries`, self-hosted `@fontsource/*` + `material-symbols`, `htmx.org`), copies `.woff2` assets to `target/generated-resources/frontend/static/fonts/`, and compiles minified `target/generated-resources/frontend/static/css/app.css` (which Maven copies into `target/classes/static/` for packaging and `dev` serves directly so IntelliJ `Make` never wipes it).
 
-## Running Locally (Orthogonal Profiles)
+## Running Locally (Orthogonal Runtime & Demo Mode)
 
-Environment profiles (`prod` default vs. `dev`) are kept separate from auth/FHIR backend profiles (`epic` default vs. `mock`). Running `mock` without `dev` fails fast on startup.
+Runtime environment profiles (`prod` default vs. `dev`) are kept separate from demo mode (`spine.demo.enabled` / `SPINE_DEMO_ENABLED`, defaulting to `true` in both `dev` and `prod`). On the same running server instance, live **Epic SMART on FHIR R4 OAuth2** (`MyChart Synced`) and **`/demo/login` personas** (`Demo Mode`: `Elena Vance`, `Jordan Ellis`, `Dr. Marcus Thorne`, `Spine Care Coordinator`) run side-by-side with explicit per-session `FhirDataSource` routing (`EPIC` vs. `DEMO`). Set `SPINE_DEMO_ENABLED=false` for strict Epic-only deployments.
 
-| Profiles | Patient Auth | Surgeon / Navigator Auth | Asset Fingerprinting | Session Timeout |
+| Profile / Flag | Patient Auth | Surgeon / Navigator Auth | Asset Fingerprinting | Session Timeout |
 |---|---|---|---|---|
-| Default (`prod`) | Epic OAuth2 | Disabled until Entra / Backend Services | ON (`365d` cache) | `15m` (HIPAA) |
-| `dev,mock` | Mock (`Elena Vance` scheduled visits, `Jordan Ellis` unscheduled referral) | Mock (`Dr. Thorne`, `Navigator`) | OFF (`0` cache) | `30m` |
-| `dev,epic` | Epic OAuth2 | Mock (`Dr. Thorne`, `Navigator`) | OFF (`0` cache) | `30m` |
+| Default (`prod`, `SPINE_DEMO_ENABLED=true`) | Epic OAuth2 **and** `/demo/login` (`Elena Vance`, `Jordan Ellis`) | `/demo/login` (`Dr. Thorne`, `Navigator`) | ON (`365d` cache) | `15m` (HIPAA) |
+| `dev` (`SPINE_DEMO_ENABLED=true`) | Epic OAuth2 **and** `/demo/login` (`Elena Vance`, `Jordan Ellis`) | `/demo/login` (`Dr. Thorne`, `Navigator`) | OFF (`0` cache) | `30m` |
+| `prod` + `SPINE_DEMO_ENABLED=false` | Epic OAuth2 only (`/demo/login` & mock gateways disabled) | Disabled until Entra / Backend Services | ON (`365d` cache) | `15m` (HIPAA) |
 
 ### CLI (Two Terminals)
 
 ```bash
 # Terminal 1: Start Spring Boot on http://localhost:8085 (auto-starts PostgreSQL via Docker Compose)
-./mvnw spring-boot:run -Dspring-boot.run.profiles=dev,mock
-# or with Epic Sandbox patient OAuth2 + mock clinicians:
-./mvnw spring-boot:run -Dspring-boot.run.profiles=dev,epic
+./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 
 # Terminal 2: Watch Tailwind CSS into target/generated-resources/frontend/static/css/app.css (served directly in dev)
 ./mvnw frontend:npm -Dfrontend.npm.arguments="run watch:css"
@@ -41,12 +39,18 @@ Environment profiles (`prod` default vs. `dev`) are kept separate from auth/FHIR
 
 Edit any `.jte` template or CSS class and press **`F5` / `Cmd+R`** on `http://localhost:8085` — JTE dev mode and Tailwind watch reload with zero JVM restart and no reverse proxy.
 
+The `dev` profile binds to `0.0.0.0:8085` (dual-stack IPv4/IPv6) so it can also be accessed from other computers on your LAN or Tailscale using:
+- `http://fedora:8085` (or your machine's `<hostname>:8085` / `<hostname>.local:8085`)
+- `http://<lan-or-tailscale-ip>:8085` (IPv4 or bracketed IPv6)
+- `http://<hostname>.<tailnet>.ts.net:8085` (Tailnet MagicDNS)
+
+When testing patient views from other devices over plain HTTP `:8085`, use `/demo/login` under the `dev` profile (`SpineDashboard (dev)`) so all personas work without Epic OAuth2 Redirect URI changes (Epic Sandbox restricts plain `http://` callbacks to `localhost`). PostgreSQL in `compose.yaml` stays bound to `127.0.0.1:5432` so local database access is not exposed on LAN or Tailscale.
+
 ### IntelliJ IDEA (One-Click Compound Config)
 
 Shareable run configurations are committed under `.run/`:
-- **`Dev (mock) + Tailwind`** — runs `SpineDashboard (dev,mock)` + `Tailwind Watch`
-- **`Dev (epic) + Tailwind`** — runs `SpineDashboard (dev,epic)` + `Tailwind Watch`
-- Individual configs: `SpineDashboard (dev,mock)`, `SpineDashboard (dev,epic)`, `Tailwind Watch`
+- **`Dev + Tailwind`** — runs `SpineDashboard (dev)` + `Tailwind Watch`
+- Individual configs: `SpineDashboard (dev)`, `Tailwind Watch`
 
 ## Epic FHIR R4 Sandbox Setup
 
@@ -63,10 +67,12 @@ Shareable run configurations are committed under `.run/`:
 | `EPIC_CLIENT_ID` | For `epic` login | *(empty)* | Epic sandbox OAuth2 Client ID |
 | `EPIC_CLIENT_SECRET` | Optional | *(empty)* | When set, uses `client_secret_basic`; when blank, uses public PKCE-only (`none`) |
 | `SERVER_PORT` | Optional | `8085` | HTTP listen port |
+| `SERVER_ADDRESS` | Optional | `0.0.0.0` (`dev`) | HTTP bind address (`0.0.0.0` in `dev` enables LAN/Tailscale access) |
 | `SPINE_FHIR_BASE_URL` | Optional | `https://fhir.epic.com/interconnect-fhir-oauth/api/FHIR/R4` | FHIR R4 base URL (also sent as OAuth2 `aud=`) |
 | `SPINE_FHIR_MRN_SYSTEM` | Optional | *(empty)* | Preferred MRN OID system; blank accepts any `MR` coding system |
 | `SPINE_SESSION_TIMEOUT` | Optional | `15m` (`prod`) / `30m` (`dev`) | Idle HTTP session timeout (backed by PostgreSQL via Spring Session JDBC) |
-| `SPINE_UI_DEMO_PHASE_SWITCHER_ENABLED` | Optional | `false` (`prod`) / `true` (`dev`) | Shows/hides the 3-tab Demo Preview care-phase switcher on the patient header |
+| `SPINE_DEMO_ENABLED` | Optional | `true` (`dev` & `prod`) | Enables `/demo/login`, `/demo/session`, and seeded mock FHIR routing side-by-side with Epic OAuth2; set `false` for strict Epic-only deployments |
+| `SPINE_UI_DEMO_PHASE_SWITCHER_ENABLED` | Optional | `${SPINE_DEMO_ENABLED:true}` | Shows/hides the 3-tab Demo Preview care-phase switcher on the patient header (follows `SPINE_DEMO_ENABLED` unless overridden) |
 | `SPINE_MYCHART_PORTAL_URL` | Optional | *(empty)* | When set (`http://`/`https://`), renders booked `PreCheck-In` as an external link; blank renders calm non-link hint text |
 | `SPINE_OUTPATIENT_CLINIC_TIMEZONE` | Optional | `America/New_York` | Clinic timezone for `date=ge{today}` queries and display formatting |
 | `SPINE_OUTPATIENT_SCHEDULING_PHONE` | Optional | `1-800-JEFF-NOW` | Plain-text fallback CTA label for unscheduled/empty Spine Visits |
@@ -81,7 +87,7 @@ Shareable run configurations are committed under `.run/`:
 | `SPINE_OUTPATIENT_CLASSIFICATION_EXCLUSIONS` | Optional | `Physical Therapy,PT,Occupational Therapy,Pain Management,Pain Center,Anesthesiology` | Higher-precedence exclusion list (tokens of length `<= 3` match on word boundaries) |
 | `SPINE_OUTPATIENT_CLASSIFICATION_TELEHEALTH_KEYWORDS` | Optional | `Telehealth,Video,Virtual,Telemedicine` | Keywords identifying video/telehealth visits |
 
-> **Why Backend Services (`private_key_jwt`) is deferred:** Live clinician-side FHIR reads require a second Epic Backend Services app registration (RSA keypair + JWKS). During bootstrap, `dev,epic` provides real Epic Patient Standalone OAuth2 alongside mock Surgeon & Navigator logins so all three RBAC namespaces can be tested immediately.
+> **Why Backend Services (`private_key_jwt`) is deferred:** Live clinician-side FHIR reads require a second Epic Backend Services app registration (RSA keypair + JWKS). With `spine.demo.enabled=true` (default), both `dev` and `prod` serve real Epic Patient Standalone OAuth2 side-by-side with `/demo/login` personas (`Elena Vance`, `Jordan Ellis`, `Dr. Marcus Thorne`, `Spine Care Coordinator`) so every role screen can be tested immediately on the same instance. Set `SPINE_DEMO_ENABLED=false` for strict Epic-only deployments.
 
 For a detailed step-by-step walkthrough of the Epic SMART on FHIR OAuth 2.0 / OIDC login flow and the Spring Security filter chains, see [docs/authentication-workflow.md](docs/authentication-workflow.md).
 

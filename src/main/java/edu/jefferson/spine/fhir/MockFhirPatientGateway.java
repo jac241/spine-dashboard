@@ -1,17 +1,18 @@
 package edu.jefferson.spine.fhir;
 
 import java.util.Map;
-import org.springframework.context.annotation.Profile;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
- * Seeded offline FHIR patient gateway active only under {@code dev,mock}.
+ * Seeded offline FHIR patient gateway active whenever {@code spine.demo.enabled=true} (default in
+ * both {@code dev} and {@code prod}).
  *
  * <p><strong>Data Provenance:</strong> Returns synthetic local fixture profiles (no external Epic
- * API calls). Never active outside the {@code dev} profile.
+ * API calls). Selected per session only for {@link FhirDataSource#DEMO} requests.
  */
 @Component
-@Profile("dev & mock")
+@ConditionalOnProperty(name = "spine.demo.enabled", havingValue = "true", matchIfMissing = true)
 public class MockFhirPatientGateway implements FhirPatientGateway {
 
     public static final String MOCK_PATIENT_FHIR_ID = "mock-elena-vance";
@@ -37,8 +38,7 @@ public class MockFhirPatientGateway implements FhirPatientGateway {
     /**
      * Returns the seeded synthetic patient profile for {@code fhirPatientId}.
      *
-     * <p><strong>Preconditions:</strong> Only active when both {@code dev} and {@code mock}
-     * profiles are enabled.
+     * <p><strong>Preconditions:</strong> Registered when {@code spine.demo.enabled=true} (default).
      *
      * @param fhirPatientId synthetic patient ID
      * @param bearerToken ignored in mock mode

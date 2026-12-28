@@ -10,7 +10,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * and environment variables. Stores no patient or clinician data.
  *
  * @param demoPhaseSwitcherEnabled whether the patient header renders the 3-tab Demo Preview
- *     care-phase switcher ({@code true} by default in {@code dev}, {@code false} in {@code prod})
+ *     care-phase switcher (defaults to {@code spine.demo.enabled}, which is {@code true} by
+ *     default; independently overridable via {@code SPINE_UI_DEMO_PHASE_SWITCHER_ENABLED})
  */
 @ConfigurationProperties(prefix = "spine.ui")
 public record UiProperties(@DefaultValue("false") boolean demoPhaseSwitcherEnabled) {}

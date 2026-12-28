@@ -33,7 +33,7 @@ public class SecurityAuditListener {
     }
 
     /**
-     * Audits interactive logins (both Epic OAuth2 callbacks and {@code dev} mock persona sign-ins).
+     * Audits interactive logins (both Epic OAuth2 callbacks and demo persona sign-ins).
      *
      * @param event Spring Security interactive login success event
      */
@@ -50,7 +50,7 @@ public class SecurityAuditListener {
                     principal.role(),
                     principal.patientUuid(),
                     remoteIp,
-                    Map.of("authMethod", principal.isEpicAuthenticated() ? "epic_oidc" : "dev_mock"));
+                    Map.of("authMethod", principal.isEpicAuthenticated() ? "epic_oidc" : "demo_persona"));
         } else {
             auditService.record(
                     AuditEventType.LOGIN_SUCCESS,

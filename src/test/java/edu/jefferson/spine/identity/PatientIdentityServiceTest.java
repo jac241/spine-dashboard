@@ -6,12 +6,21 @@ import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import edu.jefferson.spine.fhir.EpicFhirPatientGateway;
+import edu.jefferson.spine.fhir.FhirDataSource;
+import edu.jefferson.spine.fhir.MockFhirPatientGateway;
 import edu.jefferson.spine.support.AbstractWebIntegrationTest;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Iterator;
+import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
@@ -38,7 +47,8 @@ class PatientIdentityServiceTest extends AbstractWebIntegrationTest {
                 "https://issuer.example",
                 "proxy-sub",
                 "RelatedPerson/p1",
-                SpineUserPrincipal.ROLE_PATIENT);
+                SpineUserPrincipal.ROLE_PATIENT,
+                FhirDataSource.EPIC);
 
         PatientEntity reloaded = patientRepository.findById(saved.getId()).orElseThrow();
         assertThat(reloaded.getFhirPatientId()).isEqualTo("e0w0LEDCYOpLIy6rL5G5kQ3");
@@ -65,7 +75,8 @@ class PatientIdentityServiceTest extends AbstractWebIntegrationTest {
                 "https://issuer.example",
                 "e-linked-456",
                 null,
-                SpineUserPrincipal.ROLE_PATIENT);
+                SpineUserPrincipal.ROLE_PATIENT,
+                FhirDataSource.EPIC);
 
         assertThat(resolved.getId()).isEqualTo(preExisting.getId());
         assertThat(patientRepository.count()).isEqualTo(1);
@@ -85,7 +96,8 @@ class PatientIdentityServiceTest extends AbstractWebIntegrationTest {
                 "https://issuer.example",
                 "e-existing-789",
                 null,
-                SpineUserPrincipal.ROLE_PATIENT);
+                SpineUserPrincipal.ROLE_PATIENT,
+                FhirDataSource.EPIC);
 
         assertThat(resolved.getLastLoginAt()).isNotNull();
         WIRE_MOCK.verify(0, anyRequestedFor(anyUrl()));
@@ -101,7 +113,8 @@ class PatientIdentityServiceTest extends AbstractWebIntegrationTest {
                 "https://issuer.example",
                 "eSandboxNoMrn001",
                 null,
-                SpineUserPrincipal.ROLE_PATIENT);
+                SpineUserPrincipal.ROLE_PATIENT,
+                FhirDataSource.EPIC);
         assertThat(saved.getMrnSystem()).isNull();
         assertThat(saved.getMrnValue()).isNull();
         assertThat(saved.getDisplayName()).isEqualTo("Camila Lopez");
@@ -117,6 +130,67 @@ class PatientIdentityServiceTest extends AbstractWebIntegrationTest {
         PatientEntity refreshed = identityService.refreshFromFhir("eSandboxNoMrn001", "bearer-token");
         assertThat(refreshed.getId()).isEqualTo(saved.getId());
         assertThat(refreshed.getDisplayName()).isEqualTo("Camila Lopez-Rivera");
+    }
+
+    @Test
+    void demoDataSourceProvisionsMockPatientWithoutCallingWireMock() {
+        PatientEntity saved = identityService.resolveOrProvisionPatient(
+                MockFhirPatientGateway.MOCK_PATIENT_FHIR_ID,
+                "",
+                "urn:spine:demo",
+                "mock-patient-elena",
+                null,
+                SpineUserPrincipal.ROLE_PATIENT,
+                FhirDataSource.DEMO);
+
+        assertThat(saved.getFhirPatientId()).isEqualTo(MockFhirPatientGateway.MOCK_PATIENT_FHIR_ID);
+        assertThat(saved.getMrnValue()).isEqualTo(MockFhirPatientGateway.MOCK_PATIENT_MRN);
+        assertThat(saved.getDisplayName()).isEqualTo(MockFhirPatientGateway.MOCK_PATIENT_NAME);
+        WIRE_MOCK.verify(0, anyRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void throwsIllegalStateWhenDemoRequestedWhileMockGatewayAbsent(
+            @Autowired EpicFhirPatientGateway epicGateway, @Autowired ApplicationEventPublisher publisher) {
+        ObjectProvider<MockFhirPatientGateway> emptyProvider = new ObjectProvider<>() {
+            @Override
+            public @Nullable MockFhirPatientGateway getIfAvailable() {
+                return null;
+            }
+
+            @Override
+            public MockFhirPatientGateway getObject() {
+                throw new IllegalStateException("absent");
+            }
+
+            @Override
+            public MockFhirPatientGateway getObject(@Nullable Object... args) {
+                throw new IllegalStateException("absent");
+            }
+
+            @Override
+            public @Nullable MockFhirPatientGateway getIfUnique() {
+                return null;
+            }
+
+            @Override
+            public Iterator<MockFhirPatientGateway> iterator() {
+                return Stream.<MockFhirPatientGateway>empty().iterator();
+            }
+        };
+        PatientIdentityService disabledDemoService =
+                new PatientIdentityService(patientRepository, epicGateway, emptyProvider, publisher);
+
+        assertThatThrownBy(() -> disabledDemoService.resolveOrProvisionPatient(
+                        MockFhirPatientGateway.MOCK_PATIENT_FHIR_ID,
+                        "",
+                        "urn:spine:demo",
+                        "mock-patient-elena",
+                        null,
+                        SpineUserPrincipal.ROLE_PATIENT,
+                        FhirDataSource.DEMO))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("spine.demo.enabled=false");
     }
 
     private static void stubPatient(String fhirId, String fixturePath) throws IOException {

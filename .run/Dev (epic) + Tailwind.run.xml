@@ -1,7 +1,0 @@
-<component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="Dev (epic) + Tailwind" type="CompoundRunConfigurationType">
-    <toRun name="SpineDashboard (dev,epic)" type="SpringBootApplicationConfigurationType" />
-    <toRun name="Tailwind Watch" type="MavenRunConfiguration" />
-    <method v="2" />
-  </configuration>
-</component>

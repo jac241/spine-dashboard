@@ -3,13 +3,16 @@ package edu.jefferson.spine.outpatient;
 import edu.jefferson.spine.config.FhirProperties;
 import edu.jefferson.spine.config.MyChartProperties;
 import edu.jefferson.spine.config.OutpatientProperties;
+import edu.jefferson.spine.fhir.EpicFhirOutpatientGateway;
 import edu.jefferson.spine.fhir.FhirAppointmentSummary;
+import edu.jefferson.spine.fhir.FhirDataSource;
 import edu.jefferson.spine.fhir.FhirLocationDetails;
 import edu.jefferson.spine.fhir.FhirOutpatientGateway;
 import edu.jefferson.spine.fhir.FhirPractitionerDetails;
 import edu.jefferson.spine.fhir.FhirPractitionerRoleDetails;
 import edu.jefferson.spine.fhir.FhirReferralSummary;
 import edu.jefferson.spine.fhir.FhirUnauthorizedException;
+import edu.jefferson.spine.fhir.MockFhirOutpatientGateway;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -22,11 +25,14 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.StructuredTaskScope;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -35,8 +41,10 @@ import org.springframework.stereotype.Service;
  * scoped timeouts, spine classification, timezone formatting, telehealth handling, and
  * surgery-free-unless-scheduled status banner generation.
  *
- * <p><strong>Data Provenance:</strong> Reads live from Epic FHIR R4 (or {@code dev,mock}) through
- * {@link FhirOutpatientGateway} across {@code Appointment} ({@code appointment} and
+ * <p><strong>Data Provenance:</strong> Reads per session via explicit {@link FhirDataSource}:
+ * {@link FhirDataSource#EPIC} reads live from Epic FHIR R4 via {@link EpicFhirOutpatientGateway},
+ * and {@link FhirDataSource#DEMO} reads seeded fixtures via {@link MockFhirOutpatientGateway} when
+ * {@code spine.demo.enabled=true}. Covers {@code Appointment} ({@code appointment} and
  * {@code surgery}), {@code Practitioner}, {@code PractitionerRole}, {@code Location}, and
  * {@code ServiceRequest}. Reads zero local clinical tables and performs no database writes.
  */
@@ -51,7 +59,7 @@ public class OutpatientCareService {
             DateTimeFormatter.ofPattern("MMM d · h:mm a z", Locale.US);
     private static final DateTimeFormatter REFERRAL_DATE_FORMAT = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US);
 
-    private final FhirOutpatientGateway outpatientGateway;
+    private final Function<FhirDataSource, FhirOutpatientGateway> gatewayResolver;
     private final SpineVisitClassifier classifier;
     private final OutpatientProperties outpatientProperties;
     private final MyChartProperties myChartProperties;
@@ -59,7 +67,48 @@ public class OutpatientCareService {
     private final Clock clock;
 
     /**
-     * Creates the outpatient care orchestration service.
+     * Creates the Spring-managed outpatient care orchestration service routing live Epic and
+     * optional demo requests side-by-side on the same server instance.
+     *
+     * @param epicOutpatientGateway live Epic FHIR R4 outpatient gateway (always active)
+     * @param mockOutpatientGatewayProvider optional seeded demo outpatient gateway (absent when
+     *     {@code spine.demo.enabled=false})
+     * @param classifier configurable spine visit/surgery/referral classifier
+     * @param outpatientProperties clinic timezone, phone fallback, and classification configuration
+     * @param myChartProperties optional external MyChart PreCheck-In portal URL
+     * @param fhirProperties FHIR timeout configuration applied per {@link StructuredTaskScope} stage
+     * @param clock injectable UTC clock for deterministic time-window cutoff evaluation
+     */
+    @Autowired
+    public OutpatientCareService(
+            EpicFhirOutpatientGateway epicOutpatientGateway,
+            ObjectProvider<MockFhirOutpatientGateway> mockOutpatientGatewayProvider,
+            SpineVisitClassifier classifier,
+            OutpatientProperties outpatientProperties,
+            MyChartProperties myChartProperties,
+            FhirProperties fhirProperties,
+            Clock clock) {
+        this(
+                dataSource -> switch (dataSource) {
+                    case EPIC -> epicOutpatientGateway;
+                    case DEMO -> {
+                        MockFhirOutpatientGateway mockGateway = mockOutpatientGatewayProvider.getIfAvailable();
+                        if (mockGateway == null) {
+                            throw new IllegalStateException(
+                                    "Demo FHIR outpatient gateway is unavailable when spine.demo.enabled=false");
+                        }
+                        yield mockGateway;
+                    }
+                },
+                classifier,
+                outpatientProperties,
+                myChartProperties,
+                fhirProperties,
+                clock);
+    }
+
+    /**
+     * Convenience constructor for unit tests exercising a single {@link FhirOutpatientGateway}.
      *
      * @param outpatientGateway five-method FHIR outpatient gateway
      * @param classifier configurable spine visit/surgery/referral classifier
@@ -75,7 +124,34 @@ public class OutpatientCareService {
             MyChartProperties myChartProperties,
             FhirProperties fhirProperties,
             Clock clock) {
-        this.outpatientGateway = outpatientGateway;
+        this(
+                dataSource -> outpatientGateway,
+                classifier,
+                outpatientProperties,
+                myChartProperties,
+                fhirProperties,
+                clock);
+    }
+
+    /**
+     * Core constructor accepting an explicit per-request gateway resolver.
+     *
+     * @param gatewayResolver resolves the concrete {@link FhirOutpatientGateway} for a
+     *     {@link FhirDataSource} before entering {@link StructuredTaskScope}
+     * @param classifier configurable spine visit/surgery/referral classifier
+     * @param outpatientProperties clinic timezone, phone fallback, and classification configuration
+     * @param myChartProperties optional external MyChart PreCheck-In portal URL
+     * @param fhirProperties FHIR timeout configuration applied per {@link StructuredTaskScope} stage
+     * @param clock injectable UTC clock for deterministic time-window cutoff evaluation
+     */
+    public OutpatientCareService(
+            Function<FhirDataSource, FhirOutpatientGateway> gatewayResolver,
+            SpineVisitClassifier classifier,
+            OutpatientProperties outpatientProperties,
+            MyChartProperties myChartProperties,
+            FhirProperties fhirProperties,
+            Clock clock) {
+        this.gatewayResolver = gatewayResolver;
         this.classifier = classifier;
         this.outpatientProperties = outpatientProperties;
         this.myChartProperties = myChartProperties;
@@ -85,17 +161,23 @@ public class OutpatientCareService {
 
     /**
      * Loads and assembles the patient's outpatient dashboard view across three concurrent
-     * {@link StructuredTaskScope} stages.
+     * {@link StructuredTaskScope} stages using the explicitly selected {@link FhirDataSource}.
      *
-     * <p><strong>Preconditions:</strong> {@code fhirPatientId} and {@code bearerToken} must come
-     * from the server-side authenticated session principal and {@code OAuth2AuthorizedClientRepository}
-     * (never from client request parameters). Arguments are passed explicitly into child virtual
-     * threads without relying on thread-local {@code SecurityContextHolder}.
+     * <p><strong>Preconditions:</strong> {@code fhirPatientId}, {@code bearerToken}, and
+     * {@code dataSource} must come from the server-side authenticated session principal and
+     * {@code OAuth2AuthorizedClientRepository} (never from client request parameters). The concrete
+     * gateway is resolved once before opening {@link StructuredTaskScope} and passed explicitly
+     * into child virtual threads without relying on thread-local {@code SecurityContextHolder}.
      *
      * @param fhirPatientId server-resolved FHIR {@code Patient.id}
      * @param patientDisplayName authenticated patient display name from {@code SpineUserPrincipal}
-     * @param bearerToken server-side OAuth2 access token (never logged)
+     * @param bearerToken server-side OAuth2 access token (empty for {@link FhirDataSource#DEMO};
+     *     never logged)
+     * @param dataSource explicit per-session FHIR gateway source ({@link FhirDataSource#EPIC} or
+     *     {@link FhirDataSource#DEMO})
      * @return assembled {@link OutpatientDashboardView}
+     * @throws IllegalStateException if {@link FhirDataSource#DEMO} is requested when
+     *     {@code spine.demo.enabled=false}
      * @throws FhirUnauthorizedException if any subtask in Stage 1, 2, or 3 returns HTTP {@code 401}
      *     (cancelling in-flight sibling subtasks immediately)
      * @throws OutpatientDataUnavailableException if any Stage 1, 2, or 3 FHIR call fails with a
@@ -104,7 +186,8 @@ public class OutpatientCareService {
      *     {@code EpicFhirOutpatientGateway})
      */
     public OutpatientDashboardView loadOutpatientDashboard(
-            String fhirPatientId, String patientDisplayName, String bearerToken) {
+            String fhirPatientId, String patientDisplayName, String bearerToken, FhirDataSource dataSource) {
+        FhirOutpatientGateway outpatientGateway = gatewayResolver.apply(dataSource);
         Instant now = clock.instant();
         ZoneId clinicZone = outpatientProperties.clinicTimezone();
         LocalDate clinicToday = LocalDate.ofInstant(now, clinicZone);
@@ -113,7 +196,7 @@ public class OutpatientCareService {
             long totalStart = System.nanoTime();
 
             long stage1Start = System.nanoTime();
-            Stage1Result stage1 = fetchStage1Appointments(fhirPatientId, bearerToken, clinicToday);
+            Stage1Result stage1 = fetchStage1Appointments(outpatientGateway, fhirPatientId, bearerToken, clinicToday);
             long stage1Ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - stage1Start);
 
             List<FhirAppointmentSummary> candidateClinicVisits =
@@ -122,7 +205,7 @@ public class OutpatientCareService {
 
             long stage2Start = System.nanoTime();
             EnrichmentMaps practitioners =
-                    fetchStage2Practitioners(candidateClinicVisits, candidateSurgeries, bearerToken);
+                    fetchStage2Practitioners(outpatientGateway, candidateClinicVisits, candidateSurgeries, bearerToken);
             long stage2Ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - stage2Start);
 
             List<FhirAppointmentSummary> matchedClinicVisits = candidateClinicVisits.stream()
@@ -137,7 +220,7 @@ public class OutpatientCareService {
 
             long stage3Start = System.nanoTime();
             if (!matchedClinicVisits.isEmpty()) {
-                locations = fetchStage3Locations(matchedClinicVisits, bearerToken);
+                locations = fetchStage3Locations(outpatientGateway, matchedClinicVisits, bearerToken);
                 Map<String, FhirLocationDetails> resolvedLocations = locations;
                 matchedClinicVisits = matchedClinicVisits.stream()
                         .filter(appt -> isSpineMatch(appt, practitioners, locationFor(appt, resolvedLocations)))
@@ -145,7 +228,8 @@ public class OutpatientCareService {
             }
 
             if (matchedClinicVisits.isEmpty()) {
-                activeReferral = selectNewestSpineReferral(fetchStage3Referrals(fhirPatientId, bearerToken));
+                activeReferral =
+                        selectNewestSpineReferral(fetchStage3Referrals(outpatientGateway, fhirPatientId, bearerToken));
             }
             long stage3Ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - stage3Start);
 
@@ -159,7 +243,8 @@ public class OutpatientCareService {
 
             long totalMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - totalStart);
             log.debug(
-                    "Outpatient FHIR pipeline completed: stage1Ms={}, stage2Ms={}, stage3Ms={}, totalMs={}, visits={}, surgeries={}, referral={}",
+                    "Outpatient FHIR pipeline completed: dataSource={}, stage1Ms={}, stage2Ms={}, stage3Ms={}, totalMs={}, visits={}, surgeries={}, referral={}",
+                    dataSource,
                     stage1Ms,
                     stage2Ms,
                     stage3Ms,
@@ -181,7 +266,8 @@ public class OutpatientCareService {
         }
     }
 
-    private Stage1Result fetchStage1Appointments(String fhirPatientId, String bearerToken, LocalDate clinicToday)
+    private Stage1Result fetchStage1Appointments(
+            FhirOutpatientGateway outpatientGateway, String fhirPatientId, String bearerToken, LocalDate clinicToday)
             throws InterruptedException {
         try (var scope = openScope()) {
             var clinicTask = scope.fork(
@@ -194,7 +280,10 @@ public class OutpatientCareService {
     }
 
     private EnrichmentMaps fetchStage2Practitioners(
-            List<FhirAppointmentSummary> clinicVisits, List<FhirAppointmentSummary> surgeries, String bearerToken)
+            FhirOutpatientGateway outpatientGateway,
+            List<FhirAppointmentSummary> clinicVisits,
+            List<FhirAppointmentSummary> surgeries,
+            String bearerToken)
             throws InterruptedException {
         var practitionerIds = Stream.concat(clinicVisits.stream(), surgeries.stream())
                 .map((appointmentSummary) -> {
@@ -232,7 +321,10 @@ public class OutpatientCareService {
     }
 
     private Map<String, FhirLocationDetails> fetchStage3Locations(
-            List<FhirAppointmentSummary> matchedClinicVisits, String bearerToken) throws InterruptedException {
+            FhirOutpatientGateway outpatientGateway,
+            List<FhirAppointmentSummary> matchedClinicVisits,
+            String bearerToken)
+            throws InterruptedException {
         Set<String> locationIds = new LinkedHashSet<>();
         for (FhirAppointmentSummary appt : matchedClinicVisits) {
             if (appt.locationId() != null && !appt.locationId().isBlank()) {
@@ -258,7 +350,8 @@ public class OutpatientCareService {
         }
     }
 
-    private List<FhirReferralSummary> fetchStage3Referrals(String fhirPatientId, String bearerToken)
+    private List<FhirReferralSummary> fetchStage3Referrals(
+            FhirOutpatientGateway outpatientGateway, String fhirPatientId, String bearerToken)
             throws InterruptedException {
         try (var scope = openScope()) {
             var referralTask = scope.fork(() -> outpatientGateway.fetchActiveReferrals(fhirPatientId, bearerToken));

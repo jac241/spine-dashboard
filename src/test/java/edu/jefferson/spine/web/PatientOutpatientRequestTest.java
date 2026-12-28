@@ -46,7 +46,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
  * End-to-end request and WireMock integration tests for the mobile-first patient outpatient shell,
  * PostgreSQL-backed Spring Session JDBC storage, and RESTful {@code GET /patient/spine-visits}
  * resource (HTMX fragment + OOB status banner and full-page progressive enhancement) under default
- * {@code prod}/{@code epic} configuration.
+ * {@code prod} configuration with {@code spine.demo.enabled=true}.
  */
 class PatientOutpatientRequestTest extends AbstractWebIntegrationTest {
 
@@ -64,7 +64,7 @@ class PatientOutpatientRequestTest extends AbstractWebIntegrationTest {
     private ClientRegistrationRepository clientRegistrationRepository;
 
     @Test
-    void prodPatientShellRendersImmediatelyWithoutDemoSwitcherCdnsInlineScriptsOrFhirCalls() throws Exception {
+    void prodPatientShellRendersImmediatelyWithDemoSwitcherAndWithoutCdnsInlineScriptsOrFhirCalls() throws Exception {
         SpineUserPrincipal patient = persistedEpicPatient("Elena Vance");
         PersistedEpicSession session =
                 persistEpicSession(patient, "valid-epic-token", Instant.now().plusSeconds(600));
@@ -85,7 +85,13 @@ class PatientOutpatientRequestTest extends AbstractWebIntegrationTest {
         assertThat(html).contains("Elena Vance").doesNotContain("valid-epic-token");
         assertThat(doc.select("body > div > header").text()).doesNotContainIgnoringCase("surgery");
         assertThat(doc.select("[data-sync-pill]").text()).isEqualTo("MyChart Synced");
-        assertThat(doc.select("[data-demo-phase-switcher]")).isEmpty();
+        assertThat(doc.select("[data-demo-phase-switcher]")).hasSize(1);
+        assertThat(doc.select("[data-demo-phase-switcher]").text())
+                .contains("Outpatient")
+                .contains("Pre-Op")
+                .contains("Post-Op")
+                .contains("Soon")
+                .doesNotContainIgnoringCase("surgery");
         assertThat(doc.select("#patient-status-banner")).hasSize(1);
         assertThat(doc.select("#spine-visits").attr("hx-get")).isEqualTo("/patient/spine-visits");
         assertThat(doc.select("#spine-visits").attr("hx-trigger")).isEqualTo("load");

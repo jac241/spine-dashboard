@@ -16,11 +16,11 @@ import org.springframework.security.web.csrf.CsrfToken;
  * @param csrf current session CSRF token, or {@code null} when disabled/unavailable
  * @param assets fingerprinted static asset URL resolver
  * @param currentUser authenticated user principal, or {@code null} for anonymous requests
- * @param devProfileActive whether the {@code dev} Spring profile is currently active
+ * @param demoEnabled whether demo mode ({@code spine.demo.enabled}) is currently active
  */
 public record PageContext(
         LocalizationSupport i18n,
         @Nullable CsrfToken csrf,
         AssetUrlHelper assets,
         @Nullable SpineUserPrincipal currentUser,
-        boolean devProfileActive) {}
+        boolean demoEnabled) {}
