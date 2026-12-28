@@ -7,6 +7,9 @@ Engineering standards, documentation requirements, null-safety rules, and securi
 ## REST endpoint architecture
 - Stick to the Ruby on Rails pattern of using HTTP verbs for a resource. Instead of POST appointments/1/cancel do POST cancellations#create
 
+## Database schema
+- Propose, justify, and explain to the user any changes that will be made to the database schema. Require verification before implementing schema changes.
+
 ## Project Scope & Preserved Assets
 
 - Hybrid architecture combining **Epic FHIR R4** reads (via HAPI FHIR client) with **local PostgreSQL** persistence for app-owned clinical workflows, identity linking, and append-only auditing.
