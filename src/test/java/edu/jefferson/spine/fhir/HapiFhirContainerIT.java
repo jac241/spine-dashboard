@@ -96,20 +96,13 @@ class HapiFhirContainerIT {
                 .isEqualTo(DemoPersonaFixtures.MOCK_NO_PT_PATIENT_NAME);
 
         HapiFhirOutpatientGateway outpatientGateway = new HapiFhirOutpatientGateway(clientFactory, fhirContext);
+        FhirAppointmentLoader appointmentLoader =
+                new FhirAppointmentLoader(outpatientGateway, new FhirCallScope(fhirProperties));
         OutpatientCareService outpatientService = new OutpatientCareService(
-                outpatientGateway,
-                new SpineVisitClassifier(outpatientProperties),
-                outpatientProperties,
-                fhirProperties,
-                clock);
+                appointmentLoader, new SpineVisitClassifier(outpatientProperties), outpatientProperties, clock);
         PhysicalTherapyProperties ptProperties = PhysicalTherapyProperties.defaults();
         PhysicalTherapyService ptService = new PhysicalTherapyService(
-                outpatientGateway,
-                new PtVisitClassifier(ptProperties),
-                ptProperties,
-                outpatientProperties,
-                fhirProperties,
-                clock);
+                appointmentLoader, new PtVisitClassifier(ptProperties), ptProperties, outpatientProperties, clock);
 
         // Elena Vance -> Visit Scheduled (2 matched visits, PCP/PT/Pain/cancelled/Ophthalmology filtered out)
         OutpatientSchedule elena =

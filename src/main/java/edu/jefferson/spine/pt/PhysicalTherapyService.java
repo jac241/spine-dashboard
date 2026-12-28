@@ -1,35 +1,28 @@
 package edu.jefferson.spine.pt;
 
-import edu.jefferson.spine.config.FhirProperties;
 import edu.jefferson.spine.config.OutpatientProperties;
 import edu.jefferson.spine.config.PhysicalTherapyProperties;
+import edu.jefferson.spine.fhir.FhirAppointmentLoader;
 import edu.jefferson.spine.fhir.FhirAppointmentSummary;
+import edu.jefferson.spine.fhir.FhirAppointments;
 import edu.jefferson.spine.fhir.FhirCallContext;
+import edu.jefferson.spine.fhir.FhirCallScope;
 import edu.jefferson.spine.fhir.FhirDataSource;
+import edu.jefferson.spine.fhir.FhirDataUnavailableException;
 import edu.jefferson.spine.fhir.FhirLocationDetails;
-import edu.jefferson.spine.fhir.FhirOutpatientGateway;
 import edu.jefferson.spine.fhir.FhirPractitionerDetails;
 import edu.jefferson.spine.fhir.FhirPractitionerRoleDetails;
 import edu.jefferson.spine.fhir.FhirReferralSummary;
 import edu.jefferson.spine.fhir.FhirUnauthorizedException;
+import edu.jefferson.spine.fhir.PractitionerDirectory;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.StructuredTaskScope;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -37,13 +30,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
- * Orchestrates the read-only three-stage concurrent Physical Therapy FHIR R4 read pipeline using
- * JDK 27 {@link StructuredTaskScope} (JEP 533) with a configurable lookback window (default
- * {@code 180} days), stateless completed-session pagination, fail-fast HTTP {@code 401} sibling
- * cancellation, slice-scoped {@code Location} reads, and conditional {@code ServiceRequest}
- * fallback, returning pure domain records free of UI formatting or badge copy.
+ * Orchestrates read-only concurrent Physical Therapy FHIR R4 appointment, practitioner, location, and
+ * referral reads via {@link FhirAppointmentLoader} and {@link FhirCallScope} with a configurable
+ * lookback window (default {@code 180} days), stateless completed-session pagination, slice-scoped
+ * {@code Location} reads, and conditional {@code ServiceRequest} fallback, returning pure domain
+ * records free of UI formatting or badge copy.
  *
- * <p><strong>Data Provenance:</strong> Reads per session through {@link FhirOutpatientGateway}
+ * <p><strong>Data Provenance:</strong> Reads per session through {@link FhirAppointmentLoader}
  * routed by {@link FhirCallContext} (live Epic FHIR R4 for {@link FhirDataSource#EPIC}, or the
  * seeded loopback HAPI FHIR R4 demo server for {@link FhirDataSource#DEMO} when
  * {@code spine.demo.enabled=true}). Queries only Phase 1 read-only resources ({@code Appointment},
@@ -57,38 +50,33 @@ public class PhysicalTherapyService {
 
     private static final Logger log = LoggerFactory.getLogger(PhysicalTherapyService.class);
     private static final List<String> PT_QUERY_STATUSES = List.of("booked", "arrived", "checked-in", "fulfilled");
-    private static final Set<String> UPCOMING_STATUSES = Set.of("booked", "arrived", "checked-in");
-    private static final Duration DEFAULT_APPOINTMENT_DURATION = Duration.ofMinutes(60);
+    private static final String DEFAULT_CLINICIAN_TEAM = "Physical Therapy Team";
 
-    private final FhirOutpatientGateway outpatientGateway;
+    private final FhirAppointmentLoader appointmentLoader;
     private final PtVisitClassifier classifier;
     private final PhysicalTherapyProperties ptProperties;
     private final OutpatientProperties outpatientProperties;
-    private final FhirProperties fhirProperties;
     private final Clock clock;
 
     /**
      * Creates the Physical Therapy orchestration service.
      *
-     * @param outpatientGateway FHIR R4 outpatient gateway routing Epic and Demo calls
+     * @param appointmentLoader shared concurrent FHIR R4 appointment batch loader
      * @param classifier configurable outpatient PT classifier with higher-precedence exclusions
      * @param ptProperties PT lookback window, page size, and classification config
      * @param outpatientProperties shared outpatient clinic timezone configuration for query dates
-     * @param fhirProperties FHIR timeout configuration applied per {@link StructuredTaskScope} stage
      * @param clock injectable UTC clock for deterministic cutoff evaluation
      */
     public PhysicalTherapyService(
-            FhirOutpatientGateway outpatientGateway,
+            FhirAppointmentLoader appointmentLoader,
             PtVisitClassifier classifier,
             PhysicalTherapyProperties ptProperties,
             OutpatientProperties outpatientProperties,
-            FhirProperties fhirProperties,
             Clock clock) {
-        this.outpatientGateway = outpatientGateway;
+        this.appointmentLoader = appointmentLoader;
         this.classifier = classifier;
         this.ptProperties = ptProperties;
         this.outpatientProperties = outpatientProperties;
-        this.fhirProperties = fhirProperties;
         this.clock = clock;
     }
 
@@ -104,7 +92,7 @@ public class PhysicalTherapyService {
      * @throws IllegalStateException if {@link FhirDataSource#DEMO} is requested when
      *     {@code spine.demo.enabled=false}
      * @throws FhirUnauthorizedException if any FHIR subtask returns HTTP {@code 401}
-     * @throws PhysicalTherapyDataUnavailableException on non-{@code 401} FHIR errors, timeouts, or
+     * @throws FhirDataUnavailableException on non-{@code 401} FHIR errors, timeouts, or
      *     interruption
      */
     public PtSummary loadSummary(String fhirPatientId, FhirCallContext callContext) {
@@ -112,57 +100,60 @@ public class PhysicalTherapyService {
         ZoneId clinicZone = outpatientProperties.clinicTimezone();
         LocalDate fromDate = LocalDate.ofInstant(now, clinicZone).minusDays(ptProperties.lookbackDays());
 
-        try {
-            long totalStart = System.nanoTime();
-            PtPipelineBase base = runStages1And2(fhirPatientId, callContext, fromDate, now);
+        long totalStart = System.nanoTime();
+        ClassifiedPtAppointments classified = loadClassifiedAppointments(fhirPatientId, callContext, fromDate, now);
 
-            List<FhirAppointmentSummary> matchedUpcoming = base.matchedUpcoming();
-            Map<String, FhirLocationDetails> locations = Map.of();
-            if (!matchedUpcoming.isEmpty()) {
-                FhirAppointmentSummary firstUpcoming = matchedUpcoming.getFirst();
-                locations = fetchStage3Locations(List.of(firstUpcoming), callContext);
-                if (!isPtMatch(firstUpcoming, base.practitioners(), locationFor(firstUpcoming, locations))) {
-                    matchedUpcoming = matchedUpcoming.subList(1, matchedUpcoming.size());
-                }
+        List<FhirAppointmentSummary> matchedUpcoming = classified.matchedUpcoming();
+        Map<String, FhirLocationDetails> locations = Map.of();
+        if (!matchedUpcoming.isEmpty()) {
+            FhirAppointmentSummary firstUpcoming = matchedUpcoming.getFirst();
+            locations = appointmentLoader.fetchLocations(List.of(firstUpcoming), callContext);
+            if (!isPtMatch(
+                    firstUpcoming,
+                    classified.practitioners(),
+                    FhirAppointments.locationFor(firstUpcoming, locations))) {
+                matchedUpcoming = matchedUpcoming.subList(1, matchedUpcoming.size());
             }
-
-            FhirReferralSummary activeReferral = null;
-            if (matchedUpcoming.isEmpty()) {
-                activeReferral = selectNewestPtReferral(fetchStage3Referrals(fhirPatientId, callContext));
-            }
-
-            PtStatus status =
-                    deriveStatus(matchedUpcoming, base.matchedCompleted().size(), activeReferral);
-            Instant nextVisitAt = matchedUpcoming.isEmpty() ? null : requireStart(matchedUpcoming.getFirst());
-            String primaryClinicName =
-                    matchedUpcoming.isEmpty() ? null : resolveClinicName(matchedUpcoming.getFirst(), locations);
-            Instant latestCompletedAt = base.matchedCompleted().isEmpty()
-                    ? null
-                    : requireStart(base.matchedCompleted().getFirst());
-            PtReferral referral =
-                    activeReferral != null && matchedUpcoming.isEmpty() ? buildReferral(activeReferral) : null;
-
-            log.debug(
-                    "PT summary pipeline completed: dataSource={}, status={}, upcoming={}, completed={}, referral={}, totalMs={}",
-                    callContext.dataSource(),
-                    status,
-                    matchedUpcoming.size(),
-                    base.matchedCompleted().size(),
-                    referral != null,
-                    TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - totalStart));
-
-            return new PtSummary(
-                    status,
-                    nextVisitAt,
-                    primaryClinicName,
-                    matchedUpcoming.size(),
-                    base.matchedCompleted().size(),
-                    latestCompletedAt,
-                    referral);
-        } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
-            throw new PhysicalTherapyDataUnavailableException("Interrupted while loading PT summary", ex);
         }
+
+        FhirReferralSummary activeReferral = null;
+        if (matchedUpcoming.isEmpty()) {
+            activeReferral = FhirAppointments.selectNewestActiveReferral(
+                    appointmentLoader.fetchActiveReferrals(fhirPatientId, callContext), classifier::isPtReferral);
+        }
+
+        PtStatus status =
+                deriveStatus(matchedUpcoming, classified.matchedCompleted().size(), activeReferral);
+        Instant nextVisitAt =
+                matchedUpcoming.isEmpty() ? null : FhirAppointments.requireStart(matchedUpcoming.getFirst());
+        String primaryClinicName = matchedUpcoming.isEmpty()
+                ? null
+                : FhirAppointments.resolveClinicName(
+                        matchedUpcoming.getFirst(),
+                        FhirAppointments.locationFor(matchedUpcoming.getFirst(), locations));
+        Instant latestCompletedAt = classified.matchedCompleted().isEmpty()
+                ? null
+                : FhirAppointments.requireStart(classified.matchedCompleted().getFirst());
+        PtReferral referral =
+                activeReferral != null && matchedUpcoming.isEmpty() ? buildReferral(activeReferral) : null;
+
+        log.debug(
+                "PT summary pipeline completed: dataSource={}, status={}, upcoming={}, completed={}, referral={}, totalMs={}",
+                callContext.dataSource(),
+                status,
+                matchedUpcoming.size(),
+                classified.matchedCompleted().size(),
+                referral != null,
+                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - totalStart));
+
+        return new PtSummary(
+                status,
+                nextVisitAt,
+                primaryClinicName,
+                matchedUpcoming.size(),
+                classified.matchedCompleted().size(),
+                latestCompletedAt,
+                referral);
     }
 
     /**
@@ -178,7 +169,7 @@ public class PhysicalTherapyService {
      * @throws IllegalStateException if {@link FhirDataSource#DEMO} is requested when
      *     {@code spine.demo.enabled=false}
      * @throws FhirUnauthorizedException if any FHIR subtask returns HTTP {@code 401}
-     * @throws PhysicalTherapyDataUnavailableException on non-{@code 401} FHIR errors, timeouts, or
+     * @throws FhirDataUnavailableException on non-{@code 401} FHIR errors, timeouts, or
      *     interruption
      */
     public PtSessions loadSessions(String fhirPatientId, FhirCallContext callContext) {
@@ -186,53 +177,51 @@ public class PhysicalTherapyService {
         ZoneId clinicZone = outpatientProperties.clinicTimezone();
         LocalDate fromDate = LocalDate.ofInstant(now, clinicZone).minusDays(ptProperties.lookbackDays());
 
-        try {
-            long totalStart = System.nanoTime();
-            PtPipelineBase base = runStages1And2(fhirPatientId, callContext, fromDate, now);
+        long totalStart = System.nanoTime();
+        ClassifiedPtAppointments classified = loadClassifiedAppointments(fhirPatientId, callContext, fromDate, now);
 
-            int pageSize = ptProperties.completedPageSize();
-            int totalCompleted = base.matchedCompleted().size();
-            int firstSliceEnd = Math.min(pageSize, totalCompleted);
-            List<FhirAppointmentSummary> completedSlice =
-                    base.matchedCompleted().subList(0, firstSliceEnd);
+        int pageSize = ptProperties.completedPageSize();
+        int totalCompleted = classified.matchedCompleted().size();
+        int firstSliceEnd = Math.min(pageSize, totalCompleted);
+        List<FhirAppointmentSummary> completedSlice =
+                classified.matchedCompleted().subList(0, firstSliceEnd);
 
-            List<FhirAppointmentSummary> locationTargets =
-                    new ArrayList<>(base.matchedUpcoming().size() + completedSlice.size());
-            locationTargets.addAll(base.matchedUpcoming());
-            locationTargets.addAll(completedSlice);
-            Map<String, FhirLocationDetails> locations = fetchStage3Locations(locationTargets, callContext);
+        List<FhirAppointmentSummary> locationTargets =
+                new ArrayList<>(classified.matchedUpcoming().size() + completedSlice.size());
+        locationTargets.addAll(classified.matchedUpcoming());
+        locationTargets.addAll(completedSlice);
+        Map<String, FhirLocationDetails> locations = appointmentLoader.fetchLocations(locationTargets, callContext);
 
-            List<FhirAppointmentSummary> matchedUpcoming = base.matchedUpcoming().stream()
-                    .filter(appt -> isPtMatch(appt, base.practitioners(), locationFor(appt, locations)))
-                    .toList();
+        List<FhirAppointmentSummary> matchedUpcoming = classified.matchedUpcoming().stream()
+                .filter(appt ->
+                        isPtMatch(appt, classified.practitioners(), FhirAppointments.locationFor(appt, locations)))
+                .toList();
 
-            FhirReferralSummary activeReferral = null;
-            if (matchedUpcoming.isEmpty()) {
-                activeReferral = selectNewestPtReferral(fetchStage3Referrals(fhirPatientId, callContext));
-            }
-
-            List<PtSession> upcomingSessions = buildUpcomingSessions(matchedUpcoming, base.practitioners(), locations);
-            PtCompletedPage firstPage = buildCompletedPage(
-                    completedSlice, 0, firstSliceEnd, totalCompleted, 1, base.practitioners(), locations);
-            PtReferral referral =
-                    activeReferral != null && upcomingSessions.isEmpty() ? buildReferral(activeReferral) : null;
-            PtStatus status = deriveStatus(matchedUpcoming, totalCompleted, activeReferral);
-
-            log.debug(
-                    "PT sessions pipeline completed: dataSource={}, status={}, upcoming={}, completedTotal={}, page1Count={}, referral={}, totalMs={}",
-                    callContext.dataSource(),
-                    status,
-                    upcomingSessions.size(),
-                    totalCompleted,
-                    firstPage.sessions().size(),
-                    referral != null,
-                    TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - totalStart));
-
-            return new PtSessions(status, upcomingSessions, firstPage, referral);
-        } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
-            throw new PhysicalTherapyDataUnavailableException("Interrupted while loading PT sessions", ex);
+        FhirReferralSummary activeReferral = null;
+        if (matchedUpcoming.isEmpty()) {
+            activeReferral = FhirAppointments.selectNewestActiveReferral(
+                    appointmentLoader.fetchActiveReferrals(fhirPatientId, callContext), classifier::isPtReferral);
         }
+
+        List<PtSession> upcomingSessions =
+                buildUpcomingSessions(matchedUpcoming, classified.practitioners(), locations);
+        PtCompletedPage firstPage = buildCompletedPage(
+                completedSlice, 0, firstSliceEnd, totalCompleted, 1, classified.practitioners(), locations);
+        PtReferral referral =
+                activeReferral != null && upcomingSessions.isEmpty() ? buildReferral(activeReferral) : null;
+        PtStatus status = deriveStatus(matchedUpcoming, totalCompleted, activeReferral);
+
+        log.debug(
+                "PT sessions pipeline completed: dataSource={}, status={}, upcoming={}, completedTotal={}, page1Count={}, referral={}, totalMs={}",
+                callContext.dataSource(),
+                status,
+                upcomingSessions.size(),
+                totalCompleted,
+                firstPage.sessions().size(),
+                referral != null,
+                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - totalStart));
+
+        return new PtSessions(status, upcomingSessions, firstPage, referral);
     }
 
     /**
@@ -252,7 +241,7 @@ public class PhysicalTherapyService {
      * @throws IllegalStateException if {@link FhirDataSource#DEMO} is requested when
      *     {@code spine.demo.enabled=false}
      * @throws FhirUnauthorizedException if any FHIR subtask returns HTTP {@code 401}
-     * @throws PhysicalTherapyDataUnavailableException on non-{@code 401} FHIR errors, timeouts, or
+     * @throws FhirDataUnavailableException on non-{@code 401} FHIR errors, timeouts, or
      *     interruption
      */
     public PtCompletedPage loadCompletedPage(String fhirPatientId, FhirCallContext callContext, int requestedPage) {
@@ -262,47 +251,57 @@ public class PhysicalTherapyService {
         int page = Math.max(1, requestedPage);
         int pageSize = ptProperties.completedPageSize();
 
-        try {
-            long totalStart = System.nanoTime();
-            PtPipelineBase base = runStages1And2(fhirPatientId, callContext, fromDate, now);
+        long totalStart = System.nanoTime();
+        List<FhirAppointmentSummary> allAppointments = fetchWindowAppointments(fhirPatientId, callContext, fromDate);
+        List<FhirAppointmentSummary> completedCandidates =
+                FhirAppointments.filterAndSortFulfilledDescending(allAppointments);
+        PractitionerDirectory practitioners = appointmentLoader.fetchPractitioners(completedCandidates, callContext);
+        List<FhirAppointmentSummary> matchedCompleted = completedCandidates.stream()
+                .filter(appt -> isPtMatch(appt, practitioners, null))
+                .toList();
 
-            int totalCompleted = base.matchedCompleted().size();
-            int startIndex = (page - 1) * pageSize;
-            if (startIndex >= totalCompleted) {
-                return new PtCompletedPage(List.of(), page, 0, totalCompleted, false, page + 1);
-            }
-
-            int endIndex = Math.min(startIndex + pageSize, totalCompleted);
-            List<FhirAppointmentSummary> slice = base.matchedCompleted().subList(startIndex, endIndex);
-            Map<String, FhirLocationDetails> locations = fetchStage3Locations(slice, callContext);
-
-            PtCompletedPage pageResult = buildCompletedPage(
-                    slice, startIndex, endIndex, totalCompleted, page, base.practitioners(), locations);
-
-            log.debug(
-                    "PT completed page pipeline completed: dataSource={}, page={}, sliceCount={}, remaining={}, totalMs={}",
-                    callContext.dataSource(),
-                    page,
-                    pageResult.sessions().size(),
-                    pageResult.remainingCount(),
-                    TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - totalStart));
-
-            return pageResult;
-        } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
-            throw new PhysicalTherapyDataUnavailableException("Interrupted while loading completed PT sessions", ex);
+        int totalCompleted = matchedCompleted.size();
+        int startIndex = (page - 1) * pageSize;
+        if (startIndex >= totalCompleted) {
+            return new PtCompletedPage(List.of(), page, 0, totalCompleted, false, page + 1);
         }
+
+        int endIndex = Math.min(startIndex + pageSize, totalCompleted);
+        List<FhirAppointmentSummary> slice = matchedCompleted.subList(startIndex, endIndex);
+        Map<String, FhirLocationDetails> locations = appointmentLoader.fetchLocations(slice, callContext);
+
+        PtCompletedPage pageResult =
+                buildCompletedPage(slice, startIndex, endIndex, totalCompleted, page, practitioners, locations);
+
+        log.debug(
+                "PT completed page pipeline completed: dataSource={}, page={}, sliceCount={}, remaining={}, totalMs={}",
+                callContext.dataSource(),
+                page,
+                pageResult.sessions().size(),
+                pageResult.remainingCount(),
+                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - totalStart));
+
+        return pageResult;
     }
 
-    private PtPipelineBase runStages1And2(
-            String fhirPatientId, FhirCallContext callContext, LocalDate fromDate, Instant now)
-            throws InterruptedException {
-        List<FhirAppointmentSummary> allAppointments = fetchStage1Appointments(fhirPatientId, callContext, fromDate);
+    private List<FhirAppointmentSummary> fetchWindowAppointments(
+            String fhirPatientId, FhirCallContext callContext, LocalDate fromDate) {
+        return appointmentLoader.fetchAppointments(
+                fhirPatientId, callContext, "appointment", PT_QUERY_STATUSES, fromDate);
+    }
 
-        List<FhirAppointmentSummary> upcomingCandidates = filterAndSortUpcoming(allAppointments, now);
-        List<FhirAppointmentSummary> completedCandidates = filterAndSortCompleted(allAppointments);
+    private ClassifiedPtAppointments loadClassifiedAppointments(
+            String fhirPatientId, FhirCallContext callContext, LocalDate fromDate, Instant now) {
+        List<FhirAppointmentSummary> allAppointments = fetchWindowAppointments(fhirPatientId, callContext, fromDate);
 
-        EnrichmentMaps practitioners = fetchStage2Practitioners(upcomingCandidates, completedCandidates, callContext);
+        List<FhirAppointmentSummary> upcomingCandidates = FhirAppointments.filterAndSortUpcoming(allAppointments, now);
+        List<FhirAppointmentSummary> completedCandidates =
+                FhirAppointments.filterAndSortFulfilledDescending(allAppointments);
+
+        List<FhirAppointmentSummary> candidateAppointments =
+                Stream.concat(upcomingCandidates.stream(), completedCandidates.stream())
+                        .toList();
+        PractitionerDirectory practitioners = appointmentLoader.fetchPractitioners(candidateAppointments, callContext);
 
         List<FhirAppointmentSummary> matchedUpcoming = upcomingCandidates.stream()
                 .filter(appt -> isPtMatch(appt, practitioners, null))
@@ -311,155 +310,18 @@ public class PhysicalTherapyService {
                 .filter(appt -> isPtMatch(appt, practitioners, null))
                 .toList();
 
-        return new PtPipelineBase(matchedUpcoming, matchedCompleted, practitioners);
-    }
-
-    private List<FhirAppointmentSummary> fetchStage1Appointments(
-            String fhirPatientId, FhirCallContext callContext, LocalDate fromDate) throws InterruptedException {
-        try (var scope = openScope()) {
-            var task = scope.fork(() -> outpatientGateway.fetchAppointments(
-                    fhirPatientId, callContext, "appointment", PT_QUERY_STATUSES, fromDate));
-            scope.join();
-            return task.get();
-        }
-    }
-
-    private EnrichmentMaps fetchStage2Practitioners(
-            List<FhirAppointmentSummary> upcoming, List<FhirAppointmentSummary> completed, FhirCallContext callContext)
-            throws InterruptedException {
-        Set<String> practitionerIds = Stream.concat(upcoming.stream(), completed.stream())
-                .map(FhirAppointmentSummary::practitionerId)
-                .filter(Objects::nonNull)
-                .filter(id -> !id.isBlank())
-                .collect(Collectors.toCollection(LinkedHashSet::new));
-
-        if (practitionerIds.isEmpty()) {
-            return EnrichmentMaps.empty();
-        }
-
-        try (var scope = openScope()) {
-            List<PractitionerTasks> tasks = practitionerIds.stream()
-                    .map(id -> new PractitionerTasks(
-                            id,
-                            scope.fork(() -> outpatientGateway.fetchPractitioner(id, callContext)),
-                            scope.fork(() -> outpatientGateway.fetchPractitionerRoles(id, callContext))))
-                    .toList();
-            scope.join();
-
-            Map<String, FhirPractitionerDetails> practitioners = new LinkedHashMap<>();
-            Map<String, List<FhirPractitionerRoleDetails>> roles = new LinkedHashMap<>();
-            for (PractitionerTasks task : tasks) {
-                task.practitioner().get().ifPresent(details -> practitioners.put(task.practitionerId(), details));
-                roles.put(task.practitionerId(), task.roles().get());
-            }
-            return new EnrichmentMaps(practitioners, roles);
-        }
-    }
-
-    private Map<String, FhirLocationDetails> fetchStage3Locations(
-            List<FhirAppointmentSummary> appointments, FhirCallContext callContext) throws InterruptedException {
-        Set<String> locationIds = new LinkedHashSet<>();
-        for (FhirAppointmentSummary appt : appointments) {
-            if (appt.locationId() != null && !appt.locationId().isBlank()) {
-                locationIds.add(appt.locationId());
-            }
-        }
-        if (locationIds.isEmpty()) {
-            return Map.of();
-        }
-
-        try (var scope = openScope()) {
-            Map<String, StructuredTaskScope.Subtask<Optional<FhirLocationDetails>>> tasks = new LinkedHashMap<>();
-            for (String locationId : locationIds) {
-                tasks.put(locationId, scope.fork(() -> outpatientGateway.fetchLocation(locationId, callContext)));
-            }
-            scope.join();
-
-            Map<String, FhirLocationDetails> locations = new LinkedHashMap<>();
-            tasks.forEach((id, task) -> task.get().ifPresent(loc -> locations.put(id, loc)));
-            return Map.copyOf(locations);
-        }
-    }
-
-    private List<FhirReferralSummary> fetchStage3Referrals(String fhirPatientId, FhirCallContext callContext)
-            throws InterruptedException {
-        try (var scope = openScope()) {
-            var task = scope.fork(() -> outpatientGateway.fetchActiveReferrals(fhirPatientId, callContext));
-            scope.join();
-            return task.get();
-        }
-    }
-
-    private StructuredTaskScope<Object, Void, RuntimeException> openScope() {
-        var joiner = StructuredTaskScope.Joiner.awaitAllSuccessfulOrThrow(ex -> switch (ex) {
-            case FhirUnauthorizedException auth -> auth;
-            case IllegalStateException illegalState -> illegalState;
-            default -> {
-                log.debug(
-                        "Physical Therapy FHIR stage failed: {}", ex.getClass().getSimpleName());
-                yield new PhysicalTherapyDataUnavailableException("Physical Therapy FHIR data unavailable", ex);
-            }
-        });
-        return StructuredTaskScope.open(joiner, cfg -> cfg.withTimeout(fhirProperties.socketTimeout()));
-    }
-
-    private static List<FhirAppointmentSummary> filterAndSortUpcoming(
-            List<FhirAppointmentSummary> appointments, Instant now) {
-        return appointments.stream()
-                .filter(appt -> UPCOMING_STATUSES.contains(appt.status().toLowerCase(Locale.ROOT)))
-                .filter(appt -> appt.start() != null)
-                .filter(appt -> effectiveEnd(appt).isAfter(now))
-                .sorted(Comparator.comparing(PhysicalTherapyService::requireStart))
-                .toList();
-    }
-
-    private static List<FhirAppointmentSummary> filterAndSortCompleted(List<FhirAppointmentSummary> appointments) {
-        return appointments.stream()
-                .filter(appt -> "fulfilled".equalsIgnoreCase(appt.status()))
-                .filter(appt -> appt.start() != null)
-                .sorted(Comparator.comparing(PhysicalTherapyService::requireStart)
-                        .reversed())
-                .toList();
-    }
-
-    private static Instant effectiveEnd(FhirAppointmentSummary appt) {
-        Instant end = appt.end();
-        if (end != null) {
-            return end;
-        }
-        return requireStart(appt).plus(DEFAULT_APPOINTMENT_DURATION);
-    }
-
-    private static Instant requireStart(FhirAppointmentSummary appt) {
-        Instant start = appt.start();
-        if (start == null) {
-            throw new IllegalStateException("Filtered appointment missing start instant");
-        }
-        return start;
+        return new ClassifiedPtAppointments(matchedUpcoming, matchedCompleted, practitioners);
     }
 
     private boolean isPtMatch(
-            FhirAppointmentSummary appt, EnrichmentMaps practitioners, @Nullable FhirLocationDetails location) {
-        FhirPractitionerDetails prac =
-                appt.practitionerId() != null ? practitioners.byId().get(appt.practitionerId()) : null;
-        List<FhirPractitionerRoleDetails> roles = appt.practitionerId() != null
-                ? practitioners.rolesById().getOrDefault(appt.practitionerId(), List.of())
-                : List.of();
-        return classifier.isPtAppointment(appt, prac, roles, location);
-    }
-
-    private @Nullable FhirReferralSummary selectNewestPtReferral(List<FhirReferralSummary> referrals) {
-        return referrals.stream()
-                .filter(ref -> "active".equalsIgnoreCase(ref.status()))
-                .filter(classifier::isPtReferral)
-                .max(Comparator.comparing(
-                        FhirReferralSummary::authoredOn, Comparator.nullsFirst(Comparator.naturalOrder())))
-                .orElse(null);
+            FhirAppointmentSummary appt, PractitionerDirectory practitioners, @Nullable FhirLocationDetails location) {
+        return classifier.isPtAppointment(
+                appt, practitioners.practitionerFor(appt), practitioners.rolesFor(appt), location);
     }
 
     private List<PtSession> buildUpcomingSessions(
             List<FhirAppointmentSummary> matchedUpcoming,
-            EnrichmentMaps practitioners,
+            PractitionerDirectory practitioners,
             Map<String, FhirLocationDetails> locations) {
         List<PtSession> sessions = new ArrayList<>(matchedUpcoming.size());
         for (FhirAppointmentSummary appt : matchedUpcoming) {
@@ -474,12 +336,12 @@ public class PhysicalTherapyService {
             int endIndex,
             int totalCompleted,
             int page,
-            EnrichmentMaps practitioners,
+            PractitionerDirectory practitioners,
             Map<String, FhirLocationDetails> locations) {
         List<PtSession> sessions = new ArrayList<>(slice.size());
         for (int i = 0; i < slice.size(); i++) {
             FhirAppointmentSummary appt = slice.get(i);
-            FhirLocationDetails location = locationFor(appt, locations);
+            FhirLocationDetails location = FhirAppointments.locationFor(appt, locations);
             if (!isPtMatch(appt, practitioners, location)) {
                 continue;
             }
@@ -494,31 +356,28 @@ public class PhysicalTherapyService {
             FhirAppointmentSummary appt,
             @Nullable Integer visitNumber,
             boolean completed,
-            EnrichmentMaps practitioners,
+            PractitionerDirectory practitioners,
             Map<String, FhirLocationDetails> locations) {
-        FhirPractitionerDetails prac =
-                appt.practitionerId() != null ? practitioners.byId().get(appt.practitionerId()) : null;
-        List<FhirPractitionerRoleDetails> roles = appt.practitionerId() != null
-                ? practitioners.rolesById().getOrDefault(appt.practitionerId(), List.of())
-                : List.of();
-        FhirLocationDetails location = locationFor(appt, locations);
+        FhirPractitionerDetails prac = practitioners.practitionerFor(appt);
+        List<FhirPractitionerRoleDetails> roles = practitioners.rolesFor(appt);
+        FhirLocationDetails location = FhirAppointments.locationFor(appt, locations);
 
-        String clinicianName = resolveClinicianName(appt, prac);
-        String roleOrSpecialty = resolveRoleOrSpecialty(appt, roles);
-        String clinicName = resolveClinicName(appt, locations);
+        String clinicianName = FhirAppointments.resolveClinicianName(appt, prac, DEFAULT_CLINICIAN_TEAM);
+        String roleOrSpecialty =
+                FhirAppointments.resolveRoleOrSpecialty(appt, roles, classifier::matchesPtSpecialtyLabel);
+        String clinicName = FhirAppointments.resolveClinicName(appt, location);
         boolean telehealth = classifier.isTelehealthVisit(appt, location);
-        String streetAddress = location != null && hasText(location.streetAddress()) ? location.streetAddress() : null;
-        String formattedAddress =
-                location != null && hasText(location.formattedAddress()) ? location.formattedAddress() : null;
-        String clinicPhone = location != null && hasText(location.phone()) ? location.phone() : null;
-        String visitSummary = firstNonBlank(appt.description(), appt.appointmentType());
+        String streetAddress = location != null ? FhirAppointments.blankToNull(location.streetAddress()) : null;
+        String formattedAddress = location != null ? FhirAppointments.blankToNull(location.formattedAddress()) : null;
+        String clinicPhone = location != null ? FhirAppointments.blankToNull(location.phone()) : null;
+        String visitSummary = FhirAppointments.firstNonBlank(appt.description(), appt.appointmentType());
 
         return new PtSession(
                 appt.fhirId(),
                 appt.status(),
                 visitNumber,
                 completed,
-                requireStart(appt),
+                FhirAppointments.requireStart(appt),
                 appt.end(),
                 clinicianName,
                 roleOrSpecialty,
@@ -535,7 +394,7 @@ public class PhysicalTherapyService {
                 ? null
                 : referral.performerDisplays().getFirst();
         String codeText = referral.codes().isEmpty() ? null : referral.codes().getFirst();
-        String description = firstNonBlank(codeText, referral.reasonText());
+        String description = FhirAppointments.firstNonBlank(codeText, referral.reasonText());
         return new PtReferral(
                 referral.fhirId(), referral.requesterDisplay(), targetDisplay, description, referral.authoredOn());
     }
@@ -556,102 +415,8 @@ public class PhysicalTherapyService {
         return PtStatus.NO_RECORDS;
     }
 
-    private static @Nullable String resolveClinicName(
-            FhirAppointmentSummary appt, Map<String, FhirLocationDetails> locations) {
-        FhirLocationDetails location = locationFor(appt, locations);
-        return location != null && hasText(location.name()) ? location.name() : appt.locationDisplay();
-    }
-
-    private static String resolveClinicianName(
-            FhirAppointmentSummary appt, @Nullable FhirPractitionerDetails practitioner) {
-        String practitionerName = practitioner != null ? practitioner.displayName() : null;
-        if (practitionerName != null && !practitionerName.isBlank()) {
-            return practitionerName;
-        }
-        String actorDisplay = appt.practitionerDisplay();
-        if (actorDisplay != null && !actorDisplay.isBlank()) {
-            return actorDisplay;
-        }
-        return "Physical Therapy Team";
-    }
-
-    private @Nullable String resolveRoleOrSpecialty(
-            FhirAppointmentSummary appt, List<FhirPractitionerRoleDetails> roles) {
-        String fallbackRole = null;
-        String fallbackSpecialty = null;
-
-        for (FhirPractitionerRoleDetails role : roles) {
-            String firstRole = firstPresent(role.roles());
-            if (fallbackRole == null && firstRole != null) {
-                fallbackRole = firstRole;
-            }
-            for (String specialty : role.specialties()) {
-                if (fallbackSpecialty == null && hasText(specialty)) {
-                    fallbackSpecialty = specialty;
-                }
-                if (classifier.matchesPtSpecialtyLabel(specialty)) {
-                    if (firstRole != null && !firstRole.equalsIgnoreCase(specialty)) {
-                        return firstRole + " · " + specialty;
-                    }
-                    return specialty;
-                }
-            }
-        }
-
-        if (fallbackRole != null && fallbackSpecialty != null && !fallbackRole.equalsIgnoreCase(fallbackSpecialty)) {
-            return fallbackRole + " · " + fallbackSpecialty;
-        }
-        if (fallbackSpecialty != null) {
-            return fallbackSpecialty;
-        }
-        if (fallbackRole != null) {
-            return fallbackRole;
-        }
-        return firstPresent(appt.specialties());
-    }
-
-    private static @Nullable FhirLocationDetails locationFor(
-            FhirAppointmentSummary appt, Map<String, FhirLocationDetails> locations) {
-        return appt.locationId() != null ? locations.get(appt.locationId()) : null;
-    }
-
-    private static boolean hasText(@Nullable String value) {
-        return value != null && !value.isBlank();
-    }
-
-    private static @Nullable String firstNonBlank(@Nullable String first, @Nullable String second) {
-        if (hasText(first)) {
-            return first;
-        }
-        if (hasText(second)) {
-            return second;
-        }
-        return null;
-    }
-
-    private static @Nullable String firstPresent(List<String> values) {
-        for (String value : values) {
-            if (hasText(value)) {
-                return value;
-            }
-        }
-        return null;
-    }
-
-    private record PtPipelineBase(
+    private record ClassifiedPtAppointments(
             List<FhirAppointmentSummary> matchedUpcoming,
             List<FhirAppointmentSummary> matchedCompleted,
-            EnrichmentMaps practitioners) {}
-
-    private record PractitionerTasks(
-            String practitionerId,
-            StructuredTaskScope.Subtask<Optional<FhirPractitionerDetails>> practitioner,
-            StructuredTaskScope.Subtask<List<FhirPractitionerRoleDetails>> roles) {}
-
-    private record EnrichmentMaps(
-            Map<String, FhirPractitionerDetails> byId, Map<String, List<FhirPractitionerRoleDetails>> rolesById) {
-        static EnrichmentMaps empty() {
-            return new EnrichmentMaps(Map.of(), Map.of());
-        }
-    }
+            PractitionerDirectory practitioners) {}
 }

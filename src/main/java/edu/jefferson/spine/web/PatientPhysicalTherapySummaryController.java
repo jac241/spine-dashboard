@@ -1,8 +1,8 @@
 package edu.jefferson.spine.web;
 
+import edu.jefferson.spine.fhir.FhirDataUnavailableException;
 import edu.jefferson.spine.fhir.FhirUnauthorizedException;
 import edu.jefferson.spine.identity.SpineUserPrincipal;
-import edu.jefferson.spine.pt.PhysicalTherapyDataUnavailableException;
 import edu.jefferson.spine.pt.PhysicalTherapyService;
 import edu.jefferson.spine.pt.PtSummary;
 import edu.jefferson.spine.web.presenter.PhysicalTherapyPresenter;
@@ -86,7 +86,7 @@ public class PatientPhysicalTherapySummaryController {
             PtSummaryView view = physicalTherapyPresenter.presentSummary(summary);
             model.addAttribute("summary", view);
             model.addAttribute("loadError", false);
-        } catch (PhysicalTherapyDataUnavailableException ex) {
+        } catch (FhirDataUnavailableException ex) {
             model.addAttribute("loadError", true);
         }
         return "patient/physicalTherapy/summary";

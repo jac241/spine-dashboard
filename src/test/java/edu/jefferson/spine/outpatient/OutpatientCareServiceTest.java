@@ -5,9 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import edu.jefferson.spine.config.FhirProperties;
 import edu.jefferson.spine.config.OutpatientProperties;
+import edu.jefferson.spine.fhir.FhirAppointmentLoader;
 import edu.jefferson.spine.fhir.FhirAppointmentSummary;
 import edu.jefferson.spine.fhir.FhirCallContext;
+import edu.jefferson.spine.fhir.FhirCallScope;
 import edu.jefferson.spine.fhir.FhirDataSource;
+import edu.jefferson.spine.fhir.FhirDataUnavailableException;
 import edu.jefferson.spine.fhir.FhirLocationDetails;
 import edu.jefferson.spine.fhir.FhirOutpatientGateway;
 import edu.jefferson.spine.fhir.FhirPractitionerDetails;
@@ -245,7 +248,7 @@ class OutpatientCareServiceTest {
         clinicDown.clinicFailure = new RuntimeException("Epic 503");
         assertThatThrownBy(() -> createService(clinicDown, FIXED_CLOCK, Duration.ofSeconds(2))
                         .loadSchedule("pat-1", FhirCallContext.epic("tok")))
-                .isInstanceOf(OutpatientDataUnavailableException.class);
+                .isInstanceOf(FhirDataUnavailableException.class);
 
         StubGateway surgeryDown = new StubGateway() {
             @Override
@@ -260,34 +263,34 @@ class OutpatientCareServiceTest {
         surgeryDown.clinicAppointments = emptyReads.clinicAppointments;
         assertThatThrownBy(() -> createService(surgeryDown, FIXED_CLOCK, Duration.ofSeconds(2))
                         .loadSchedule("pat-1", FhirCallContext.epic("tok")))
-                .isInstanceOf(OutpatientDataUnavailableException.class);
+                .isInstanceOf(FhirDataUnavailableException.class);
 
         StubGateway practitionerDown = new StubGateway();
         practitionerDown.clinicAppointments = emptyReads.clinicAppointments;
         practitionerDown.practitionerFailure = new RuntimeException("500 practitioner");
         assertThatThrownBy(() -> createService(practitionerDown, FIXED_CLOCK, Duration.ofSeconds(2))
                         .loadSchedule("pat-1", FhirCallContext.epic("tok")))
-                .isInstanceOf(OutpatientDataUnavailableException.class);
+                .isInstanceOf(FhirDataUnavailableException.class);
 
         StubGateway roleDown = new StubGateway();
         roleDown.clinicAppointments = emptyReads.clinicAppointments;
         roleDown.roleFailure = new RuntimeException("500 role");
         assertThatThrownBy(() -> createService(roleDown, FIXED_CLOCK, Duration.ofSeconds(2))
                         .loadSchedule("pat-1", FhirCallContext.epic("tok")))
-                .isInstanceOf(OutpatientDataUnavailableException.class);
+                .isInstanceOf(FhirDataUnavailableException.class);
 
         StubGateway locationDown = new StubGateway();
         locationDown.clinicAppointments = emptyReads.clinicAppointments;
         locationDown.locationFailure = new RuntimeException("500 location");
         assertThatThrownBy(() -> createService(locationDown, FIXED_CLOCK, Duration.ofSeconds(2))
                         .loadSchedule("pat-1", FhirCallContext.epic("tok")))
-                .isInstanceOf(OutpatientDataUnavailableException.class);
+                .isInstanceOf(FhirDataUnavailableException.class);
 
         StubGateway referralDown = new StubGateway();
         referralDown.referralFailure = new RuntimeException("500 referral");
         assertThatThrownBy(() -> createService(referralDown, FIXED_CLOCK, Duration.ofSeconds(2))
                         .loadSchedule("pat-1", FhirCallContext.epic("tok")))
-                .isInstanceOf(OutpatientDataUnavailableException.class);
+                .isInstanceOf(FhirDataUnavailableException.class);
     }
 
     @Test
@@ -520,7 +523,7 @@ class OutpatientCareServiceTest {
         long surgeryStartNanos = System.nanoTime();
         assertThatThrownBy(() -> createService(slowSurgery, FIXED_CLOCK, Duration.ofMillis(120))
                         .loadSchedule("pat-1", FhirCallContext.epic("tok")))
-                .isInstanceOf(OutpatientDataUnavailableException.class);
+                .isInstanceOf(FhirDataUnavailableException.class);
         assertThat(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - surgeryStartNanos))
                 .isLessThan(1_500);
 
@@ -541,7 +544,7 @@ class OutpatientCareServiceTest {
 
         assertThatThrownBy(() -> createService(slowClinic, FIXED_CLOCK, Duration.ofMillis(120))
                         .loadSchedule("pat-1", FhirCallContext.epic("tok")))
-                .isInstanceOf(OutpatientDataUnavailableException.class);
+                .isInstanceOf(FhirDataUnavailableException.class);
     }
 
     @Test
@@ -610,12 +613,11 @@ class OutpatientCareServiceTest {
     private static OutpatientCareService createService(
             FhirOutpatientGateway gateway, Clock clock, Duration socketTimeout) {
         OutpatientProperties props = OutpatientProperties.defaults();
-        return new OutpatientCareService(
+        FhirAppointmentLoader loader = new FhirAppointmentLoader(
                 gateway,
-                new SpineVisitClassifier(props),
-                props,
-                new FhirProperties("https://fhir.example/R4", null, Duration.ofSeconds(2), socketTimeout),
-                clock);
+                new FhirCallScope(
+                        new FhirProperties("https://fhir.example/R4", null, Duration.ofSeconds(2), socketTimeout)));
+        return new OutpatientCareService(loader, new SpineVisitClassifier(props), props, clock);
     }
 
     private static FhirAppointmentSummary appointment(

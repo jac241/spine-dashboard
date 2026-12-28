@@ -6,8 +6,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import edu.jefferson.spine.config.FhirProperties;
 import edu.jefferson.spine.config.OutpatientProperties;
 import edu.jefferson.spine.config.PhysicalTherapyProperties;
+import edu.jefferson.spine.fhir.FhirAppointmentLoader;
 import edu.jefferson.spine.fhir.FhirAppointmentSummary;
 import edu.jefferson.spine.fhir.FhirCallContext;
+import edu.jefferson.spine.fhir.FhirCallScope;
+import edu.jefferson.spine.fhir.FhirDataUnavailableException;
 import edu.jefferson.spine.fhir.FhirLocationDetails;
 import edu.jefferson.spine.fhir.FhirOutpatientGateway;
 import edu.jefferson.spine.fhir.FhirPractitionerDetails;
@@ -139,8 +142,9 @@ class PhysicalTherapyServiceTest {
                         "loc-up-1", "loc-up-2", "loc-past-1", "loc-past-2", "loc-past-3", "loc-past-4", "loc-past-5");
         assertThat(gateway.referralCalls.get()).isEqualTo(0);
 
-        // 3. Page 2 -> Visits 7..3 (locations 6..10 only)
+        // 3. Page 2 -> Visits 7..3 (locations 6..10 and completed-session practitioners only)
         gateway.locationCalls.clear();
+        gateway.practitionerCalls.clear();
         PtCompletedPage page2 = service.loadCompletedPage("mock-elena-vance", FhirCallContext.demo(), 2);
         assertThat(page2.sessions()).extracting(PtSession::visitNumber).containsExactly(7, 6, 5, 4, 3);
         assertThat(page2.remainingCount()).isEqualTo(2);
@@ -148,6 +152,7 @@ class PhysicalTherapyServiceTest {
         assertThat(page2.nextPage()).isEqualTo(3);
         assertThat(gateway.locationCalls)
                 .containsExactlyInAnyOrder("loc-past-6", "loc-past-7", "loc-past-8", "loc-past-9", "loc-past-10");
+        assertThat(gateway.practitionerCalls).containsExactly("prac-rivera");
 
         // 4. Page 3 -> Visits 2..1 (final page, hasMore = false)
         gateway.locationCalls.clear();
@@ -291,12 +296,12 @@ class PhysicalTherapyServiceTest {
                         .loadSummary("mock-elena-vance", FhirCallContext.demo()))
                 .isInstanceOf(IllegalStateException.class);
 
-        // Non-401 error and timeout wrap into PhysicalTherapyDataUnavailableException
+        // Non-401 error and timeout wrap into FhirDataUnavailableException
         StubGateway down = new StubGateway();
         down.appointmentsFailure = new RuntimeException("503");
         assertThatThrownBy(() -> createService(down, FIXED_CLOCK, Duration.ofSeconds(2))
                         .loadSessions("pat-1", FhirCallContext.epic("tok")))
-                .isInstanceOf(PhysicalTherapyDataUnavailableException.class);
+                .isInstanceOf(FhirDataUnavailableException.class);
 
         StubGateway slow = new StubGateway() {
             @Override
@@ -316,18 +321,18 @@ class PhysicalTherapyServiceTest {
         };
         assertThatThrownBy(() -> createService(slow, FIXED_CLOCK, Duration.ofMillis(120))
                         .loadCompletedPage("pat-1", FhirCallContext.epic("tok"), 1))
-                .isInstanceOf(PhysicalTherapyDataUnavailableException.class);
+                .isInstanceOf(FhirDataUnavailableException.class);
     }
 
     private static PhysicalTherapyService createService(
             FhirOutpatientGateway gateway, Clock clock, Duration socketTimeout) {
-        return new PhysicalTherapyService(
+        PhysicalTherapyProperties ptProps = PhysicalTherapyProperties.defaults();
+        FhirAppointmentLoader loader = new FhirAppointmentLoader(
                 gateway,
-                new PtVisitClassifier(PhysicalTherapyProperties.defaults()),
-                PhysicalTherapyProperties.defaults(),
-                OutpatientProperties.defaults(),
-                new FhirProperties("https://fhir.example/R4", null, Duration.ofSeconds(2), socketTimeout),
-                clock);
+                new FhirCallScope(
+                        new FhirProperties("https://fhir.example/R4", null, Duration.ofSeconds(2), socketTimeout)));
+        return new PhysicalTherapyService(
+                loader, new PtVisitClassifier(ptProps), ptProps, OutpatientProperties.defaults(), clock);
     }
 
     private static FhirAppointmentSummary ptAppt(
@@ -381,6 +386,7 @@ class PhysicalTherapyServiceTest {
 
         volatile @Nullable LocalDate lastFromDate;
         volatile List<String> lastStatuses = List.of();
+        final List<String> practitionerCalls = new CopyOnWriteArrayList<>();
         final List<String> locationCalls = new CopyOnWriteArrayList<>();
         final AtomicInteger referralCalls = new AtomicInteger();
 
@@ -401,6 +407,7 @@ class PhysicalTherapyServiceTest {
 
         @Override
         public Optional<FhirPractitionerDetails> fetchPractitioner(String practitionerId, FhirCallContext callContext) {
+            practitionerCalls.add(practitionerId);
             return Optional.ofNullable(practitioners.get(practitionerId));
         }
 

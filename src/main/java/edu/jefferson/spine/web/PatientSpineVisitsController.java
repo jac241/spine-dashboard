@@ -2,10 +2,10 @@ package edu.jefferson.spine.web;
 
 import edu.jefferson.spine.config.UiProperties;
 import edu.jefferson.spine.fhir.FhirCallContext;
+import edu.jefferson.spine.fhir.FhirDataUnavailableException;
 import edu.jefferson.spine.fhir.FhirUnauthorizedException;
 import edu.jefferson.spine.identity.SpineUserPrincipal;
 import edu.jefferson.spine.outpatient.OutpatientCareService;
-import edu.jefferson.spine.outpatient.OutpatientDataUnavailableException;
 import edu.jefferson.spine.outpatient.OutpatientSchedule;
 import edu.jefferson.spine.web.presenter.OutpatientDashboardPresenter;
 import edu.jefferson.spine.web.presenter.OutpatientDashboardView;
@@ -97,7 +97,7 @@ public class PatientSpineVisitsController {
             OutpatientDashboardView dashboard = outpatientDashboardPresenter.present(schedule, principal.displayName());
             model.addAttribute("dashboard", dashboard);
             model.addAttribute("loadError", false);
-        } catch (OutpatientDataUnavailableException ex) {
+        } catch (FhirDataUnavailableException ex) {
             model.addAttribute("loadError", true);
         }
 

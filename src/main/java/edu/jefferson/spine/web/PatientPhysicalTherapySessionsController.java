@@ -1,8 +1,8 @@
 package edu.jefferson.spine.web;
 
+import edu.jefferson.spine.fhir.FhirDataUnavailableException;
 import edu.jefferson.spine.fhir.FhirUnauthorizedException;
 import edu.jefferson.spine.identity.SpineUserPrincipal;
-import edu.jefferson.spine.pt.PhysicalTherapyDataUnavailableException;
 import edu.jefferson.spine.pt.PhysicalTherapyService;
 import edu.jefferson.spine.pt.PtCompletedPage;
 import edu.jefferson.spine.pt.PtSessions;
@@ -101,7 +101,7 @@ public class PatientPhysicalTherapySessionsController {
                 PtCompletedPageView view = physicalTherapyPresenter.presentCompletedPage(completedPage);
                 model.addAttribute("completedPage", view);
                 model.addAttribute("loadError", false);
-            } catch (PhysicalTherapyDataUnavailableException ex) {
+            } catch (FhirDataUnavailableException ex) {
                 model.addAttribute("loadError", true);
             }
             return "patient/physicalTherapy/completedPage";
@@ -112,7 +112,7 @@ public class PatientPhysicalTherapySessionsController {
             PtSessionsView view = physicalTherapyPresenter.presentSessions(sessions, principal.displayName());
             model.addAttribute("sessions", view);
             model.addAttribute("loadError", false);
-        } catch (PhysicalTherapyDataUnavailableException ex) {
+        } catch (FhirDataUnavailableException ex) {
             model.addAttribute("loadError", true);
         }
         return "patient/physicalTherapy/fragment";
