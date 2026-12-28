@@ -70,17 +70,19 @@ class DemoFhirSeedBundleBuilderTest {
                 .containsExactlyInAnyOrder(
                         DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID,
                         DemoPersonaFixtures.MOCK_UNSCHEDULED_PATIENT_FHIR_ID,
-                        DemoPersonaFixtures.MOCK_SURGERY_PATIENT_FHIR_ID);
+                        DemoPersonaFixtures.MOCK_SURGERY_PATIENT_FHIR_ID,
+                        DemoPersonaFixtures.MOCK_NO_PT_PATIENT_FHIR_ID);
         assertThat(patients)
                 .extracting(p -> p.getIdentifierFirstRep().getValue())
                 .doesNotHaveDuplicates()
                 .containsExactlyInAnyOrder(
                         DemoPersonaFixtures.MOCK_PATIENT_MRN,
                         DemoPersonaFixtures.MOCK_UNSCHEDULED_PATIENT_MRN,
-                        DemoPersonaFixtures.MOCK_SURGERY_PATIENT_MRN);
+                        DemoPersonaFixtures.MOCK_SURGERY_PATIENT_MRN,
+                        DemoPersonaFixtures.MOCK_NO_PT_PATIENT_MRN);
 
         List<Appointment> appointments = resourcesOfType(bundle, Appointment.class);
-        assertThat(appointments).hasSize(13);
+        assertThat(appointments).hasSize(28);
         for (Appointment appt : appointments) {
             assertThat(appt.getParticipant())
                     .anyMatch(p -> p.getActor().getReference().startsWith("Patient/"));
@@ -89,8 +91,50 @@ class DemoFhirSeedBundleBuilderTest {
                             .anyMatch(
                                     c -> "http://terminology.hl7.org/CodeSystem/service-category".equals(c.getSystem())
                                             && ("appointment".equals(c.getCode()) || "surgery".equals(c.getCode()))));
-            assertThat(appt.getStart().toInstant()).isAfter(FIXED_CLOCK.instant());
+            if (appt.getStatus() == Appointment.AppointmentStatus.FULFILLED) {
+                assertThat(appt.getStart().toInstant())
+                        .isBefore(FIXED_CLOCK.instant())
+                        .isAfter(FIXED_CLOCK.instant().minus(java.time.Duration.ofDays(90)));
+            } else {
+                assertThat(appt.getStart().toInstant()).isAfter(FIXED_CLOCK.instant());
+            }
         }
+
+        // Verify Elena's 2 upcoming + 12 fulfilled PT visits
+        List<Appointment> elenaUpcomingPt = appointments.stream()
+                .filter(a -> hasPatient(a, DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID))
+                .filter(a -> a.getStatus() == Appointment.AppointmentStatus.BOOKED)
+                .filter(a -> a.getIdElement().getIdPart().startsWith("mock-appt-elena-pt"))
+                .toList();
+        assertThat(elenaUpcomingPt).hasSize(2);
+        List<Appointment> elenaCompletedPt = appointments.stream()
+                .filter(a -> hasPatient(a, DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID))
+                .filter(a -> a.getStatus() == Appointment.AppointmentStatus.FULFILLED)
+                .toList();
+        assertThat(elenaCompletedPt).hasSize(12);
+
+        // Verify Jordan has 0 PT appointments, Robert has 1 upcoming and 0 completed PT
+        assertThat(appointments.stream()
+                        .filter(a -> hasPatient(a, DemoPersonaFixtures.MOCK_UNSCHEDULED_PATIENT_FHIR_ID))
+                        .filter(a -> a.getIdElement().getIdPart().contains("-pt")))
+                .isEmpty();
+        assertThat(appointments.stream()
+                        .filter(a -> hasPatient(a, DemoPersonaFixtures.MOCK_SURGERY_PATIENT_FHIR_ID))
+                        .filter(a -> a.getIdElement().getIdPart().contains("-pt"))
+                        .filter(a -> a.getStatus() == Appointment.AppointmentStatus.BOOKED))
+                .hasSize(1);
+        assertThat(appointments.stream()
+                        .filter(a -> hasPatient(a, DemoPersonaFixtures.MOCK_SURGERY_PATIENT_FHIR_ID))
+                        .filter(a -> a.getStatus() == Appointment.AppointmentStatus.FULFILLED))
+                .isEmpty();
+
+        // Verify Maya Brooks has 1 spine visit, 1 PCP visit, 0 PT appointments, 0 PT referrals
+        List<Appointment> mayaAppointments = appointments.stream()
+                .filter(a -> hasPatient(a, DemoPersonaFixtures.MOCK_NO_PT_PATIENT_FHIR_ID))
+                .toList();
+        assertThat(mayaAppointments)
+                .extracting(a -> a.getIdElement().getIdPart())
+                .containsExactlyInAnyOrder("mock-appt-maya-md", "mock-appt-maya-pcp");
 
         // Verify deliberate noise records exist for filtering checks
         assertThat(appointments)
@@ -112,6 +156,10 @@ class DemoFhirSeedBundleBuilderTest {
             assertThat(sr.getIntent()).isEqualTo(ServiceRequest.ServiceRequestIntent.ORDER);
             assertThat(sr.getSubject().getReference()).startsWith("Patient/");
         });
+        assertThat(referrals)
+                .noneMatch(sr -> sr.getSubject()
+                        .getReference()
+                        .equals("Patient/" + DemoPersonaFixtures.MOCK_NO_PT_PATIENT_FHIR_ID));
         assertThat(referrals).anyMatch(sr -> sr.getStatus() == ServiceRequest.ServiceRequestStatus.COMPLETED);
         assertThat(referrals).anyMatch(sr -> sr.getCode().getText().contains("Spine PT"));
 
@@ -123,6 +171,12 @@ class DemoFhirSeedBundleBuilderTest {
                 .allSatisfy(r -> assertThat(r.getSubject().getReference()).startsWith("Patient/"));
         assertThat(resourcesOfType(bundle, Procedure.class))
                 .allSatisfy(r -> assertThat(r.getSubject().getReference()).startsWith("Patient/"));
+    }
+
+    private static boolean hasPatient(Appointment appt, String patientId) {
+        String expected = "Patient/" + patientId;
+        return appt.getParticipant().stream()
+                .anyMatch(p -> expected.equals(p.getActor().getReference()));
     }
 
     private static <T extends Resource> List<T> resourcesOfType(Bundle bundle, Class<T> type) {

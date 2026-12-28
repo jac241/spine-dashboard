@@ -1,0 +1,22 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: Programmatic Multi-Specialty Demo FHIR Seed Bundle
+`DemoFhirSeedBundleBuilder` SHALL programmatically construct a single atomic FHIR R4 `Bundle` (`BundleType.TRANSACTION`) using HAPI R4 model classes and an injected `Clock`, with idempotent `PUT` entries keyed by deterministic resource IDs and `Clock`-relative dates in the configured clinic timezone. The bundle SHALL populate HAPI JPA-searchable references (`Appointment.participant` including `Patient/{id}`, `Appointment.serviceCategory.coding.code` equal to `"appointment"` or `"surgery"`, `PractitionerRole.practitioner`, `ServiceRequest.subject` and `intent=ORDER`, and `subject` on clinical resources) and cover all 10 Phase 1 read-only FHIR resource types (`Patient`, `Appointment`, `Practitioner`, `PractitionerRole`, `Location`, `ServiceRequest`, `MedicationRequest`, `DiagnosticReport`, `Procedure`, `Observation`) with deliberate spine, PT, and non-spine/excluded noise for four patient charts:
+- `Elena Vance` (`mock-elena-vance` / `MRN987654`): 2 matched upcoming spine visits (in-person MD + telehealth PA-C), excluded Primary Care, **2 upcoming Moss-Magee Spine PT** appointments, **12 completed (`fulfilled`) Moss-Magee Spine PT** appointments spread over the past ~90 days (3 pages of `5 + 5 + 2`), Pain Center, and `cancelled` spine appointments, 1 non-spine Ophthalmology surgery, plus spine and non-spine `MedicationRequest`, `DiagnosticReport`, `Observation`, and `Procedure` entries.
+- `Jordan Ellis` (`mock-jordan-ellis` / `MRN654321`): 1 non-spine Primary Care appointment, older active spine referral, newest active Neurosurgery Spine referral, even-newer excluded Moss-Magee Spine PT referral, `completed` spine referral, plus spine and non-spine `MedicationRequest`, `DiagnosticReport`, `Observation`, and `Procedure` entries.
+- `Robert Chen` (`mock-robert-chen` / `MRN445566`): 1 matched upcoming spine surgery (`service-category=surgery`), 1 non-spine Ophthalmology surgery, 1 matched pre-op spine clinic visit, excluded Moss-Magee Spine PT (upcoming only, zero completed) and Primary Care appointments, plus spine and non-spine `MedicationRequest` (including an anticoagulant, never auto-computed into holds), `DiagnosticReport`, `Observation`, and `Procedure` entries.
+- `Maya Brooks` (`mock-maya-brooks` / `MRN778899`): 1 matched upcoming Spine Visit (`Dr. Marcus Thorne, MD`), 1 excluded Primary Care appointment, **zero PT appointments** (upcoming or completed), **zero PT referrals**, plus baseline non-PT spine/PCP `MedicationRequest`, `DiagnosticReport`, `Observation`, and `Procedure` entries.
+
+#### Scenario: Transaction bundle is idempotent and HAPI JPA-searchable
+- **WHEN** `DemoFhirSeedBundleBuilder.build()` generates the seed bundle for a fixed `Clock`
+- **THEN** every entry uses `HTTPVerb.PUT` with a deterministic `{ResourceType}/{id}` URL, all `Appointment` entries include a `Patient/{id}` participant and `serviceCategory.coding.code` (`appointment` or `surgery`), all `PractitionerRole` entries reference `Practitioner/{id}`, all `ServiceRequest` entries carry `intent=ORDER` and `subject=Patient/{id}`, upcoming fixture dates are strictly after the injected `Clock`, and `Elena Vance`'s 12 `fulfilled` PT appointments fall within the past 90 days before the injected `Clock`
+
+#### Scenario: Seed bundle populates all 10 Phase 1 read-only categories with filtering noise
+- **WHEN** the seed bundle is inspected or loaded into a HAPI FHIR R4 JPA server
+- **THEN** it contains `Patient`, `Appointment`, `Practitioner`, `PractitionerRole`, `Location`, `ServiceRequest`, `MedicationRequest`, `DiagnosticReport`, `Procedure`, and `Observation` resources including deliberate non-spine and excluded records (Primary Care, PT, Pain Management, Ophthalmology surgery, `cancelled` visit, `completed` referral)
+
+#### Scenario: Seed bundle includes expanded Elena PT history and zero-PT Maya Brooks chart
+- **WHEN** the seed bundle is inspected for PT demo scenarios
+- **THEN** `Elena Vance` includes 2 upcoming and 12 completed (`fulfilled`) Moss-Magee PT appointments over the past ~90 days, `Jordan Ellis` includes an active PT referral with 0 PT appointments, `Robert Chen` includes 1 upcoming PT appointment with 0 completed, and `Maya Brooks` (`mock-maya-brooks` / `MRN778899`) includes 1 upcoming Spine Visit with 0 PT appointments and 0 PT referrals

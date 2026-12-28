@@ -40,11 +40,12 @@ import org.springframework.stereotype.Component;
  *
  * <p><strong>Data Provenance:</strong> Generates 100% synthetic demo clinical charts relative to
  * the injected {@link Clock} and {@link OutpatientProperties#clinicTimezone()} for
- * {@code Elena Vance}, {@code Jordan Ellis}, and {@code Robert Chen}, including deliberate
- * non-spine and excluded noise records (Primary Care, Physical Therapy, Pain Management,
- * Ophthalmology surgery, cancelled visits, and completed referrals) so Demo Mode exercises live
- * HAPI JPA search and {@code SpineVisitClassifier} filtering. Contains zero real PHI and never
- * auto-computes anticoagulant or medication holds.
+ * {@code Elena Vance}, {@code Jordan Ellis}, {@code Robert Chen}, and {@code Maya Brooks},
+ * including deliberate non-spine and excluded noise records (Primary Care, Physical Therapy
+ * upcoming and completed history, Pain Management, Ophthalmology surgery, cancelled visits, and
+ * completed referrals) so Demo Mode exercises live HAPI JPA search, {@code SpineVisitClassifier},
+ * and {@code PtVisitClassifier} filtering. Contains zero real PHI and never auto-computes
+ * anticoagulant or medication holds.
  */
 @Component
 public class DemoFhirSeedBundleBuilder {
@@ -98,12 +99,14 @@ public class DemoFhirSeedBundleBuilder {
         addElenaAppointments(bundle, baseDate, zone);
         addJordanAppointments(bundle, baseDate, zone);
         addRobertAppointments(bundle, baseDate, zone);
+        addMayaAppointments(bundle, baseDate, zone);
 
         addJordanReferrals(bundle, baseDate, zone);
 
         addElenaClinicalRecords(bundle, baseDate, zone);
         addJordanClinicalRecords(bundle, baseDate, zone);
         addRobertClinicalRecords(bundle, baseDate, zone);
+        addMayaClinicalRecords(bundle, baseDate, zone);
 
         return bundle;
     }
@@ -172,6 +175,18 @@ public class DemoFhirSeedBundleBuilder {
         put(
                 bundle,
                 location(
+                        DemoPersonaFixtures.LOC_PT_CHESTNUT_ID,
+                        "Moss-Magee PT — Chestnut St",
+                        "833 Chestnut St",
+                        "Suite 210",
+                        "Philadelphia",
+                        "PA",
+                        "19107",
+                        "215-587-3100",
+                        false));
+        put(
+                bundle,
+                location(
                         DemoPersonaFixtures.LOC_PAIN_ID,
                         "Jefferson Pain Center",
                         "909 Walnut St",
@@ -231,6 +246,14 @@ public class DemoFhirSeedBundleBuilder {
                         DemoPersonaFixtures.MOCK_SURGERY_PATIENT_NAME,
                         "Chen",
                         "Robert"));
+        put(
+                bundle,
+                patient(
+                        DemoPersonaFixtures.MOCK_NO_PT_PATIENT_FHIR_ID,
+                        DemoPersonaFixtures.MOCK_NO_PT_PATIENT_MRN,
+                        DemoPersonaFixtures.MOCK_NO_PT_PATIENT_NAME,
+                        "Brooks",
+                        "Maya"));
     }
 
     private static void addPractitionerRoles(Bundle bundle) {
@@ -262,15 +285,15 @@ public class DemoFhirSeedBundleBuilder {
                         "Internal Medicine",
                         DemoPersonaFixtures.LOC_PCP_ID,
                         "Jefferson Primary Care"));
-        put(
-                bundle,
-                practitionerRole(
-                        "mock-role-rivera",
-                        DemoPersonaFixtures.PRAC_RIVERA_ID,
-                        "Physical Therapist",
-                        "Physical Therapy",
-                        DemoPersonaFixtures.LOC_PT_ID,
-                        "Moss-Magee Spine PT"));
+        PractitionerRole rivera = practitionerRole(
+                "mock-role-rivera",
+                DemoPersonaFixtures.PRAC_RIVERA_ID,
+                "Physical Therapist",
+                "Physical Therapy",
+                DemoPersonaFixtures.LOC_PT_ID,
+                "Moss-Magee Spine PT");
+        rivera.addLocation(ref("Location", DemoPersonaFixtures.LOC_PT_CHESTNUT_ID, "Moss-Magee PT — Chestnut St"));
+        put(bundle, rivera);
         put(
                 bundle,
                 practitionerRole(
@@ -378,6 +401,69 @@ public class DemoFhirSeedBundleBuilder {
                         "Alex Rivera, PT, DPT",
                         DemoPersonaFixtures.LOC_PT_ID,
                         "Moss-Magee Spine PT"));
+
+        put(
+                bundle,
+                appointment(
+                        "mock-appt-elena-pt-2",
+                        Appointment.AppointmentStatus.BOOKED,
+                        "appointment",
+                        "Appointment",
+                        "Physical Therapy",
+                        "Physical Therapy",
+                        "Lumbar Stabilization & Core",
+                        "Therapy Session",
+                        null,
+                        at(baseDate, 13, 10, 30, zone),
+                        45,
+                        elenaId,
+                        elenaName,
+                        DemoPersonaFixtures.PRAC_RIVERA_ID,
+                        "Alex Rivera, PT, DPT",
+                        DemoPersonaFixtures.LOC_PT_CHESTNUT_ID,
+                        "Moss-Magee PT — Chestnut St"));
+
+        int[] pastOffsets = {-4, -8, -12, -16, -21, -25, -30, -35, -42, -49, -56, -63};
+        String[] pastModalities = {
+            "McKenzie Extension & Core",
+            "Lumbar Stabilization",
+            "Manual Therapy & Traction",
+            "Nerve Gliding & Mobility",
+            "Core Endurance & Posture",
+            "Hip Mobility & Stabilization",
+            "McKenzie Extension Progression",
+            "Soft Tissue & Manual Therapy",
+            "Functional Gait & Balance",
+            "Lumbar Stabilization & Core",
+            "Thoracic & Lumbar Mobility",
+            "Initial PT Evaluation & Home Program"
+        };
+        for (int i = 0; i < pastOffsets.length; i++) {
+            boolean useChestnut = (i % 2) == 1;
+            String locId = useChestnut ? DemoPersonaFixtures.LOC_PT_CHESTNUT_ID : DemoPersonaFixtures.LOC_PT_ID;
+            String locDisplay = useChestnut ? "Moss-Magee PT — Chestnut St" : "Moss-Magee Spine PT";
+            String id = String.format("mock-appt-elena-pt-past-%02d", i + 1);
+            put(
+                    bundle,
+                    appointment(
+                            id,
+                            Appointment.AppointmentStatus.FULFILLED,
+                            "appointment",
+                            "Appointment",
+                            "Physical Therapy",
+                            "Physical Therapy",
+                            pastModalities[i],
+                            "Therapy Session",
+                            null,
+                            at(baseDate, pastOffsets[i], 10 + (i % 3), 0, zone),
+                            45,
+                            elenaId,
+                            elenaName,
+                            DemoPersonaFixtures.PRAC_RIVERA_ID,
+                            "Alex Rivera, PT, DPT",
+                            locId,
+                            locDisplay));
+        }
 
         put(
                 bundle,
@@ -570,6 +656,53 @@ public class DemoFhirSeedBundleBuilder {
                         30,
                         robertId,
                         robertName,
+                        DemoPersonaFixtures.PRAC_LEE_ID,
+                        "Dr. Hannah Lee, MD",
+                        DemoPersonaFixtures.LOC_PCP_ID,
+                        "Jefferson Primary Care"));
+    }
+
+    private static void addMayaAppointments(Bundle bundle, LocalDate baseDate, ZoneId zone) {
+        String mayaId = DemoPersonaFixtures.MOCK_NO_PT_PATIENT_FHIR_ID;
+        String mayaName = DemoPersonaFixtures.MOCK_NO_PT_PATIENT_NAME;
+
+        put(
+                bundle,
+                appointment(
+                        "mock-appt-maya-md",
+                        Appointment.AppointmentStatus.BOOKED,
+                        "appointment",
+                        "Appointment",
+                        "Spine Consultation",
+                        "Orthopedic Spine",
+                        "Initial lumbar evaluation",
+                        "Office Visit",
+                        null,
+                        at(baseDate, 8, 10, 0, zone),
+                        30,
+                        mayaId,
+                        mayaName,
+                        DemoPersonaFixtures.PRAC_THORNE_ID,
+                        "Dr. Marcus Thorne, MD",
+                        DemoPersonaFixtures.LOC_SPINE_CLINIC_ID,
+                        "Jefferson Spine Clinic"));
+
+        put(
+                bundle,
+                appointment(
+                        "mock-appt-maya-pcp",
+                        Appointment.AppointmentStatus.BOOKED,
+                        "appointment",
+                        "Appointment",
+                        "Primary Care",
+                        "Internal Medicine",
+                        "Routine follow-up",
+                        "Routine Visit",
+                        null,
+                        at(baseDate, 4, 11, 0, zone),
+                        30,
+                        mayaId,
+                        mayaName,
                         DemoPersonaFixtures.PRAC_LEE_ID,
                         "Dr. Hannah Lee, MD",
                         DemoPersonaFixtures.LOC_PCP_ID,
@@ -821,6 +954,36 @@ public class DemoFhirSeedBundleBuilder {
         put(
                 bundle,
                 procedure("mock-proc-robert-appendectomy", robertId, "Appendectomy", at(baseDate, -365, 9, 0, zone)));
+    }
+
+    private static void addMayaClinicalRecords(Bundle bundle, LocalDate baseDate, ZoneId zone) {
+        String mayaId = DemoPersonaFixtures.MOCK_NO_PT_PATIENT_FHIR_ID;
+        put(bundle, medication("mock-med-maya-ibuprofen", mayaId, "Ibuprofen 400 mg oral tablet"));
+        put(bundle, medication("mock-med-maya-cetirizine", mayaId, "Cetirizine 10 mg oral tablet"));
+
+        put(
+                bundle,
+                diagnosticReport(
+                        "mock-dr-maya-xray",
+                        mayaId,
+                        "Lumbar Spine X-Ray 2 Views",
+                        at(baseDate, -10, 9, 30, zone),
+                        "Mild disc space narrowing at L5-S1; alignment preserved."));
+
+        put(
+                bundle,
+                observation(
+                        "mock-obs-maya-pain",
+                        mayaId,
+                        "Lower Back Pain NRS Score",
+                        BigDecimal.valueOf(4),
+                        "score",
+                        at(baseDate, -3, 14, 0, zone)));
+
+        put(
+                bundle,
+                procedure(
+                        "mock-proc-maya-ecg", mayaId, "Screening Electrocardiogram", at(baseDate, -120, 10, 0, zone)));
     }
 
     private static void put(Bundle bundle, Resource resource) {

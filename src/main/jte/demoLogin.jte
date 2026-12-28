@@ -53,6 +53,14 @@
 
                 <form method="post" action="/demo/session">
                     @template.components.csrfHiddenInput(csrf = page.csrf())
+                    <input type="hidden" name="persona" value="patient-no-pt">
+                    <button type="submit" class="w-full px-4 py-2.5 rounded border border-light-secondary bg-light-surface text-light-secondary font-label text-label-lg hover:bg-light-tertiary-container transition-colors duration-state-change">
+                        ${page.i18n().lookup("demo.login.patient.nopt")}
+                    </button>
+                </form>
+
+                <form method="post" action="/demo/session">
+                    @template.components.csrfHiddenInput(csrf = page.csrf())
                     <input type="hidden" name="persona" value="surgeon">
                     <button type="submit" class="w-full px-4 py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-tertiary transition-colors duration-state-change">
                         ${page.i18n().lookup("demo.login.surgeon")}

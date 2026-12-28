@@ -21,7 +21,6 @@
             hx-get="/patient/spine-visits"
             hx-target="#spine-visits"
             hx-swap="innerHTML"
-            hx-indicator="#spine-visits-refresh-indicator"
             class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-tertiary transition-colors duration-state-change"
         >
             <span class="material-symbols-outlined text-body-md" aria-hidden="true">refresh</span>
@@ -47,7 +46,7 @@
                                 <p class="font-body text-body-md text-light-on-surface-variant">${visit.clinicianRoleOrSpecialty()}</p>
                             @endif
                         </div>
-                        <span class="font-mono text-mono-sm tabular-nums text-light-secondary shrink-0 text-right">${visit.formattedDateTime()}</span>
+                        <span class="font-label text-label-sm tabular-nums text-light-secondary shrink-0 text-right">${visit.formattedDateTime()}</span>
                     </header>
 
                     <div class="flex flex-col gap-1.5">
@@ -64,7 +63,7 @@
                             <p class="font-body text-body-md text-light-on-surface-variant">${visit.streetAddress()}</p>
                         @endif
                         @if(visit.clinicPhone() != null)
-                            <p class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant">
+                            <p class="font-label text-label-sm tabular-nums text-light-on-surface-variant">
                                 @if(visit.clinicPhoneHref() != null)
                                     <a href="tel:${visit.clinicPhoneHref()}" class="text-light-secondary hover:underline">${visit.clinicPhone()}</a>
                                 @else
@@ -134,7 +133,7 @@
                         <p class="font-body text-body-md text-light-on-tertiary-container">Clinic / Provider: ${referral.targetDisplay()}</p>
                     @endif
                     @if(referral.authoredDateFormatted() != null)
-                        <p class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant">Referral date: ${referral.authoredDateFormatted()}</p>
+                        <p class="font-label text-label-sm tabular-nums text-light-on-surface-variant">Referral date: ${referral.authoredDateFormatted()}</p>
                     @endif
                 </div>
 

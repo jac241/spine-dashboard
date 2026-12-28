@@ -4,6 +4,9 @@
 @param String title
 @param PageContext page
 @param boolean demoPhaseSwitcherEnabled = false
+@param boolean contextualHeader = false
+@param String backUrl = "/patient"
+@param String headerSubtitle = null
 @param Content content
 
 !{boolean isEpicSession = page.currentUser() != null && page.currentUser().isEpicAuthenticated();}
@@ -28,20 +31,39 @@
     <div class="min-h-screen flex flex-col max-w-md mx-auto bg-light-background">
         <header class="bg-light-primary text-light-on-primary border-b border-light-tertiary sticky top-0 z-30">
             <div class="px-4 pt-3 pb-2.5 flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2.5 min-w-0">
-                    <div class="w-8 h-8 rounded bg-light-secondary flex items-center justify-center text-light-on-secondary shrink-0" aria-hidden="true">
-                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M12 2v20" />
-                            <rect x="8" y="4" width="8" height="3" rx="1" />
-                            <rect x="7" y="10.5" width="10" height="3" rx="1" />
-                            <rect x="8" y="17" width="8" height="3" rx="1" />
-                        </svg>
+                @if(contextualHeader)
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <a
+                            href="${backUrl}"
+                            data-back-link
+                            aria-label="${page.i18n().lookup("patient.pt.back.label")}"
+                            class="w-8 h-8 rounded bg-light-tertiary/70 hover:bg-light-tertiary flex items-center justify-center text-light-on-primary transition-colors duration-state-change shrink-0"
+                        >
+                            <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span>
+                        </a>
+                        <div class="flex flex-col min-w-0">
+                            <h1 class="font-headline text-title-md text-light-on-primary leading-tight truncate">${title}</h1>
+                            @if(headerSubtitle != null && !headerSubtitle.isBlank())
+                                <span class="font-label text-label-sm text-light-inverse-primary truncate">${headerSubtitle}</span>
+                            @endif
+                        </div>
                     </div>
-                    <div class="flex flex-col min-w-0">
-                        <span class="font-headline text-title-md text-light-on-primary leading-tight truncate">${page.i18n().lookup("app.name")}</span>
-                        <span class="font-label text-label-sm text-light-inverse-primary truncate">${page.i18n().lookup("patient.header.subtitle")}</span>
+                @else
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <div class="w-8 h-8 rounded bg-light-secondary flex items-center justify-center text-light-on-secondary shrink-0" aria-hidden="true">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M12 2v20" />
+                                <rect x="8" y="4" width="8" height="3" rx="1" />
+                                <rect x="7" y="10.5" width="10" height="3" rx="1" />
+                                <rect x="8" y="17" width="8" height="3" rx="1" />
+                            </svg>
+                        </div>
+                        <div class="flex flex-col min-w-0">
+                            <span class="font-headline text-title-md text-light-on-primary leading-tight truncate">${page.i18n().lookup("app.name")}</span>
+                            <span class="font-label text-label-sm text-light-inverse-primary truncate">${page.i18n().lookup("patient.header.subtitle")}</span>
+                        </div>
                     </div>
-                </div>
+                @endif
 
                 <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-light-tertiary text-light-on-tertiary shrink-0" data-sync-pill>
                     <span class="w-2 h-2 rounded-full ${isEpicSession ? "bg-light-success-container" : "bg-light-secondary-container"}" aria-hidden="true"></span>
@@ -49,21 +71,8 @@
                 </div>
             </div>
 
-            <div class="px-4 pb-2.5 flex items-center justify-between gap-2">
-                <button
-                    type="button"
-                    hx-get="/patient/spine-visits"
-                    hx-target="#spine-visits"
-                    hx-swap="innerHTML"
-                    hx-indicator="#spine-visits-refresh-indicator"
-                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-light-tertiary bg-light-tertiary/60 text-light-on-primary font-label text-label-sm hover:bg-light-tertiary transition-colors duration-state-change"
-                >
-                    <span class="material-symbols-outlined text-body-md" aria-hidden="true">refresh</span>
-                    <span>${page.i18n().lookup("patient.header.refresh")}</span>
-                    <span id="spine-visits-refresh-indicator" class="htmx-indicator text-light-inverse-primary" aria-hidden="true">...</span>
-                </button>
-
-                @if(page.currentUser() != null)
+            @if(page.currentUser() != null)
+                <div class="px-4 pb-2.5 flex items-center justify-end gap-2">
                     <form method="post" action="/logout" class="shrink-0">
                         @template.components.csrfHiddenInput(csrf = page.csrf())
                         <button type="submit" class="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-light-tertiary bg-light-primary-container/15 text-light-on-primary font-label text-label-sm hover:bg-light-tertiary transition-colors duration-state-change">
@@ -71,10 +80,10 @@
                             <span>${page.i18n().lookup("app.logout")}</span>
                         </button>
                     </form>
-                @endif
-            </div>
+                </div>
+            @endif
 
-            @if(demoPhaseSwitcherEnabled)
+            @if(demoPhaseSwitcherEnabled && !contextualHeader)
                 <nav aria-label="${page.i18n().lookup("patient.header.demo.label")}" class="px-4 pb-3" data-demo-phase-switcher>
                     <p class="font-label text-label-sm text-light-inverse-primary mb-1.5">${page.i18n().lookup("patient.header.demo.label")}</p>
                     <div class="grid grid-cols-3 gap-1 p-1 rounded bg-light-tertiary/60 border border-light-tertiary">

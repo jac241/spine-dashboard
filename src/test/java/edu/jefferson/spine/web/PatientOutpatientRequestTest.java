@@ -95,13 +95,19 @@ class PatientOutpatientRequestTest extends AbstractWebIntegrationTest {
         assertThat(doc.select("#patient-status-banner")).hasSize(1);
         assertThat(doc.select("#spine-visits").attr("hx-get")).isEqualTo("/patient/spine-visits");
         assertThat(doc.select("#spine-visits").attr("hx-trigger")).isEqualTo("load");
+        assertThat(doc.select("#pt-summary").attr("hx-get")).isEqualTo("/patient/physical-therapy/summary");
+        assertThat(doc.select("#pt-summary").attr("hx-trigger")).isEqualTo("load");
         assertThat(doc.select("a[href=/patient/spine-visits]")).isNotEmpty();
-        assertThat(doc.select("button[hx-get=/patient/spine-visits]")).isNotEmpty();
-        assertThat(doc.select("[data-coming-soon-card]")).hasSize(3);
+        assertThat(doc.select("header button[hx-get]")).isEmpty();
+        assertThat(doc.select("#spine-visits-refresh-indicator")).isEmpty();
+        assertThat(doc.select("[data-coming-soon-card]")).hasSize(2);
+        assertThat(doc.select("[data-coming-soon-card=physical-therapy]")).isEmpty();
         assertThat(doc.select("[data-coming-soon-section]").text()).doesNotContainIgnoringCase("surgery");
         assertThat(doc.select("form[action=/logout] input[name=_csrf]")).isNotEmpty();
         assertThat(doc.select("script:not([src])")).isEmpty();
-        assertThat(doc.select("[onclick]")).isEmpty();
+        assertThat(doc.select("[onclick], [oninput], [onfocus], [onmousedown], [onchange]"))
+                .isEmpty();
+        assertThat(html).doesNotContain("font-mono");
         assertThat(WIRE_MOCK.getAllServeEvents())
                 .filteredOn(e -> "Bearer valid-epic-token".equals(e.getRequest().getHeader("Authorization")))
                 .isEmpty();
@@ -161,11 +167,16 @@ class PatientOutpatientRequestTest extends AbstractWebIntegrationTest {
         assertThat(doc.select("#patient-status-banner")).hasSize(1);
         assertThat(doc.select("#patient-status-banner").hasAttr("hx-swap-oob")).isFalse();
         assertThat(doc.select("[data-visit-card]")).hasSize(3);
-        assertThat(doc.select("[data-coming-soon-card]")).hasSize(3);
+        assertThat(doc.select("#pt-summary").attr("hx-get")).isEqualTo("/patient/physical-therapy/summary");
+        assertThat(doc.select("#pt-summary").attr("hx-trigger")).isEqualTo("load");
+        assertThat(doc.select("[data-coming-soon-card]")).hasSize(2);
+        assertThat(doc.select("[data-coming-soon-card=physical-therapy]")).isEmpty();
+        assertThat(doc.select("header button[hx-get]")).isEmpty();
+        assertThat(doc.select("#spine-visits-refresh-indicator")).isEmpty();
         assertThat(doc.select("body > div > header").text()).doesNotContainIgnoringCase("surgery");
         assertThat(doc.select("[data-status-banner]").text()).doesNotContainIgnoringCase("surgery");
         assertThat(doc.select("[data-coming-soon-section]").text()).doesNotContainIgnoringCase("surgery");
-        assertThat(html).doesNotContainPattern(STANDALONE_SURGERY);
+        assertThat(html).doesNotContainPattern(STANDALONE_SURGERY).doesNotContain("font-mono");
     }
 
     @Test

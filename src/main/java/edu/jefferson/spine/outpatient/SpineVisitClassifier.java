@@ -6,10 +6,9 @@ import edu.jefferson.spine.fhir.FhirLocationDetails;
 import edu.jefferson.spine.fhir.FhirPractitionerDetails;
 import edu.jefferson.spine.fhir.FhirPractitionerRoleDetails;
 import edu.jefferson.spine.fhir.FhirReferralSummary;
+import edu.jefferson.spine.fhir.FhirTermMatcher;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
-import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
@@ -30,13 +29,13 @@ import org.springframework.stereotype.Component;
 public class SpineVisitClassifier {
 
     private final OutpatientProperties.Classification rules;
-    private final List<TermMatcher> departmentMatchers;
-    private final List<TermMatcher> specialtyMatchers;
-    private final List<TermMatcher> serviceTypeMatchers;
-    private final List<TermMatcher> practitionerNameMatchers;
-    private final List<TermMatcher> referralKeywordMatchers;
-    private final List<TermMatcher> exclusionMatchers;
-    private final List<TermMatcher> telehealthMatchers;
+    private final List<FhirTermMatcher> departmentMatchers;
+    private final List<FhirTermMatcher> specialtyMatchers;
+    private final List<FhirTermMatcher> serviceTypeMatchers;
+    private final List<FhirTermMatcher> practitionerNameMatchers;
+    private final List<FhirTermMatcher> referralKeywordMatchers;
+    private final List<FhirTermMatcher> exclusionMatchers;
+    private final List<FhirTermMatcher> telehealthMatchers;
 
     /**
      * Creates the classifier from configured outpatient classification properties.
@@ -45,13 +44,13 @@ public class SpineVisitClassifier {
      */
     public SpineVisitClassifier(OutpatientProperties outpatientProperties) {
         this.rules = outpatientProperties.classification();
-        this.departmentMatchers = compile(rules.departmentNames());
-        this.specialtyMatchers = compile(rules.specialties());
-        this.serviceTypeMatchers = compile(rules.serviceTypes());
-        this.practitionerNameMatchers = compile(rules.practitionerNames());
-        this.referralKeywordMatchers = compile(rules.referralKeywords());
-        this.exclusionMatchers = compile(rules.exclusions());
-        this.telehealthMatchers = compile(rules.telehealthKeywords());
+        this.departmentMatchers = FhirTermMatcher.compile(rules.departmentNames());
+        this.specialtyMatchers = FhirTermMatcher.compile(rules.specialties());
+        this.serviceTypeMatchers = FhirTermMatcher.compile(rules.serviceTypes());
+        this.practitionerNameMatchers = FhirTermMatcher.compile(rules.practitionerNames());
+        this.referralKeywordMatchers = FhirTermMatcher.compile(rules.referralKeywords());
+        this.exclusionMatchers = FhirTermMatcher.compile(rules.exclusions());
+        this.telehealthMatchers = FhirTermMatcher.compile(rules.telehealthKeywords());
     }
 
     /**
@@ -104,7 +103,7 @@ public class SpineVisitClassifier {
         if (location != null) {
             addIfPresent(textToCheck, location.name());
         }
-        return matchesAny(exclusionMatchers, textToCheck);
+        return FhirTermMatcher.matchesAny(exclusionMatchers, textToCheck);
     }
 
     /**
@@ -121,10 +120,10 @@ public class SpineVisitClassifier {
         textToCheck.addAll(referral.performerDisplays());
         addIfPresent(textToCheck, referral.reasonText());
 
-        if (matchesAny(exclusionMatchers, textToCheck)) {
+        if (FhirTermMatcher.matchesAny(exclusionMatchers, textToCheck)) {
             return false;
         }
-        return matchesAny(referralKeywordMatchers, textToCheck);
+        return FhirTermMatcher.matchesAny(referralKeywordMatchers, textToCheck);
     }
 
     /**
@@ -139,7 +138,8 @@ public class SpineVisitClassifier {
             return false;
         }
         List<String> single = List.of(text);
-        return matchesAny(specialtyMatchers, single) || matchesAny(departmentMatchers, single);
+        return FhirTermMatcher.matchesAny(specialtyMatchers, single)
+                || FhirTermMatcher.matchesAny(departmentMatchers, single);
     }
 
     /**
@@ -165,7 +165,7 @@ public class SpineVisitClassifier {
         if (location != null) {
             addIfPresent(textToCheck, location.name());
         }
-        return matchesAny(telehealthMatchers, textToCheck);
+        return FhirTermMatcher.matchesAny(telehealthMatchers, textToCheck);
     }
 
     private boolean matchesAppointmentInclusion(
@@ -173,16 +173,16 @@ public class SpineVisitClassifier {
             @Nullable FhirPractitionerDetails practitioner,
             List<FhirPractitionerRoleDetails> roles,
             @Nullable FhirLocationDetails location) {
-        if (matchesExactId(rules.locationIds(), appointment.locationId())) {
+        if (FhirTermMatcher.matchesExactId(rules.locationIds(), appointment.locationId())) {
             return true;
         }
-        if (location != null && matchesExactId(rules.locationIds(), location.fhirId())) {
+        if (location != null && FhirTermMatcher.matchesExactId(rules.locationIds(), location.fhirId())) {
             return true;
         }
-        if (matchesExactId(rules.practitionerIds(), appointment.practitionerId())) {
+        if (FhirTermMatcher.matchesExactId(rules.practitionerIds(), appointment.practitionerId())) {
             return true;
         }
-        if (practitioner != null && matchesExactId(rules.practitionerIds(), practitioner.fhirId())) {
+        if (practitioner != null && FhirTermMatcher.matchesExactId(rules.practitionerIds(), practitioner.fhirId())) {
             return true;
         }
 
@@ -194,11 +194,11 @@ public class SpineVisitClassifier {
         }
         for (FhirPractitionerRoleDetails role : roles) {
             departmentTexts.addAll(role.locationDisplays());
-            if (role.locationIds().stream().anyMatch(id -> matchesExactId(rules.locationIds(), id))) {
+            if (role.locationIds().stream().anyMatch(id -> FhirTermMatcher.matchesExactId(rules.locationIds(), id))) {
                 return true;
             }
         }
-        if (matchesAny(departmentMatchers, departmentTexts)) {
+        if (FhirTermMatcher.matchesAny(departmentMatchers, departmentTexts)) {
             return true;
         }
 
@@ -206,11 +206,11 @@ public class SpineVisitClassifier {
         for (FhirPractitionerRoleDetails role : roles) {
             specialtyTexts.addAll(role.specialties());
         }
-        if (matchesAny(specialtyMatchers, specialtyTexts)) {
+        if (FhirTermMatcher.matchesAny(specialtyMatchers, specialtyTexts)) {
             return true;
         }
 
-        if (matchesAny(serviceTypeMatchers, appointment.serviceTypes())) {
+        if (FhirTermMatcher.matchesAny(serviceTypeMatchers, appointment.serviceTypes())) {
             return true;
         }
 
@@ -219,76 +219,12 @@ public class SpineVisitClassifier {
         if (practitioner != null) {
             addIfPresent(practitionerTexts, practitioner.displayName());
         }
-        return matchesAny(practitionerNameMatchers, practitionerTexts);
-    }
-
-    private static boolean matchesExactId(List<String> configuredIds, @Nullable String candidate) {
-        if (configuredIds.isEmpty() || candidate == null || candidate.isBlank()) {
-            return false;
-        }
-        String trimmed = candidate.trim();
-        for (String id : configuredIds) {
-            if (id.equalsIgnoreCase(trimmed)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean matchesAny(List<TermMatcher> matchers, List<String> candidates) {
-        if (matchers.isEmpty() || candidates.isEmpty()) {
-            return false;
-        }
-        for (String candidate : candidates) {
-            if (candidate == null || candidate.isBlank()) {
-                continue;
-            }
-            for (TermMatcher matcher : matchers) {
-                if (matcher.matches(candidate)) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    private static List<TermMatcher> compile(List<String> terms) {
-        return terms.stream()
-                .filter(t -> t != null && !t.isBlank())
-                .map(String::trim)
-                .map(TermMatcher::of)
-                .toList();
+        return FhirTermMatcher.matchesAny(practitionerNameMatchers, practitionerTexts);
     }
 
     private static void addIfPresent(List<String> target, @Nullable String value) {
         if (value != null && !value.isBlank()) {
             target.add(value);
-        }
-    }
-
-    private static final class TermMatcher {
-        private final String lowerTerm;
-        private final @Nullable Pattern boundaryPattern;
-
-        private TermMatcher(String lowerTerm, @Nullable Pattern boundaryPattern) {
-            this.lowerTerm = lowerTerm;
-            this.boundaryPattern = boundaryPattern;
-        }
-
-        static TermMatcher of(String rawTerm) {
-            if (rawTerm.length() <= 3) {
-                Pattern pattern =
-                        Pattern.compile("(?i)(?<![\\p{Alnum}])" + Pattern.quote(rawTerm) + "(?![\\p{Alnum}])");
-                return new TermMatcher(rawTerm.toLowerCase(Locale.ROOT), pattern);
-            }
-            return new TermMatcher(rawTerm.toLowerCase(Locale.ROOT), null);
-        }
-
-        boolean matches(String candidate) {
-            if (boundaryPattern != null) {
-                return boundaryPattern.matcher(candidate).find();
-            }
-            return candidate.toLowerCase(Locale.ROOT).contains(lowerTerm);
         }
     }
 }

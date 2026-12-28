@@ -12,6 +12,7 @@ import ca.uhn.fhir.util.BundleUtil;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Date;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -76,7 +77,20 @@ public class HapiFhirOutpatientGateway implements FhirOutpatientGateway {
      */
     @Override
     public List<FhirAppointmentSummary> fetchAppointments(
-            String fhirPatientId, FhirCallContext callContext, String serviceCategory, LocalDate fromDate) {
+            String fhirPatientId,
+            FhirCallContext callContext,
+            String serviceCategory,
+            Collection<String> statuses,
+            LocalDate fromDate) {
+        List<String> normalizedStatuses = statuses.stream()
+                .filter(s -> s != null && !s.isBlank())
+                .map(s -> s.trim().toLowerCase(Locale.ROOT))
+                .distinct()
+                .toList();
+        if (normalizedStatuses.isEmpty()) {
+            throw new IllegalArgumentException("At least one appointment status code is required");
+        }
+
         long startNanos = System.nanoTime();
         IGenericClient client = clientFactory.newClient(callContext);
         Bundle bundle;
@@ -85,7 +99,7 @@ public class HapiFhirOutpatientGateway implements FhirOutpatientGateway {
                     .forResource(Appointment.class)
                     .where(new ReferenceClientParam("patient").hasId(fhirPatientId))
                     .and(new TokenClientParam("service-category").exactly().code(serviceCategory))
-                    .and(new TokenClientParam("status").exactly().codes(ACTIVE_APPOINTMENT_STATUSES))
+                    .and(new TokenClientParam("status").exactly().codes(normalizedStatuses))
                     .and(new DateClientParam("date").afterOrEquals().day(fromDate.toString()))
                     .returnBundle(Bundle.class)
                     .execute();
@@ -114,6 +128,15 @@ public class HapiFhirOutpatientGateway implements FhirOutpatientGateway {
                 resources.size(),
                 elapsedMs(startNanos));
         return resources.stream().map(HapiFhirOutpatientGateway::mapAppointment).toList();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public List<FhirAppointmentSummary> fetchAppointments(
+            String fhirPatientId, FhirCallContext callContext, String serviceCategory, LocalDate fromDate) {
+        return fetchAppointments(fhirPatientId, callContext, serviceCategory, ACTIVE_APPOINTMENT_STATUSES, fromDate);
     }
 
     /**

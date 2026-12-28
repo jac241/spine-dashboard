@@ -26,6 +26,10 @@ public final class DemoPersonaFixtures {
     public static final String MOCK_SURGERY_PATIENT_MRN = "MRN445566";
     public static final String MOCK_SURGERY_PATIENT_NAME = "Robert Chen";
 
+    public static final String MOCK_NO_PT_PATIENT_FHIR_ID = "mock-maya-brooks";
+    public static final String MOCK_NO_PT_PATIENT_MRN = "MRN778899";
+    public static final String MOCK_NO_PT_PATIENT_NAME = "Maya Brooks";
+
     public static final String MOCK_SURGEON_NAME = "Dr. Marcus Thorne";
     public static final String MOCK_NAVIGATOR_NAME = "Spine Care Coordinator";
 
@@ -41,6 +45,7 @@ public final class DemoPersonaFixtures {
     public static final String LOC_TELEHEALTH_ID = "mock-loc-jefferson-video";
     public static final String LOC_PCP_ID = "mock-loc-pcp";
     public static final String LOC_PT_ID = "mock-loc-pt";
+    public static final String LOC_PT_CHESTNUT_ID = "mock-loc-pt-chestnut";
     public static final String LOC_PAIN_ID = "mock-loc-pain";
     public static final String LOC_EYE_OR_ID = "mock-loc-eye-or";
 

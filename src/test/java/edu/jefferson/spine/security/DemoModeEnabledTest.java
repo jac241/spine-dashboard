@@ -59,7 +59,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
  * Verifies default {@code prod} deployment with {@code spine.demo.enabled=true} runs live Epic
- * SMART OAuth2 and all five demo personas side-by-side on the same server instance with dual-path
+ * SMART OAuth2 and all six demo personas side-by-side on the same server instance with dual-path
  * routing ({@code /epic/FHIR/R4} with bearer token vs. {@code /demo/FHIR/R4} with zero
  * {@code Authorization} header) and calm outage redirects.
  */
@@ -85,7 +85,7 @@ class DemoModeEnabledTest extends AbstractWebIntegrationTest {
     private FhirContext fhirContext;
 
     @Test
-    void loginLinksToDemoLoginAndDemoLoginShowsAllFivePersonas() throws Exception {
+    void loginLinksToDemoLoginAndDemoLoginShowsAllSixPersonas() throws Exception {
         MvcTestResult login = mockMvc.get().uri("/login").exchange();
         assertThat(login).hasStatusOk();
         Document loginDoc = JsoupAssertions.parseHtml(login.getResponse().getContentAsString());
@@ -101,17 +101,20 @@ class DemoModeEnabledTest extends AbstractWebIntegrationTest {
                 .contains("Elena Vance")
                 .contains("Jordan Ellis")
                 .contains("Robert Chen")
+                .contains("Maya Brooks")
                 .contains("Dr. Marcus Thorne")
                 .contains("Spine Care Coordinator");
         Document demoDoc = JsoupAssertions.parseHtml(html);
         assertThat(demoDoc.select("form[action=/demo/session] input[name=_csrf]"))
-                .hasSize(5);
+                .hasSize(6);
         assertThat(demoDoc.select("form[action=/demo/session] input[name=persona][value=patient-surgery]"))
+                .hasSize(1);
+        assertThat(demoDoc.select("form[action=/demo/session] input[name=persona][value=patient-no-pt]"))
                 .hasSize(1);
     }
 
     @Test
-    void allFivePersonasSignInWithCsrfPersistDistinctPatientsAndAuditDemoPersona() {
+    void allSixPersonasSignInWithCsrfPersistDistinctPatientsAndAuditDemoPersona() {
         stubDemoPatient(
                 DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID,
                 DemoPersonaFixtures.MOCK_PATIENT_MRN,
@@ -124,6 +127,10 @@ class DemoModeEnabledTest extends AbstractWebIntegrationTest {
                 DemoPersonaFixtures.MOCK_SURGERY_PATIENT_FHIR_ID,
                 DemoPersonaFixtures.MOCK_SURGERY_PATIENT_MRN,
                 DemoPersonaFixtures.MOCK_SURGERY_PATIENT_NAME);
+        stubDemoPatient(
+                DemoPersonaFixtures.MOCK_NO_PT_PATIENT_FHIR_ID,
+                DemoPersonaFixtures.MOCK_NO_PT_PATIENT_MRN,
+                DemoPersonaFixtures.MOCK_NO_PT_PATIENT_NAME);
 
         assertThat(mockMvc.post().uri("/demo/session").param("persona", "patient"))
                 .hasStatus(403);
@@ -148,6 +155,12 @@ class DemoModeEnabledTest extends AbstractWebIntegrationTest {
                 .hasRedirectedUrl("/patient");
         assertThat(mockMvc.post()
                         .uri("/demo/session")
+                        .param("persona", "patient-no-pt")
+                        .with(csrf()))
+                .hasStatus3xxRedirection()
+                .hasRedirectedUrl("/patient");
+        assertThat(mockMvc.post()
+                        .uri("/demo/session")
                         .param("persona", "surgeon")
                         .with(csrf()))
                 .hasStatus3xxRedirection()
@@ -161,26 +174,28 @@ class DemoModeEnabledTest extends AbstractWebIntegrationTest {
 
         List<AuditEventEntity> loginEvents =
                 auditEventRepository.findByEventTypeOrderByOccurredAtDesc(AuditEventType.LOGIN_SUCCESS);
-        assertThat(loginEvents).hasSize(5);
+        assertThat(loginEvents).hasSize(6);
         assertThat(loginEvents).allSatisfy(event -> {
             Map<String, Object> details = event.getDetails();
             assertThat(details).isNotNull().containsEntry("authMethod", "demo_persona");
         });
 
         List<PatientEntity> patients = patientRepository.findAll();
-        assertThat(patients).hasSize(3);
+        assertThat(patients).hasSize(4);
         assertThat(patients)
                 .extracting(PatientEntity::getFhirPatientId)
                 .containsExactlyInAnyOrder(
                         DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID,
                         DemoPersonaFixtures.MOCK_UNSCHEDULED_PATIENT_FHIR_ID,
-                        DemoPersonaFixtures.MOCK_SURGERY_PATIENT_FHIR_ID);
+                        DemoPersonaFixtures.MOCK_SURGERY_PATIENT_FHIR_ID,
+                        DemoPersonaFixtures.MOCK_NO_PT_PATIENT_FHIR_ID);
         assertThat(patients)
                 .extracting(PatientEntity::getMrnValue)
                 .containsExactlyInAnyOrder(
                         DemoPersonaFixtures.MOCK_PATIENT_MRN,
                         DemoPersonaFixtures.MOCK_UNSCHEDULED_PATIENT_MRN,
-                        DemoPersonaFixtures.MOCK_SURGERY_PATIENT_MRN);
+                        DemoPersonaFixtures.MOCK_SURGERY_PATIENT_MRN,
+                        DemoPersonaFixtures.MOCK_NO_PT_PATIENT_MRN);
 
         WIRE_MOCK.verify(
                 getRequestedFor(urlEqualTo("/demo/FHIR/R4/Patient/" + DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID))
@@ -190,6 +205,9 @@ class DemoModeEnabledTest extends AbstractWebIntegrationTest {
                 .withHeader("Authorization", absent()));
         WIRE_MOCK.verify(
                 getRequestedFor(urlEqualTo("/demo/FHIR/R4/Patient/" + DemoPersonaFixtures.MOCK_SURGERY_PATIENT_FHIR_ID))
+                        .withHeader("Authorization", absent()));
+        WIRE_MOCK.verify(
+                getRequestedFor(urlEqualTo("/demo/FHIR/R4/Patient/" + DemoPersonaFixtures.MOCK_NO_PT_PATIENT_FHIR_ID))
                         .withHeader("Authorization", absent()));
     }
 
@@ -279,7 +297,9 @@ class DemoModeEnabledTest extends AbstractWebIntegrationTest {
         assertThat(elenaShell).hasStatusOk();
         Document shellDoc = JsoupAssertions.parseHtml(elenaShell.getResponse().getContentAsString());
         assertThat(shellDoc.select("[data-sync-pill]").text()).isEqualTo("Demo Mode");
-        assertThat(shellDoc.select("[data-coming-soon-card]")).hasSize(3);
+        assertThat(shellDoc.select("#pt-summary").attr("hx-get")).isEqualTo("/patient/physical-therapy/summary");
+        assertThat(shellDoc.select("[data-coming-soon-card]")).hasSize(2);
+        assertThat(shellDoc.select("[data-coming-soon-card=physical-therapy]")).isEmpty();
 
         MvcTestResult elenaFragment = mockMvc.get()
                 .uri("/patient/spine-visits")

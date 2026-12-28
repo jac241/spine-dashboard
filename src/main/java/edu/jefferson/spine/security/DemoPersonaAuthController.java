@@ -75,7 +75,7 @@ public class DemoPersonaAuthController {
     }
 
     /**
-     * Renders the demo persona selector displaying all five roles, a calm waiting notice when the
+     * Renders the demo persona selector displaying all six roles, a calm waiting notice when the
      * loopback HAPI FHIR R4 server is still starting, and optional safe error alerts.
      *
      * @param error optional safe error code from {@code /demo/login?error=<code>}
@@ -105,7 +105,7 @@ public class DemoPersonaAuthController {
      * {@link FhirCallContext#demo()} ({@link FhirDataSource#DEMO}).
      *
      * @param persona persona identifier ({@code patient}, {@code patient-unscheduled},
-     *     {@code patient-surgery}, {@code surgeon}, or {@code navigator})
+     *     {@code patient-surgery}, {@code patient-no-pt}, {@code surgeon}, or {@code navigator})
      * @param request current HTTP request
      * @param response current HTTP response
      * @return redirect to the persona's role home,
@@ -165,6 +165,22 @@ public class DemoPersonaAuthController {
                         patient.getDisplayName() != null
                                 ? patient.getDisplayName()
                                 : DemoPersonaFixtures.MOCK_SURGERY_PATIENT_NAME);
+                redirectTarget = "/patient";
+            }
+            case "patient-no-pt" -> {
+                PatientEntity patient =
+                        provisionDemoPatient(DemoPersonaFixtures.MOCK_NO_PT_PATIENT_FHIR_ID, "mock-patient-maya");
+                if (patient == null) {
+                    return "redirect:/demo/login?error=demo_fhir_unavailable";
+                }
+                principal = SpineUserPrincipal.forMockPersona(
+                        patient.getId(),
+                        patient.getFhirPatientId(),
+                        "mock-patient-maya",
+                        SpineUserPrincipal.ROLE_PATIENT,
+                        patient.getDisplayName() != null
+                                ? patient.getDisplayName()
+                                : DemoPersonaFixtures.MOCK_NO_PT_PATIENT_NAME);
                 redirectTarget = "/patient";
             }
             case "surgeon" -> {

@@ -20,6 +20,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -703,6 +704,16 @@ class OutpatientCareServiceTest {
         final Map<String, AtomicInteger> roleCounts = new ConcurrentHashMap<>();
         final List<String> locationCalls = new CopyOnWriteArrayList<>();
         final AtomicInteger referralCalls = new AtomicInteger();
+
+        @Override
+        public List<FhirAppointmentSummary> fetchAppointments(
+                String fhirPatientId,
+                FhirCallContext callContext,
+                String serviceCategory,
+                Collection<String> statuses,
+                LocalDate fromDate) {
+            return fetchAppointments(fhirPatientId, callContext, serviceCategory, fromDate);
+        }
 
         @Override
         public List<FhirAppointmentSummary> fetchAppointments(

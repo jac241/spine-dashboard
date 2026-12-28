@@ -108,6 +108,85 @@ class HapiFhirOutpatientGatewayTest {
     }
 
     @Test
+    void fetchAppointmentsWithExplicitStatusesSupportsFulfilledLookbackToleratesOperationOutcomeAndMaps401() {
+        String bundleWithFulfilledAndOutcome = """
+                {
+                  "resourceType": "Bundle",
+                  "type": "searchset",
+                  "entry": [
+                    {
+                      "resource": {
+                        "resourceType": "OperationOutcome",
+                        "issue": [{"severity": "information", "code": "informational", "diagnostics": "partial"}]
+                      }
+                    },
+                    {
+                      "resource": {
+                        "resourceType": "Appointment",
+                        "id": "appt-pt-fulfilled-1",
+                        "status": "fulfilled",
+                        "serviceCategory": [{"coding": [{"system": "http://terminology.hl7.org/CodeSystem/service-category", "code": "appointment"}]}],
+                        "serviceType": [{"text": "Physical Therapy"}],
+                        "specialty": [{"text": "Physical Therapy"}],
+                        "description": "McKenzie Extension & Core",
+                        "start": "2026-12-18T15:00:00Z",
+                        "end": "2026-12-18T15:45:00Z",
+                        "participant": [
+                          {"actor": {"reference": "Patient/pat-123"}, "status": "accepted"},
+                          {"actor": {"reference": "Practitioner/prac-rivera", "display": "Alex Rivera, PT, DPT"}, "status": "accepted"},
+                          {"actor": {"reference": "Location/loc-pt", "display": "Moss-Magee Spine PT"}, "status": "accepted"}
+                        ]
+                      }
+                    }
+                  ]
+                }
+                """;
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Appointment"))
+                .withQueryParam("patient", equalTo("pat-123"))
+                .withQueryParam("service-category", equalTo("appointment"))
+                .withQueryParam("status", equalTo("booked,arrived,checked-in,fulfilled"))
+                .withQueryParam("date", equalTo("ge2026-07-05"))
+                .willReturn(jsonOk(bundleWithFulfilledAndOutcome)));
+
+        List<FhirAppointmentSummary> results = gateway.fetchAppointments(
+                "pat-123",
+                FhirCallContext.epic("epic-bearer-token"),
+                "appointment",
+                List.of("booked", "arrived", "checked-in", "fulfilled"),
+                LocalDate.of(2026, 7, 5));
+
+        assertThat(results).hasSize(1);
+        assertThat(results.getFirst().fhirId()).isEqualTo("appt-pt-fulfilled-1");
+        assertThat(results.getFirst().status()).isEqualTo("fulfilled");
+        assertThat(results.getFirst().description()).isEqualTo("McKenzie Extension & Core");
+
+        wireMock.verify(getRequestedFor(urlPathEqualTo("/epic/FHIR/R4/Appointment"))
+                .withHeader("Authorization", equalTo("Bearer epic-bearer-token"))
+                .withQueryParam("status", equalTo("booked,arrived,checked-in,fulfilled"))
+                .withQueryParam("date", equalTo("ge2026-07-05")));
+
+        assertThatThrownBy(() -> gateway.fetchAppointments(
+                        "pat-123",
+                        FhirCallContext.epic("epic-bearer-token"),
+                        "appointment",
+                        List.of("   "),
+                        LocalDate.of(2026, 7, 5)))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        wireMock.resetAll();
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Appointment"))
+                .willReturn(aResponse().withStatus(401).withHeader("Content-Type", "application/fhir+json")));
+
+        assertThatThrownBy(() -> gateway.fetchAppointments(
+                        "pat-123",
+                        FhirCallContext.epic("expired-token"),
+                        "appointment",
+                        List.of("booked", "fulfilled"),
+                        LocalDate.of(2026, 7, 5)))
+                .isInstanceOf(FhirUnauthorizedException.class);
+    }
+
+    @Test
     void demoContextRoutesToDemoPathWithoutAuthorizationHeader() throws IOException {
         wireMock.stubFor(get(urlPathEqualTo("/demo/FHIR/R4/Appointment"))
                 .withQueryParam("patient", equalTo(DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID))

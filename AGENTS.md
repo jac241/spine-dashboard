@@ -1,6 +1,11 @@
 # AGENTS.md
 
+This is an application that will serve as an internal demo to stakeholders at Jefferson hospital to propose a web app for improving care for spine patients. It will likely never be actual patient facing, at least not in this current form.
+
 Engineering standards, documentation requirements, null-safety rules, and security guardrails for the **MyJeffersonHealth Spine Surgery Dashboard** (`edu.jefferson.spine`).
+
+## REST endpoint architecture
+- Stick to the Ruby on Rails pattern of using HTTP verbs for a resource. Instead of POST appointments/1/cancel do POST cancellations#create
 
 ## Project Scope & Preserved Assets
 

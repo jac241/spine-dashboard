@@ -40,17 +40,17 @@
 
     <main class="flex-1 px-4 py-4 flex flex-col gap-4">
 
-      <!-- PT Plan Summary & Epic Sync Banner -->
+      <!-- PT Summary & Next Scheduled Visit -->
       <section class="bg-light-surface border border-light-outline-variant rounded-md p-4 flex flex-col gap-3">
         <div class="flex items-center justify-between gap-2">
           <div class="flex flex-col">
-            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Active Plan · 2x / Week</span>
-            <span data-design-text-token="headline-md" class="font-headline text-headline-md text-light-primary">6 of 12 Visits</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Next Visit · Scheduled</span>
+            <span data-design-text-token="headline-md" class="font-headline text-headline-md text-light-primary">Dec 30 · 2:00 PM</span>
           </div>
-          <span data-design-text-token="mono-lg" class="font-mono text-mono-lg tabular-nums text-light-secondary">+35%</span>
-        </div>
-        <div class="w-full h-2 rounded-full bg-light-surface-container-high overflow-hidden">
-          <div class="h-full bg-light-secondary rounded-full" style="width: 50%;"></div>
+          <div class="text-right">
+            <span data-design-text-token="headline-md" class="block font-headline text-headline-md tabular-nums text-light-secondary">+35%</span>
+            <span data-design-text-token="label-sm" class="block font-label text-label-sm text-light-on-surface-variant">6 Visits Logged</span>
+          </div>
         </div>
         <div class="p-2.5 rounded bg-light-tertiary-container border border-light-outline-variant flex items-center justify-between gap-2">
           <div class="flex items-center gap-2">
@@ -67,30 +67,100 @@
         </div>
       </section>
 
-      <!-- Log New PT Visit Form (Hidden by default, toggled via + Log Visit) -->
-      <section id="new-pt-form" class="hidden bg-light-surface border border-light-secondary rounded-md p-4 flex flex-col gap-3">
+      <!-- Log New PT Visit Form -->
+      <section id="new-pt-form" class="bg-light-surface border border-light-secondary rounded-md p-4 flex flex-col gap-3">
         <header class="flex items-center justify-between gap-2">
-          <h2 data-design-text-token="title-md" class="font-headline text-title-md text-light-primary">Log PT Session</h2>
-          <button type="button" onclick="toggleNewVisitForm()" class="text-light-on-surface-variant font-label text-label-sm">Cancel</button>
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-light-secondary text-title-md" aria-hidden="true">add_circle</span>
+            <h2 data-design-text-token="title-md" class="font-headline text-title-md text-light-primary">Log PT Session</h2>
+          </div>
+          <span class="px-2 py-0.5 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm">Epic Auto-Fill Ready</span>
         </header>
-        <div class="grid grid-cols-2 gap-2.5">
-          <label class="flex flex-col gap-1">
-            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Visit Date</span>
-            <input id="new-pt-date" type="date" value="2026-12-21" class="rounded border-light-outline-variant bg-light-surface-container-low font-mono text-mono-sm text-light-on-surface" />
-          </label>
-          <label class="flex flex-col gap-1">
-            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Relief Amount (%)</span>
-            <input id="new-pt-pct" type="number" min="0" max="100" step="5" value="45" class="rounded border-light-outline-variant bg-light-surface-container-low font-mono text-mono-sm text-light-on-surface" />
-          </label>
+
+        <label class="flex flex-col gap-1">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Type of PT (Modality)</span>
+          <select id="new-pt-type" class="rounded border-light-outline-variant bg-light-surface-container-low font-body text-body-md text-light-on-surface">
+            <option value="McKenzie Extension &amp; Core">McKenzie Extension &amp; Core</option>
+            <option value="Lumbar Stabilization">Lumbar Stabilization</option>
+            <option value="Manual Therapy &amp; Traction">Manual Therapy &amp; Traction</option>
+            <option value="Nerve Gliding / Sciatic Mobility">Nerve Gliding / Sciatic Mobility</option>
+            <option value="Aquatic Therapy">Aquatic Therapy</option>
+            <option value="Dry Needling / Soft Tissue">Dry Needling / Soft Tissue</option>
+            <option value="Other / Home Program">Other / Home Program</option>
+          </select>
+        </label>
+
+        <label class="flex flex-col gap-1">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Visit Date</span>
+          <input id="new-pt-date" type="date" value="2026-12-28" class="w-full rounded border-light-outline-variant bg-light-surface-container-low font-label text-label-sm text-light-on-surface" />
+        </label>
+
+        <div class="relative flex flex-col gap-1">
+          <label for="new-pt-location" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">PT Clinic / Location</label>
+          <input
+            id="new-pt-location"
+            type="text"
+            value="Moss-Magee PT — Center City"
+            onfocus="showLocationList()"
+            oninput="filterLocationList(this.value)"
+            autocomplete="off"
+            class="w-full rounded border-light-outline-variant bg-light-surface-container-low font-body text-body-md text-light-on-surface focus:border-light-secondary focus:ring-1 focus:ring-light-secondary"
+          />
+          <div id="provider-autocomplete" class="hidden absolute left-0 right-0 top-full mt-1 z-20 rounded border border-light-secondary bg-light-surface overflow-hidden">
+            <div class="px-3 py-1.5 bg-light-surface-container-low border-b border-light-outline-variant">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Previous PT Locations</span>
+            </div>
+            <button type="button" onmousedown="pickLocation('Moss-Magee PT — Center City', 'K. Miller, DPT')" class="provider-opt w-full text-left px-3 py-2 hover:bg-light-tertiary-container border-b border-light-outline-variant flex items-center justify-between gap-2">
+              <div class="flex flex-col">
+                <span class="font-label text-label-md text-light-primary">Moss-Magee PT — Center City</span>
+                <span class="font-body text-body-md text-light-on-surface-variant">1513 Race St · Last visit Dec 18</span>
+              </div>
+              <span class="px-2 py-0.5 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm shrink-0">Epic</span>
+            </button>
+            <button type="button" onmousedown="pickLocation('Moss-Magee PT — Chestnut St', 'R. Chen, DPT')" class="provider-opt w-full text-left px-3 py-2 hover:bg-light-tertiary-container border-b border-light-outline-variant flex items-center justify-between gap-2">
+              <div class="flex flex-col">
+                <span class="font-label text-label-md text-light-primary">Moss-Magee PT — Chestnut St</span>
+                <span class="font-body text-body-md text-light-on-surface-variant">833 Chestnut St · Last visit Nov 29</span>
+              </div>
+              <span class="px-2 py-0.5 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm shrink-0">Epic</span>
+            </button>
+            <button type="button" onmousedown="pickLocation('Ivy Rehab — South Philly', 'M. Diaz, DPT')" class="provider-opt w-full text-left px-3 py-2 hover:bg-light-tertiary-container flex items-center justify-between gap-2">
+              <div class="flex flex-col">
+                <span class="font-label text-label-md text-light-primary">Ivy Rehab — South Philly</span>
+                <span class="font-body text-body-md text-light-on-surface-variant">1930 S Broad St · Manual Entry</span>
+              </div>
+              <span class="px-2 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm shrink-0">Recent</span>
+            </button>
+          </div>
         </div>
+
+        <label class="flex flex-col gap-1">
+          <div class="flex items-center justify-between gap-2">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Therapist / Provider</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Optional</span>
+          </div>
+          <input
+            id="new-pt-provider"
+            type="text"
+            value="K. Miller, DPT"
+            placeholder="e.g., K. Miller, DPT"
+            class="w-full rounded border-light-outline-variant bg-light-surface-container-low font-body text-body-md text-light-on-surface"
+          />
+        </label>
+
         <div class="flex flex-col gap-1.5">
-          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Did symptoms improve?</span>
+          <div class="flex items-center justify-between gap-2">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Symptom Relief</span>
+            <span id="new-pt-pct-label" data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums text-light-secondary">45% better</span>
+          </div>
           <div class="grid grid-cols-3 gap-1.5">
             <button type="button" onclick="selectNewOutcome('Improved', this)" class="new-outcome-btn py-1.5 px-2 rounded border border-light-secondary bg-light-secondary text-light-on-secondary font-label text-label-sm">Improved</button>
             <button type="button" onclick="selectNewOutcome('No Change', this)" class="new-outcome-btn py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm">No Change</button>
             <button type="button" onclick="selectNewOutcome('Worse', this)" class="new-outcome-btn py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm">Worse</button>
           </div>
+          <input id="new-pt-pct" type="range" min="0" max="100" step="5" value="45" oninput="document.getElementById('new-pt-pct-label').textContent = this.value + '% better'" class="w-full accent-light-secondary" />
         </div>
+
         <button type="button" onclick="saveNewPtVisit()" class="w-full py-2 px-4 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-tertiary transition-colors duration-state-change">
           Save PT Visit to Chart
         </button>
@@ -108,13 +178,13 @@
           <header class="flex items-center justify-between gap-2">
             <div class="flex flex-col">
               <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary">Visit #6 · McKenzie &amp; Core</span>
-              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant">Dec 18 · Epic Synced</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Dec 18 · Moss-Magee PT · Epic Synced</span>
             </div>
-            <span class="px-2.5 py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm">Improved</span>
+            <span class="px-2.5 py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm shrink-0">Improved</span>
           </header>
           <div class="flex items-center justify-between gap-2 p-2.5 rounded bg-light-surface-container-low border border-light-outline-variant">
             <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Symptom Relief</span>
-            <span class="visit-pct-label font-mono text-mono-md tabular-nums text-light-secondary">40% better</span>
+            <span class="visit-pct-label font-label text-label-lg tabular-nums text-light-secondary">40% better</span>
           </div>
           <div class="flex items-center gap-2">
             <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant shrink-0">Adjust %:</span>
@@ -127,13 +197,13 @@
           <header class="flex items-center justify-between gap-2">
             <div class="flex flex-col">
               <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary">Visit #5 · Traction &amp; Glute Activation</span>
-              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant">Dec 14 · Epic Synced</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Dec 14 · Moss-Magee PT · Epic Synced</span>
             </div>
-            <span class="px-2.5 py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm">Improved</span>
+            <span class="px-2.5 py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm shrink-0">Improved</span>
           </header>
           <div class="flex items-center justify-between gap-2 p-2.5 rounded bg-light-surface-container-low border border-light-outline-variant">
             <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Symptom Relief</span>
-            <span class="visit-pct-label font-mono text-mono-md tabular-nums text-light-secondary">30% better</span>
+            <span class="visit-pct-label font-label text-label-lg tabular-nums text-light-secondary">30% better</span>
           </div>
           <div class="flex items-center gap-2">
             <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant shrink-0">Adjust %:</span>
@@ -146,13 +216,13 @@
           <header class="flex items-center justify-between gap-2">
             <div class="flex flex-col">
               <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-primary">Visit #4 · Lumbar Stabilization</span>
-              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant">Dec 11 · Epic Synced</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Dec 11 · Moss-Magee PT · Epic Synced</span>
             </div>
-            <span class="px-2.5 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm">No Change</span>
+            <span class="px-2.5 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm shrink-0">No Change</span>
           </header>
           <div class="flex items-center justify-between gap-2 p-2.5 rounded bg-light-surface-container-low border border-light-outline-variant">
             <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Symptom Relief</span>
-            <span class="visit-pct-label font-mono text-mono-md tabular-nums text-light-on-surface-variant">0% change</span>
+            <span class="visit-pct-label font-label text-label-lg tabular-nums text-light-on-surface-variant">0% change</span>
           </div>
           <div class="flex items-center gap-2">
             <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant shrink-0">Adjust %:</span>
@@ -167,8 +237,34 @@
   <script>
     let selectedOutcome = 'Improved';
 
+    function showLocationList() {
+      document.getElementById('provider-autocomplete').classList.remove('hidden');
+    }
+
+    function filterLocationList(query) {
+      const q = query.toLowerCase();
+      document.querySelectorAll('#provider-autocomplete .provider-opt').forEach(opt => {
+        opt.style.display = opt.textContent.toLowerCase().includes(q) ? 'flex' : 'none';
+      });
+      showLocationList();
+    }
+
+    function pickLocation(locationVal, providerVal) {
+      document.getElementById('new-pt-location').value = locationVal;
+      if (providerVal) {
+        document.getElementById('new-pt-provider').value = providerVal;
+      }
+      document.getElementById('provider-autocomplete').classList.add('hidden');
+    }
+
+    document.getElementById('new-pt-location').addEventListener('blur', () => {
+      setTimeout(() => document.getElementById('provider-autocomplete').classList.add('hidden'), 150);
+    });
+
     function toggleNewVisitForm() {
-      document.getElementById('new-pt-form').classList.toggle('hidden');
+      const form = document.getElementById('new-pt-form');
+      form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      document.getElementById('new-pt-type').focus();
     }
 
     function selectNewOutcome(outcome, btn) {
@@ -187,7 +283,11 @@
     }
 
     function saveNewPtVisit() {
-      const dateVal = document.getElementById('new-pt-date').value || 'Dec 21';
+      const typeVal = document.getElementById('new-pt-type').value;
+      const dateVal = document.getElementById('new-pt-date').value || '2026-12-28';
+      const locVal = document.getElementById('new-pt-location').value || 'Moss-Magee PT';
+      const providerVal = document.getElementById('new-pt-provider').value.trim();
+      const metaLine = providerVal ? `${dateVal} · ${locVal} · ${providerVal}` : `${dateVal} · ${locVal}`;
       const pctVal = document.getElementById('new-pt-pct').value || '0';
       const list = document.getElementById('pt-visit-list');
       const card = document.createElement('article');
@@ -195,18 +295,17 @@
       card.innerHTML = `
         <header class="flex items-center justify-between gap-2">
           <div class="flex flex-col">
-            <span class="font-label text-label-lg text-light-primary">Visit #7 · Patient Logged</span>
-            <span class="font-mono text-mono-sm tabular-nums text-light-on-surface-variant">${dateVal} · Manual Entry</span>
+            <span class="font-label text-label-lg text-light-primary">Visit #7 · ${typeVal}</span>
+            <span class="font-body text-body-md tabular-nums text-light-on-surface-variant">${metaLine}</span>
           </div>
           <span class="px-2.5 py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm">${selectedOutcome}</span>
         </header>
         <div class="flex items-center justify-between gap-2 p-2.5 rounded bg-light-surface-container-low border border-light-outline-variant">
           <span class="font-body text-body-md text-light-on-surface-variant">Symptom Relief</span>
-          <span class="visit-pct-label font-mono text-mono-md tabular-nums text-light-secondary">${pctVal}% better</span>
+          <span class="visit-pct-label font-label text-label-lg tabular-nums text-light-secondary">${pctVal}% better</span>
         </div>
       `;
       list.insertBefore(card, list.children[1]);
-      toggleNewVisitForm();
     }
   </script>
 </body>
