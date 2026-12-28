@@ -86,7 +86,7 @@ class EpicPatientOidcUserServiceTest extends AbstractWebIntegrationTest {
     @Test
     void proxyLoginKeysSessionOnPatientClaimAndKeepsActorSeparateInAudit() throws IOException {
         String body = new ClassPathResource("fhir/patient-with-mrn.json").getContentAsString(StandardCharsets.UTF_8);
-        WIRE_MOCK.stubFor(get(urlEqualTo("/api/FHIR/R4/Patient/e0w0LEDCYOpLIy6rL5G5kQ3"))
+        WIRE_MOCK.stubFor(get(urlEqualTo("/epic/FHIR/R4/Patient/e0w0LEDCYOpLIy6rL5G5kQ3"))
                 .willReturn(aResponse()
                         .withStatus(200)
                         .withHeader("Content-Type", "application/fhir+json")

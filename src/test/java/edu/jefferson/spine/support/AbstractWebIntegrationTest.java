@@ -3,7 +3,9 @@ package edu.jefferson.spine.support;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
+import edu.jefferson.spine.fhir.DemoFhirSeeder;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -11,18 +13,21 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
 /**
- * Shared cached integration test base using Testcontainers PostgreSQL, WireMock, and
- * {@link MockMvcTester}.
+ * Shared cached integration test base using Testcontainers PostgreSQL, dual-path WireMock
+ * ({@code /epic/FHIR/R4} and {@code /demo/FHIR/R4}), and {@link MockMvcTester}.
  *
  * <p>Avoids per-class {@code @MockitoBean} definitions so a single Spring context is reused across
- * request, repository, and service integration tests while truncating tables before each test.
+ * request, repository, and service integration tests while truncating tables and resetting seeder
+ * state before each test.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
+@TestPropertySource(properties = "spine.demo.auto-seed=false")
 public abstract class AbstractWebIntegrationTest {
 
     protected static final WireMockServer WIRE_MOCK = createAndStartWireMock();
@@ -33,6 +38,9 @@ public abstract class AbstractWebIntegrationTest {
     @Autowired
     protected JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private ObjectProvider<DemoFhirSeeder> demoFhirSeederProvider;
+
     private static WireMockServer createAndStartWireMock() {
         WireMockServer server = new WireMockServer(wireMockConfig().dynamicPort());
         server.start();
@@ -41,7 +49,8 @@ public abstract class AbstractWebIntegrationTest {
 
     @DynamicPropertySource
     static void configureExternalEndpoints(DynamicPropertyRegistry registry) {
-        registry.add("spine.fhir.base-url", () -> WIRE_MOCK.baseUrl() + "/api/FHIR/R4");
+        registry.add("spine.fhir.base-url", () -> WIRE_MOCK.baseUrl() + "/epic/FHIR/R4");
+        registry.add("spine.demo.fhir-base-url", () -> WIRE_MOCK.baseUrl() + "/demo/FHIR/R4");
         registry.add("spine.epic.client-id", () -> "test-epic-client-id");
         registry.add("spine.epic.client-secret", () -> "test-epic-client-secret");
         registry.add("spine.epic.authorization-uri", () -> WIRE_MOCK.baseUrl() + "/oauth2/authorize");
@@ -53,6 +62,7 @@ public abstract class AbstractWebIntegrationTest {
     @BeforeEach
     void resetState() {
         WIRE_MOCK.resetAll();
+        demoFhirSeederProvider.ifAvailable(DemoFhirSeeder::markUnseeded);
         jdbcTemplate.execute(
                 "TRUNCATE TABLE spring_session_attributes, spring_session, audit_events, patients CASCADE");
     }

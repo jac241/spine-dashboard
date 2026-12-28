@@ -5,11 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 
-import edu.jefferson.spine.fhir.EpicFhirOutpatientGateway;
-import edu.jefferson.spine.fhir.EpicFhirPatientGateway;
-import edu.jefferson.spine.fhir.FhirDataSource;
-import edu.jefferson.spine.fhir.MockFhirOutpatientGateway;
-import edu.jefferson.spine.fhir.MockFhirPatientGateway;
+import edu.jefferson.spine.fhir.DemoFhirSeeder;
+import edu.jefferson.spine.fhir.DemoPersonaFixtures;
+import edu.jefferson.spine.fhir.FhirCallContext;
+import edu.jefferson.spine.fhir.FhirClientFactory;
+import edu.jefferson.spine.fhir.HapiFhirOutpatientGateway;
+import edu.jefferson.spine.fhir.HapiFhirPatientGateway;
 import edu.jefferson.spine.identity.PatientEntity;
 import edu.jefferson.spine.identity.PatientIdentityService;
 import edu.jefferson.spine.identity.PatientRepository;
@@ -29,23 +30,24 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
  * Verifies strict Epic-only deployments when {@code spine.demo.enabled=false}: demo endpoints,
- * login link, demo phase switcher, and mock FHIR gateways are all absent while live Epic OAuth2
- * remains active.
+ * login link, demo phase switcher, and {@link DemoFhirSeeder} are all absent,
+ * {@link FhirClientFactory} rejects {@link FhirCallContext#demo()}, and single HAPI gateways plus
+ * live Epic OAuth2 remain active.
  */
 @TestPropertySource(properties = "spine.demo.enabled=false")
 class DemoModeDisabledTest extends AbstractWebIntegrationTest {
 
     @Autowired
-    private ObjectProvider<MockFhirPatientGateway> mockPatientGatewayProvider;
+    private ObjectProvider<DemoFhirSeeder> demoFhirSeederProvider;
 
     @Autowired
-    private ObjectProvider<MockFhirOutpatientGateway> mockOutpatientGatewayProvider;
+    private ObjectProvider<HapiFhirPatientGateway> patientGatewayProvider;
 
     @Autowired
-    private ObjectProvider<EpicFhirPatientGateway> epicPatientGatewayProvider;
+    private ObjectProvider<HapiFhirOutpatientGateway> outpatientGatewayProvider;
 
     @Autowired
-    private ObjectProvider<EpicFhirOutpatientGateway> epicOutpatientGatewayProvider;
+    private FhirClientFactory fhirClientFactory;
 
     @Autowired
     private PatientRepository patientRepository;
@@ -57,11 +59,10 @@ class DemoModeDisabledTest extends AbstractWebIntegrationTest {
     private OutpatientCareService outpatientCareService;
 
     @Test
-    void disablesMockGatewaysDemoEndpointsLoginLinkAndPhaseSwitcherWhileKeepingEpicActive() throws Exception {
-        assertThat(mockPatientGatewayProvider.getIfAvailable()).isNull();
-        assertThat(mockOutpatientGatewayProvider.getIfAvailable()).isNull();
-        assertThat(epicPatientGatewayProvider.getIfAvailable()).isNotNull();
-        assertThat(epicOutpatientGatewayProvider.getIfAvailable()).isNotNull();
+    void disablesDemoSeederEndpointsLoginLinkAndDemoRoutingWhileKeepingEpicActive() throws Exception {
+        assertThat(demoFhirSeederProvider.getIfAvailable()).isNull();
+        assertThat(patientGatewayProvider.getIfAvailable()).isNotNull();
+        assertThat(outpatientGatewayProvider.getIfAvailable()).isNotNull();
 
         MvcTestResult login = mockMvc.get().uri("/login").exchange();
         assertThat(login).hasStatusOk();
@@ -116,19 +117,22 @@ class DemoModeDisabledTest extends AbstractWebIntegrationTest {
         assertThat(shellDoc.select("[data-demo-phase-switcher]")).isEmpty();
         assertThat(shellDoc.select("[data-sync-pill]").text()).isEqualTo("MyChart Synced");
 
+        assertThatThrownBy(() -> fhirClientFactory.newClient(FhirCallContext.demo()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("spine.demo.enabled=false");
+
         assertThatThrownBy(() -> patientIdentityService.resolveOrProvisionPatient(
-                        MockFhirPatientGateway.MOCK_PATIENT_FHIR_ID,
-                        "",
+                        DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID,
+                        FhirCallContext.demo(),
                         "urn:spine:demo",
                         "mock-patient-elena",
                         null,
-                        SpineUserPrincipal.ROLE_PATIENT,
-                        FhirDataSource.DEMO))
+                        SpineUserPrincipal.ROLE_PATIENT))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("spine.demo.enabled=false");
 
         assertThatThrownBy(() -> outpatientCareService.loadOutpatientDashboard(
-                        MockFhirPatientGateway.MOCK_PATIENT_FHIR_ID, "Elena Vance", "", FhirDataSource.DEMO))
+                        DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID, "Elena Vance", FhirCallContext.demo()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("spine.demo.enabled=false");
     }

@@ -2,7 +2,6 @@ package edu.jefferson.spine.fhir;
 
 import ca.uhn.fhir.context.FhirContext;
 import ca.uhn.fhir.rest.client.api.IGenericClient;
-import ca.uhn.fhir.rest.client.interceptor.BearerTokenAuthInterceptor;
 import ca.uhn.fhir.rest.gclient.DateClientParam;
 import ca.uhn.fhir.rest.gclient.ReferenceClientParam;
 import ca.uhn.fhir.rest.gclient.TokenClientParam;
@@ -10,7 +9,6 @@ import ca.uhn.fhir.rest.server.exceptions.AuthenticationException;
 import ca.uhn.fhir.rest.server.exceptions.BaseServerResponseException;
 import ca.uhn.fhir.rest.server.exceptions.ResourceNotFoundException;
 import ca.uhn.fhir.util.BundleUtil;
-import edu.jefferson.spine.config.FhirProperties;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -40,32 +38,37 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * HAPI FHIR R4 client implementation performing live outpatient reads against Epic.
+ * Single HAPI FHIR R4 client implementation performing outpatient reads against either live Epic or
+ * the loopback demo HAPI FHIR R4 server via {@link FhirClientFactory}.
  *
- * <p><strong>Data Provenance:</strong> Live reads from Epic FHIR R4 API
- * ({@code Appointment}, {@code Practitioner}, {@code PractitionerRole}, {@code Location},
- * {@code ServiceRequest}) using lightweight per-call {@link IGenericClient} instances bound to
- * the caller's server-side OAuth2 bearer token. Logs contain structural counts and HTTP status
- * codes only — never bearer tokens, patient names, MRNs, addresses, phones, or raw payloads.
+ * <p><strong>Data Provenance:</strong> Live reads via FHIR R4 API ({@code Appointment},
+ * {@code Practitioner}, {@code PractitionerRole}, {@code Location}, {@code ServiceRequest}) using
+ * lightweight per-call {@link IGenericClient} instances routed strictly by
+ * {@link FhirCallContext} ({@code spine.fhir.base-url} with bearer token for
+ * {@link FhirDataSource#EPIC}; {@code spine.demo.fhir-base-url} with no {@code Authorization}
+ * header for {@link FhirDataSource#DEMO}). Logs contain structural counts, source enum, timings,
+ * and HTTP status codes only — never bearer tokens, patient names, MRNs, addresses, phones, or raw
+ * payloads.
  */
 @Component
-public class EpicFhirOutpatientGateway implements FhirOutpatientGateway {
+public class HapiFhirOutpatientGateway implements FhirOutpatientGateway {
 
-    private static final Logger log = LoggerFactory.getLogger(EpicFhirOutpatientGateway.class);
+    private static final Logger log = LoggerFactory.getLogger(HapiFhirOutpatientGateway.class);
     private static final List<String> ACTIVE_APPOINTMENT_STATUSES = List.of("booked", "arrived", "checked-in");
 
+    private final FhirClientFactory clientFactory;
     private final FhirContext fhirContext;
-    private final FhirProperties fhirProperties;
 
     /**
-     * Creates the live Epic FHIR R4 outpatient gateway.
+     * Creates the HAPI FHIR R4 outpatient gateway.
      *
-     * @param fhirContext shared thread-safe HAPI FHIR R4 context
-     * @param fhirProperties FHIR base URL and timeout configuration
+     * @param clientFactory factory constructing per-call clients routed by {@link FhirCallContext}
+     * @param fhirContext shared thread-safe HAPI FHIR R4 context used for {@link BundleUtil}
+     *     extraction
      */
-    public EpicFhirOutpatientGateway(FhirContext fhirContext, FhirProperties fhirProperties) {
+    public HapiFhirOutpatientGateway(FhirClientFactory clientFactory, FhirContext fhirContext) {
+        this.clientFactory = clientFactory;
         this.fhirContext = fhirContext;
-        this.fhirProperties = fhirProperties;
     }
 
     /**
@@ -73,9 +76,9 @@ public class EpicFhirOutpatientGateway implements FhirOutpatientGateway {
      */
     @Override
     public List<FhirAppointmentSummary> fetchAppointments(
-            String fhirPatientId, String bearerToken, String serviceCategory, LocalDate fromDate) {
+            String fhirPatientId, FhirCallContext callContext, String serviceCategory, LocalDate fromDate) {
         long startNanos = System.nanoTime();
-        IGenericClient client = newAuthorizedClient(bearerToken);
+        IGenericClient client = clientFactory.newClient(callContext);
         Bundle bundle;
         try {
             bundle = client.search()
@@ -88,13 +91,15 @@ public class EpicFhirOutpatientGateway implements FhirOutpatientGateway {
                     .execute();
         } catch (AuthenticationException ex) {
             log.warn(
-                    "FHIR Appointment search failed: category={}, status=401, durationMs={}",
+                    "FHIR Appointment search failed: source={}, category={}, status=401, durationMs={}",
+                    callContext.dataSource(),
                     serviceCategory,
                     elapsedMs(startNanos));
-            throw new FhirUnauthorizedException("Upstream Epic FHIR Appointment search returned 401", ex);
+            throw new FhirUnauthorizedException("Upstream FHIR Appointment search returned 401", ex);
         } catch (RuntimeException ex) {
             log.warn(
-                    "FHIR Appointment search failed: category={}, {}, durationMs={}",
+                    "FHIR Appointment search failed: source={}, category={}, {}, durationMs={}",
+                    callContext.dataSource(),
                     serviceCategory,
                     failureSummary(ex),
                     elapsedMs(startNanos));
@@ -103,20 +108,21 @@ public class EpicFhirOutpatientGateway implements FhirOutpatientGateway {
 
         List<Appointment> resources = BundleUtil.toListOfResourcesOfType(fhirContext, bundle, Appointment.class);
         log.debug(
-                "FHIR Appointment search completed: category={}, status=200, count={}, durationMs={}",
+                "FHIR Appointment search completed: source={}, category={}, status=200, count={}, durationMs={}",
+                callContext.dataSource(),
                 serviceCategory,
                 resources.size(),
                 elapsedMs(startNanos));
-        return resources.stream().map(EpicFhirOutpatientGateway::mapAppointment).toList();
+        return resources.stream().map(HapiFhirOutpatientGateway::mapAppointment).toList();
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public Optional<FhirPractitionerDetails> fetchPractitioner(String practitionerId, String bearerToken) {
+    public Optional<FhirPractitionerDetails> fetchPractitioner(String practitionerId, FhirCallContext callContext) {
         long startNanos = System.nanoTime();
-        IGenericClient client = newAuthorizedClient(bearerToken);
+        IGenericClient client = clientFactory.newClient(callContext);
         Practitioner practitioner;
         try {
             practitioner = client.read()
@@ -124,18 +130,30 @@ public class EpicFhirOutpatientGateway implements FhirOutpatientGateway {
                     .withId(practitionerId)
                     .execute();
         } catch (AuthenticationException ex) {
-            log.warn("FHIR Practitioner read failed: status=401, durationMs={}", elapsedMs(startNanos));
-            throw new FhirUnauthorizedException("Upstream Epic FHIR Practitioner read returned 401", ex);
+            log.warn(
+                    "FHIR Practitioner read failed: source={}, status=401, durationMs={}",
+                    callContext.dataSource(),
+                    elapsedMs(startNanos));
+            throw new FhirUnauthorizedException("Upstream FHIR Practitioner read returned 401", ex);
         } catch (ResourceNotFoundException ex) {
             log.debug(
-                    "FHIR Practitioner read completed: status=404, found=false, durationMs={}", elapsedMs(startNanos));
+                    "FHIR Practitioner read completed: source={}, status=404, found=false, durationMs={}",
+                    callContext.dataSource(),
+                    elapsedMs(startNanos));
             return Optional.empty();
         } catch (RuntimeException ex) {
-            log.warn("FHIR Practitioner read failed: {}, durationMs={}", failureSummary(ex), elapsedMs(startNanos));
+            log.warn(
+                    "FHIR Practitioner read failed: source={}, {}, durationMs={}",
+                    callContext.dataSource(),
+                    failureSummary(ex),
+                    elapsedMs(startNanos));
             throw ex;
         }
 
-        log.debug("FHIR Practitioner read completed: status=200, found=true, durationMs={}", elapsedMs(startNanos));
+        log.debug(
+                "FHIR Practitioner read completed: source={}, status=200, found=true, durationMs={}",
+                callContext.dataSource(),
+                elapsedMs(startNanos));
         return Optional.of(mapPractitioner(practitionerId, practitioner));
     }
 
@@ -143,9 +161,10 @@ public class EpicFhirOutpatientGateway implements FhirOutpatientGateway {
      * {@inheritDoc}
      */
     @Override
-    public List<FhirPractitionerRoleDetails> fetchPractitionerRoles(String practitionerId, String bearerToken) {
+    public List<FhirPractitionerRoleDetails> fetchPractitionerRoles(
+            String practitionerId, FhirCallContext callContext) {
         long startNanos = System.nanoTime();
-        IGenericClient client = newAuthorizedClient(bearerToken);
+        IGenericClient client = clientFactory.newClient(callContext);
         Bundle bundle;
         try {
             bundle = client.search()
@@ -154,11 +173,15 @@ public class EpicFhirOutpatientGateway implements FhirOutpatientGateway {
                     .returnBundle(Bundle.class)
                     .execute();
         } catch (AuthenticationException ex) {
-            log.warn("FHIR PractitionerRole search failed: status=401, durationMs={}", elapsedMs(startNanos));
-            throw new FhirUnauthorizedException("Upstream Epic FHIR PractitionerRole search returned 401", ex);
+            log.warn(
+                    "FHIR PractitionerRole search failed: source={}, status=401, durationMs={}",
+                    callContext.dataSource(),
+                    elapsedMs(startNanos));
+            throw new FhirUnauthorizedException("Upstream FHIR PractitionerRole search returned 401", ex);
         } catch (RuntimeException ex) {
             log.warn(
-                    "FHIR PractitionerRole search failed: {}, durationMs={}",
+                    "FHIR PractitionerRole search failed: source={}, {}, durationMs={}",
+                    callContext.dataSource(),
                     failureSummary(ex),
                     elapsedMs(startNanos));
             throw ex;
@@ -167,11 +190,12 @@ public class EpicFhirOutpatientGateway implements FhirOutpatientGateway {
         List<PractitionerRole> resources =
                 BundleUtil.toListOfResourcesOfType(fhirContext, bundle, PractitionerRole.class);
         log.debug(
-                "FHIR PractitionerRole search completed: status=200, count={}, durationMs={}",
+                "FHIR PractitionerRole search completed: source={}, status=200, count={}, durationMs={}",
+                callContext.dataSource(),
                 resources.size(),
                 elapsedMs(startNanos));
         return resources.stream()
-                .map(EpicFhirOutpatientGateway::mapPractitionerRole)
+                .map(HapiFhirOutpatientGateway::mapPractitionerRole)
                 .toList();
     }
 
@@ -179,24 +203,37 @@ public class EpicFhirOutpatientGateway implements FhirOutpatientGateway {
      * {@inheritDoc}
      */
     @Override
-    public Optional<FhirLocationDetails> fetchLocation(String locationId, String bearerToken) {
+    public Optional<FhirLocationDetails> fetchLocation(String locationId, FhirCallContext callContext) {
         long startNanos = System.nanoTime();
-        IGenericClient client = newAuthorizedClient(bearerToken);
+        IGenericClient client = clientFactory.newClient(callContext);
         Location location;
         try {
             location = client.read().resource(Location.class).withId(locationId).execute();
         } catch (AuthenticationException ex) {
-            log.warn("FHIR Location read failed: status=401, durationMs={}", elapsedMs(startNanos));
-            throw new FhirUnauthorizedException("Upstream Epic FHIR Location read returned 401", ex);
+            log.warn(
+                    "FHIR Location read failed: source={}, status=401, durationMs={}",
+                    callContext.dataSource(),
+                    elapsedMs(startNanos));
+            throw new FhirUnauthorizedException("Upstream FHIR Location read returned 401", ex);
         } catch (ResourceNotFoundException ex) {
-            log.debug("FHIR Location read completed: status=404, found=false, durationMs={}", elapsedMs(startNanos));
+            log.debug(
+                    "FHIR Location read completed: source={}, status=404, found=false, durationMs={}",
+                    callContext.dataSource(),
+                    elapsedMs(startNanos));
             return Optional.empty();
         } catch (RuntimeException ex) {
-            log.warn("FHIR Location read failed: {}, durationMs={}", failureSummary(ex), elapsedMs(startNanos));
+            log.warn(
+                    "FHIR Location read failed: source={}, {}, durationMs={}",
+                    callContext.dataSource(),
+                    failureSummary(ex),
+                    elapsedMs(startNanos));
             throw ex;
         }
 
-        log.debug("FHIR Location read completed: status=200, found=true, durationMs={}", elapsedMs(startNanos));
+        log.debug(
+                "FHIR Location read completed: source={}, status=200, found=true, durationMs={}",
+                callContext.dataSource(),
+                elapsedMs(startNanos));
         return Optional.of(mapLocation(locationId, location));
     }
 
@@ -204,9 +241,9 @@ public class EpicFhirOutpatientGateway implements FhirOutpatientGateway {
      * {@inheritDoc}
      */
     @Override
-    public List<FhirReferralSummary> fetchActiveReferrals(String fhirPatientId, String bearerToken) {
+    public List<FhirReferralSummary> fetchActiveReferrals(String fhirPatientId, FhirCallContext callContext) {
         long startNanos = System.nanoTime();
-        IGenericClient client = newAuthorizedClient(bearerToken);
+        IGenericClient client = clientFactory.newClient(callContext);
         Bundle bundle;
         try {
             bundle = client.search()
@@ -216,19 +253,27 @@ public class EpicFhirOutpatientGateway implements FhirOutpatientGateway {
                     .returnBundle(Bundle.class)
                     .execute();
         } catch (AuthenticationException ex) {
-            log.warn("FHIR ServiceRequest search failed: status=401, durationMs={}", elapsedMs(startNanos));
-            throw new FhirUnauthorizedException("Upstream Epic FHIR ServiceRequest search returned 401", ex);
+            log.warn(
+                    "FHIR ServiceRequest search failed: source={}, status=401, durationMs={}",
+                    callContext.dataSource(),
+                    elapsedMs(startNanos));
+            throw new FhirUnauthorizedException("Upstream FHIR ServiceRequest search returned 401", ex);
         } catch (RuntimeException ex) {
-            log.warn("FHIR ServiceRequest search failed: {}, durationMs={}", failureSummary(ex), elapsedMs(startNanos));
+            log.warn(
+                    "FHIR ServiceRequest search failed: source={}, {}, durationMs={}",
+                    callContext.dataSource(),
+                    failureSummary(ex),
+                    elapsedMs(startNanos));
             throw ex;
         }
 
         List<ServiceRequest> resources = BundleUtil.toListOfResourcesOfType(fhirContext, bundle, ServiceRequest.class);
         log.debug(
-                "FHIR ServiceRequest search completed: status=200, count={}, durationMs={}",
+                "FHIR ServiceRequest search completed: source={}, status=200, count={}, durationMs={}",
+                callContext.dataSource(),
                 resources.size(),
                 elapsedMs(startNanos));
-        return resources.stream().map(EpicFhirOutpatientGateway::mapReferral).toList();
+        return resources.stream().map(HapiFhirOutpatientGateway::mapReferral).toList();
     }
 
     private static long elapsedMs(long startNanos) {
@@ -240,12 +285,6 @@ public class EpicFhirOutpatientGateway implements FhirOutpatientGateway {
             return "status=" + serverEx.getStatusCode();
         }
         return "error=" + ex.getClass().getSimpleName();
-    }
-
-    private IGenericClient newAuthorizedClient(String bearerToken) {
-        IGenericClient client = fhirContext.newRestfulGenericClient(fhirProperties.baseUrl());
-        client.registerInterceptor(new BearerTokenAuthInterceptor(bearerToken));
-        return client;
     }
 
     private static FhirAppointmentSummary mapAppointment(Appointment appointment) {
@@ -375,7 +414,7 @@ public class EpicFhirOutpatientGateway implements FhirOutpatientGateway {
             Address address = location.getAddress();
             List<String> lines = address.getLine().stream()
                     .map(StringType::getValue)
-                    .map(EpicFhirOutpatientGateway::cleanText)
+                    .map(HapiFhirOutpatientGateway::cleanText)
                     .filter(s -> s != null)
                     .toList();
             if (!lines.isEmpty()) {

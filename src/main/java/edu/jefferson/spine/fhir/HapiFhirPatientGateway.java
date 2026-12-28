@@ -1,8 +1,6 @@
 package edu.jefferson.spine.fhir;
 
-import ca.uhn.fhir.context.FhirContext;
 import ca.uhn.fhir.rest.client.api.IGenericClient;
-import ca.uhn.fhir.rest.client.interceptor.BearerTokenAuthInterceptor;
 import ca.uhn.fhir.rest.server.exceptions.AuthenticationException;
 import ca.uhn.fhir.rest.server.exceptions.BaseServerResponseException;
 import edu.jefferson.spine.config.FhirProperties;
@@ -18,57 +16,73 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * HAPI FHIR R4 client implementation reading {@code Patient} resources live from Epic.
+ * Single HAPI FHIR R4 client implementation reading {@code Patient} resources from either live Epic
+ * or the loopback demo HAPI FHIR R4 server via {@link FhirClientFactory}.
  *
- * <p><strong>Data Provenance:</strong> Live read from Epic FHIR R4 API
- * ({@code GET {spine.fhir.base-url}/Patient/{id}}) using a lightweight per-request
- * {@link IGenericClient} bound to the user's server-side bearer token. Logs contain structural
- * status codes, boolean flags, and timings only — never bearer tokens, patient IDs, names, MRNs,
- * or raw payloads.
+ * <p><strong>Data Provenance:</strong> Live read via {@code GET /Patient/{id}} against
+ * {@code spine.fhir.base-url} (with bearer token) for {@link FhirDataSource#EPIC} or
+ * {@code spine.demo.fhir-base-url} (with no {@code Authorization} header) for
+ * {@link FhirDataSource#DEMO}. Logs contain structural status codes, source enum, boolean flags,
+ * and timings only — never bearer tokens, patient IDs, names, MRNs, or raw payloads.
  */
 @Component
-public class EpicFhirPatientGateway implements FhirPatientGateway {
+public class HapiFhirPatientGateway implements FhirPatientGateway {
 
-    private static final Logger log = LoggerFactory.getLogger(EpicFhirPatientGateway.class);
+    private static final Logger log = LoggerFactory.getLogger(HapiFhirPatientGateway.class);
 
-    private final FhirContext fhirContext;
+    private final FhirClientFactory clientFactory;
     private final FhirProperties fhirProperties;
 
-    public EpicFhirPatientGateway(FhirContext fhirContext, FhirProperties fhirProperties) {
-        this.fhirContext = fhirContext;
+    /**
+     * Creates the HAPI FHIR R4 patient gateway.
+     *
+     * @param clientFactory factory constructing per-call clients routed by {@link FhirCallContext}
+     * @param fhirProperties FHIR configuration supplying preferred {@code mrnSystem}
+     */
+    public HapiFhirPatientGateway(FhirClientFactory clientFactory, FhirProperties fhirProperties) {
+        this.clientFactory = clientFactory;
         this.fhirProperties = fhirProperties;
     }
 
     /**
-     * Fetches {@code GET /Patient/{id}} from Epic FHIR R4 and extracts MRN and display name.
+     * Fetches {@code GET /Patient/{id}} from the FHIR R4 server selected by {@code callContext} and
+     * extracts MRN and display name.
      *
      * <p><strong>MRN Resolution:</strong> Matches {@code Patient.identifier} entries carrying
      * {@code type.coding.code == "MR"}, preferring {@code spine.fhir.mrn-system} when configured;
      * otherwise falls back to the first {@code MR} identifier. Returns {@code null} MRN fields if
      * none is present (common on some public sandbox test patients).
      *
-     * <p><strong>Preconditions:</strong> Caller must pass a valid Epic OAuth2 access token scoped
-     * for {@code patient/Patient.read}.
+     * <p><strong>Preconditions:</strong> {@code fhirPatientId} must be non-blank and
+     * {@code callContext} must be resolved from server-side session state.
      *
-     * @param fhirPatientId Epic FHIR {@code Patient.id}
-     * @param bearerToken server-side OAuth2 bearer token
+     * @param fhirPatientId FHIR {@code Patient.id}
+     * @param callContext immutable per-call routing and authorization context
      * @return extracted {@link FhirPatientProfile}
-     * @throws FhirUnauthorizedException when Epic returns HTTP {@code 401 Unauthorized}
+     * @throws FhirUnauthorizedException when upstream FHIR returns HTTP {@code 401 Unauthorized}
+     * @throws IllegalStateException if {@link FhirDataSource#DEMO} is requested when
+     *     {@code spine.demo.enabled=false}
      */
     @Override
-    public FhirPatientProfile fetchPatient(String fhirPatientId, String bearerToken) {
+    public FhirPatientProfile fetchPatient(String fhirPatientId, FhirCallContext callContext) {
         long startNanos = System.nanoTime();
-        IGenericClient client = fhirContext.newRestfulGenericClient(fhirProperties.baseUrl());
-        client.registerInterceptor(new BearerTokenAuthInterceptor(bearerToken));
+        IGenericClient client = clientFactory.newClient(callContext);
         Patient patient;
         try {
             patient =
                     client.read().resource(Patient.class).withId(fhirPatientId).execute();
         } catch (AuthenticationException ex) {
-            log.warn("FHIR Patient read failed: status=401, durationMs={}", elapsedMs(startNanos));
-            throw new FhirUnauthorizedException("Upstream Epic FHIR returned 401 Unauthorized", ex);
+            log.warn(
+                    "FHIR Patient read failed: source={}, status=401, durationMs={}",
+                    callContext.dataSource(),
+                    elapsedMs(startNanos));
+            throw new FhirUnauthorizedException("Upstream FHIR returned 401 Unauthorized", ex);
         } catch (RuntimeException ex) {
-            log.warn("FHIR Patient read failed: {}, durationMs={}", failureSummary(ex), elapsedMs(startNanos));
+            log.warn(
+                    "FHIR Patient read failed: source={}, {}, durationMs={}",
+                    callContext.dataSource(),
+                    failureSummary(ex),
+                    elapsedMs(startNanos));
             throw ex;
         }
 
@@ -77,7 +91,8 @@ public class EpicFhirPatientGateway implements FhirPatientGateway {
         String mrnValue = mrn != null && mrn.hasValue() ? mrn.getValue() : null;
         String displayName = extractDisplayName(patient.getName());
         log.debug(
-                "FHIR Patient read completed: status=200, mrnFound={}, durationMs={}",
+                "FHIR Patient read completed: source={}, status=200, mrnFound={}, durationMs={}",
+                callContext.dataSource(),
                 mrnValue != null,
                 elapsedMs(startNanos));
         return new FhirPatientProfile(fhirPatientId, mrnSystem, mrnValue, displayName);

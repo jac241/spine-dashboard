@@ -121,25 +121,25 @@ class PatientOutpatientRequestTest extends AbstractWebIntegrationTest {
         PersistedEpicSession session =
                 persistEpicSession(patient, "epic-token-full", Instant.now().plusSeconds(600));
 
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Appointment"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Appointment"))
                 .withQueryParam("service-category", equalTo("appointment"))
                 .willReturn(jsonOk(loadFixture("fhir/appointments-clinic-bundle.json"))));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Appointment"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Appointment"))
                 .withQueryParam("service-category", equalTo("surgery"))
                 .willReturn(jsonOk(emptyBundle())));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Practitioner/prac-thorne"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Practitioner/prac-thorne"))
                 .willReturn(jsonOk(loadFixture("fhir/practitioner-thorne.json"))));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/PractitionerRole"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/PractitionerRole"))
                 .withQueryParam("practitioner", equalTo("prac-thorne"))
                 .willReturn(jsonOk(loadFixture("fhir/practitioner-role-thorne-bundle.json"))));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Practitioner/prac-patel"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Practitioner/prac-patel"))
                 .willReturn(aResponse().withStatus(404)));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/PractitionerRole"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/PractitionerRole"))
                 .withQueryParam("practitioner", equalTo("prac-patel"))
                 .willReturn(jsonOk(emptyBundle())));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Location/loc-jefferson-spine"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Location/loc-jefferson-spine"))
                 .willReturn(jsonOk(loadFixture("fhir/location-jefferson-spine.json"))));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Location/loc-virtual-spine"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Location/loc-virtual-spine"))
                 .willReturn(jsonOk(loadFixture("fhir/location-no-address.json"))));
 
         MvcTestResult result = mockMvc.get()
@@ -202,15 +202,15 @@ class PatientOutpatientRequestTest extends AbstractWebIntegrationTest {
         PersistedEpicSession session =
                 persistEpicSession(patient, "epic-token-401", Instant.now().plusSeconds(600));
 
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Appointment"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Appointment"))
                 .withQueryParam("service-category", equalTo("appointment"))
                 .willReturn(jsonOk(loadFixture("fhir/appointments-clinic-bundle.json"))));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Appointment"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Appointment"))
                 .withQueryParam("service-category", equalTo("surgery"))
                 .willReturn(jsonOk(emptyBundle())));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Practitioner/prac-thorne"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Practitioner/prac-thorne"))
                 .willReturn(jsonOk(loadFixture("fhir/practitioner-thorne.json"))));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/PractitionerRole"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/PractitionerRole"))
                 .willReturn(aResponse().withStatus(401)));
 
         assertThat(mockMvc.get()
@@ -230,7 +230,7 @@ class PatientOutpatientRequestTest extends AbstractWebIntegrationTest {
         PersistedEpicSession session =
                 persistEpicSession(patient, "secret-token-xyz", Instant.now().plusSeconds(600));
 
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Appointment"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Appointment"))
                 .willReturn(aResponse().withStatus(500).withBody("INTERNAL_RAW_STACK_TRACE")));
 
         MvcTestResult result = mockMvc.get()
@@ -260,25 +260,25 @@ class PatientOutpatientRequestTest extends AbstractWebIntegrationTest {
         PersistedEpicSession session =
                 persistEpicSession(patient, "epic-token-ok", Instant.now().plusSeconds(600));
 
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Appointment"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Appointment"))
                 .withQueryParam("service-category", equalTo("appointment"))
                 .willReturn(jsonOk(loadFixture("fhir/appointments-clinic-bundle.json"))));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Appointment"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Appointment"))
                 .withQueryParam("service-category", equalTo("surgery"))
                 .willReturn(jsonOk(emptyBundle())));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Practitioner/prac-thorne"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Practitioner/prac-thorne"))
                 .willReturn(jsonOk(loadFixture("fhir/practitioner-thorne.json"))));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/PractitionerRole"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/PractitionerRole"))
                 .withQueryParam("practitioner", equalTo("prac-thorne"))
                 .willReturn(jsonOk(loadFixture("fhir/practitioner-role-thorne-bundle.json"))));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Practitioner/prac-patel"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Practitioner/prac-patel"))
                 .willReturn(aResponse().withStatus(404)));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/PractitionerRole"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/PractitionerRole"))
                 .withQueryParam("practitioner", equalTo("prac-patel"))
                 .willReturn(jsonOk(emptyBundle())));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Location/loc-jefferson-spine"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Location/loc-jefferson-spine"))
                 .willReturn(jsonOk(loadFixture("fhir/location-jefferson-spine.json"))));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Location/loc-virtual-spine"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Location/loc-virtual-spine"))
                 .willReturn(jsonOk(loadFixture("fhir/location-no-address.json"))));
 
         MvcTestResult result = mockMvc.get()
@@ -308,7 +308,7 @@ class PatientOutpatientRequestTest extends AbstractWebIntegrationTest {
                 .doesNotContain("attacker-supplied-other-patient");
 
         // Verified strictly against session principal's fhirPatientId, ignoring query param
-        WIRE_MOCK.verify(getRequestedFor(urlPathEqualTo("/api/FHIR/R4/Appointment"))
+        WIRE_MOCK.verify(getRequestedFor(urlPathEqualTo("/epic/FHIR/R4/Appointment"))
                 .withQueryParam("patient", equalTo(patient.fhirPatientId()))
                 .withQueryParam("service-category", equalTo("appointment")));
     }
@@ -320,8 +320,8 @@ class PatientOutpatientRequestTest extends AbstractWebIntegrationTest {
         PersistedEpicSession session = persistEpicSession(
                 referralPatient, "epic-token-ref", Instant.now().plusSeconds(600));
 
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Appointment")).willReturn(jsonOk(emptyBundle())));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/ServiceRequest"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Appointment")).willReturn(jsonOk(emptyBundle())));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/ServiceRequest"))
                 .willReturn(jsonOk(loadFixture("fhir/service-requests-bundle.json"))));
 
         MvcTestResult refResult = mockMvc.get()
@@ -345,8 +345,8 @@ class PatientOutpatientRequestTest extends AbstractWebIntegrationTest {
 
         // 2. Empty state (no visits, no referrals)
         WIRE_MOCK.resetAll();
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Appointment")).willReturn(jsonOk(emptyBundle())));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/ServiceRequest")).willReturn(jsonOk(emptyBundle())));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Appointment")).willReturn(jsonOk(emptyBundle())));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/ServiceRequest")).willReturn(jsonOk(emptyBundle())));
 
         MvcTestResult emptyResult = mockMvc.get()
                 .uri("/patient/spine-visits")
@@ -363,23 +363,23 @@ class PatientOutpatientRequestTest extends AbstractWebIntegrationTest {
 
         // 3. Scheduled spine surgery triggers Surgery Scheduled banner (cataract ignored)
         WIRE_MOCK.resetAll();
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Appointment"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Appointment"))
                 .withQueryParam("service-category", equalTo("appointment"))
                 .willReturn(jsonOk(emptyBundle())));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Appointment"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Appointment"))
                 .withQueryParam("service-category", equalTo("surgery"))
                 .willReturn(jsonOk(loadFixture("fhir/appointments-surgery-bundle.json"))));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Practitioner/prac-thorne"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Practitioner/prac-thorne"))
                 .willReturn(jsonOk(loadFixture("fhir/practitioner-thorne.json"))));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/PractitionerRole"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/PractitionerRole"))
                 .withQueryParam("practitioner", equalTo("prac-thorne"))
                 .willReturn(jsonOk(loadFixture("fhir/practitioner-role-thorne-bundle.json"))));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Practitioner/prac-eye"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Practitioner/prac-eye"))
                 .willReturn(aResponse().withStatus(404)));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/PractitionerRole"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/PractitionerRole"))
                 .withQueryParam("practitioner", equalTo("prac-eye"))
                 .willReturn(jsonOk(emptyBundle())));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/ServiceRequest")).willReturn(jsonOk(emptyBundle())));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/ServiceRequest")).willReturn(jsonOk(emptyBundle())));
 
         MvcTestResult surgResult = mockMvc.get()
                 .uri("/patient/spine-visits")

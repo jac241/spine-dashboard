@@ -5,12 +5,13 @@ package edu.jefferson.spine.fhir;
  *
  * <p><strong>Data Provenance:</strong> Controls routing strictly from the server-side
  * {@code SpineUserPrincipal.isEpicAuthenticated()} flag — never from client parameters or
- * bearer-token string matching — so live Epic OAuth2 sessions and seeded demo persona sessions run
- * concurrently on the same server instance without cross-talk or thread-local state.
+ * bearer-token string matching — so live Epic OAuth2 sessions and loopback demo HAPI sessions run
+ * concurrently on the same server instance through {@link FhirClientFactory},
+ * {@link HapiFhirPatientGateway}, and {@link HapiFhirOutpatientGateway}.
  */
 public enum FhirDataSource {
-    /** Live Epic FHIR R4 API via {@link EpicFhirPatientGateway} and {@link EpicFhirOutpatientGateway}. */
+    /** Live Epic FHIR R4 API with a server-side OAuth2 bearer token via {@link FhirClientFactory}. */
     EPIC,
-    /** Seeded offline demo fixtures via {@link MockFhirPatientGateway} and {@link MockFhirOutpatientGateway}. */
+    /** Loopback HAPI FHIR R4 demo server with no {@code Authorization} header via {@link FhirClientFactory}. */
     DEMO
 }

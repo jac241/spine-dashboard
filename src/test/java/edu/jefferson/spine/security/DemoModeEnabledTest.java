@@ -1,20 +1,21 @@
 package edu.jefferson.spine.security;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
-import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
-import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
+import static com.github.tomakehurst.wiremock.client.WireMock.absent;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
+import ca.uhn.fhir.context.FhirContext;
 import edu.jefferson.spine.audit.AuditEventEntity;
 import edu.jefferson.spine.audit.AuditEventRepository;
 import edu.jefferson.spine.audit.AuditEventType;
 import edu.jefferson.spine.config.EpicOAuth2Config;
-import edu.jefferson.spine.fhir.MockFhirPatientGateway;
+import edu.jefferson.spine.fhir.DemoPersonaFixtures;
 import edu.jefferson.spine.identity.PatientEntity;
 import edu.jefferson.spine.identity.PatientRepository;
 import edu.jefferson.spine.identity.SpineUserPrincipal;
@@ -24,11 +25,20 @@ import jakarta.servlet.http.Cookie;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
+import org.hl7.fhir.r4.model.CodeableConcept;
+import org.hl7.fhir.r4.model.Coding;
+import org.hl7.fhir.r4.model.HumanName;
+import org.hl7.fhir.r4.model.Identifier;
+import org.hl7.fhir.r4.model.Patient;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,11 +59,13 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
  * Verifies default {@code prod} deployment with {@code spine.demo.enabled=true} runs live Epic
- * SMART OAuth2 and all four demo personas side-by-side on the same server instance with strict
- * per-session FHIR gateway routing.
+ * SMART OAuth2 and all five demo personas side-by-side on the same server instance with dual-path
+ * routing ({@code /epic/FHIR/R4} with bearer token vs. {@code /demo/FHIR/R4} with zero
+ * {@code Authorization} header) and calm outage redirects.
  */
 class DemoModeEnabledTest extends AbstractWebIntegrationTest {
 
+    private static final Pattern STANDALONE_SURGERY = Pattern.compile("\\bsurgery\\b", Pattern.CASE_INSENSITIVE);
     private static final String AUTHORIZED_CLIENTS_ATTR =
             HttpSessionOAuth2AuthorizedClientRepository.class.getName() + ".AUTHORIZED_CLIENTS";
 
@@ -69,8 +81,11 @@ class DemoModeEnabledTest extends AbstractWebIntegrationTest {
     @Autowired
     private ClientRegistrationRepository clientRegistrationRepository;
 
+    @Autowired
+    private FhirContext fhirContext;
+
     @Test
-    void loginLinksToDemoLoginAndDemoLoginShowsAllFourPersonas() throws Exception {
+    void loginLinksToDemoLoginAndDemoLoginShowsAllFivePersonas() throws Exception {
         MvcTestResult login = mockMvc.get().uri("/login").exchange();
         assertThat(login).hasStatusOk();
         Document loginDoc = JsoupAssertions.parseHtml(login.getResponse().getContentAsString());
@@ -85,15 +100,31 @@ class DemoModeEnabledTest extends AbstractWebIntegrationTest {
         assertThat(html)
                 .contains("Elena Vance")
                 .contains("Jordan Ellis")
+                .contains("Robert Chen")
                 .contains("Dr. Marcus Thorne")
                 .contains("Spine Care Coordinator");
         Document demoDoc = JsoupAssertions.parseHtml(html);
         assertThat(demoDoc.select("form[action=/demo/session] input[name=_csrf]"))
-                .hasSize(4);
+                .hasSize(5);
+        assertThat(demoDoc.select("form[action=/demo/session] input[name=persona][value=patient-surgery]"))
+                .hasSize(1);
     }
 
     @Test
-    void allFourPersonasSignInWithCsrfPersistDistinctPatientsAndAuditDemoPersona() {
+    void allFivePersonasSignInWithCsrfPersistDistinctPatientsAndAuditDemoPersona() {
+        stubDemoPatient(
+                DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID,
+                DemoPersonaFixtures.MOCK_PATIENT_MRN,
+                DemoPersonaFixtures.MOCK_PATIENT_NAME);
+        stubDemoPatient(
+                DemoPersonaFixtures.MOCK_UNSCHEDULED_PATIENT_FHIR_ID,
+                DemoPersonaFixtures.MOCK_UNSCHEDULED_PATIENT_MRN,
+                DemoPersonaFixtures.MOCK_UNSCHEDULED_PATIENT_NAME);
+        stubDemoPatient(
+                DemoPersonaFixtures.MOCK_SURGERY_PATIENT_FHIR_ID,
+                DemoPersonaFixtures.MOCK_SURGERY_PATIENT_MRN,
+                DemoPersonaFixtures.MOCK_SURGERY_PATIENT_NAME);
+
         assertThat(mockMvc.post().uri("/demo/session").param("persona", "patient"))
                 .hasStatus(403);
 
@@ -106,6 +137,12 @@ class DemoModeEnabledTest extends AbstractWebIntegrationTest {
         assertThat(mockMvc.post()
                         .uri("/demo/session")
                         .param("persona", "patient-unscheduled")
+                        .with(csrf()))
+                .hasStatus3xxRedirection()
+                .hasRedirectedUrl("/patient");
+        assertThat(mockMvc.post()
+                        .uri("/demo/session")
+                        .param("persona", "patient-surgery")
                         .with(csrf()))
                 .hasStatus3xxRedirection()
                 .hasRedirectedUrl("/patient");
@@ -124,23 +161,57 @@ class DemoModeEnabledTest extends AbstractWebIntegrationTest {
 
         List<AuditEventEntity> loginEvents =
                 auditEventRepository.findByEventTypeOrderByOccurredAtDesc(AuditEventType.LOGIN_SUCCESS);
-        assertThat(loginEvents).hasSize(4);
+        assertThat(loginEvents).hasSize(5);
         assertThat(loginEvents).allSatisfy(event -> {
             Map<String, Object> details = event.getDetails();
             assertThat(details).isNotNull().containsEntry("authMethod", "demo_persona");
         });
 
         List<PatientEntity> patients = patientRepository.findAll();
-        assertThat(patients).hasSize(2);
+        assertThat(patients).hasSize(3);
         assertThat(patients)
                 .extracting(PatientEntity::getFhirPatientId)
                 .containsExactlyInAnyOrder(
-                        MockFhirPatientGateway.MOCK_PATIENT_FHIR_ID,
-                        MockFhirPatientGateway.MOCK_UNSCHEDULED_PATIENT_FHIR_ID);
+                        DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID,
+                        DemoPersonaFixtures.MOCK_UNSCHEDULED_PATIENT_FHIR_ID,
+                        DemoPersonaFixtures.MOCK_SURGERY_PATIENT_FHIR_ID);
         assertThat(patients)
                 .extracting(PatientEntity::getMrnValue)
                 .containsExactlyInAnyOrder(
-                        MockFhirPatientGateway.MOCK_PATIENT_MRN, MockFhirPatientGateway.MOCK_UNSCHEDULED_PATIENT_MRN);
+                        DemoPersonaFixtures.MOCK_PATIENT_MRN,
+                        DemoPersonaFixtures.MOCK_UNSCHEDULED_PATIENT_MRN,
+                        DemoPersonaFixtures.MOCK_SURGERY_PATIENT_MRN);
+
+        WIRE_MOCK.verify(
+                getRequestedFor(urlEqualTo("/demo/FHIR/R4/Patient/" + DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID))
+                        .withHeader("Authorization", absent()));
+        WIRE_MOCK.verify(getRequestedFor(
+                        urlEqualTo("/demo/FHIR/R4/Patient/" + DemoPersonaFixtures.MOCK_UNSCHEDULED_PATIENT_FHIR_ID))
+                .withHeader("Authorization", absent()));
+        WIRE_MOCK.verify(
+                getRequestedFor(urlEqualTo("/demo/FHIR/R4/Patient/" + DemoPersonaFixtures.MOCK_SURGERY_PATIENT_FHIR_ID))
+                        .withHeader("Authorization", absent()));
+    }
+
+    @Test
+    void demoPatientSessionRedirectsCalmlyWhenDemoFhirServerUnavailable() throws Exception {
+        WIRE_MOCK.stubFor(get(urlEqualTo("/demo/FHIR/R4/Patient/" + DemoPersonaFixtures.MOCK_SURGERY_PATIENT_FHIR_ID))
+                .willReturn(aResponse().withStatus(503).withBody("RAW_INTERNAL_ERROR")));
+
+        assertThat(mockMvc.post()
+                        .uri("/demo/session")
+                        .param("persona", "patient-surgery")
+                        .with(csrf()))
+                .hasStatus3xxRedirection()
+                .hasRedirectedUrl("/demo/login?error=demo_fhir_unavailable");
+
+        MvcTestResult errorPage =
+                mockMvc.get().uri("/demo/login?error=demo_fhir_unavailable").exchange();
+        assertThat(errorPage).hasStatusOk();
+        assertThat(errorPage.getResponse().getContentAsString())
+                .contains("The demo FHIR server is still starting or temporarily unreachable.")
+                .doesNotContain("RAW_INTERNAL_ERROR")
+                .doesNotContain("127.0.0.1:8088");
     }
 
     @Test
@@ -155,12 +226,12 @@ class DemoModeEnabledTest extends AbstractWebIntegrationTest {
     }
 
     @Test
-    void sameServerRoutesEpicToWireMockAndDemoPersonasToSeededMockData() throws Exception {
-        // 1. Live Epic session routes to WireMock (FhirDataSource.EPIC)
+    void sameServerRoutesEpicWithBearerTokenAndDemoPersonasWithoutAuthorizationHeader() throws Exception {
+        // 1. Live Epic session routes to /epic/FHIR/R4 with Bearer token
         SpineUserPrincipal epicPatient = persistedEpicPatient("Elena Epic");
         Cookie epicCookie = persistEpicSessionCookie(
                 epicPatient, "epic-live-token", Instant.now().plusSeconds(600));
-        stubEpicOutpatientFixtures();
+        stubOutpatientFixtures("/epic/FHIR/R4");
 
         MvcTestResult epicShell =
                 mockMvc.get().uri("/patient").cookie(epicCookie).exchange();
@@ -178,34 +249,36 @@ class DemoModeEnabledTest extends AbstractWebIntegrationTest {
         assertThat(epicFragment).hasStatusOk();
         Document epicDoc = JsoupAssertions.parseHtml(epicFragment.getResponse().getContentAsString());
         assertThat(epicDoc.select("[data-visit-card]")).hasSize(3);
-        WIRE_MOCK.verify(getRequestedFor(urlPathEqualTo("/api/FHIR/R4/Appointment"))
+        WIRE_MOCK.verify(getRequestedFor(urlPathEqualTo("/epic/FHIR/R4/Appointment"))
+                .withHeader("Authorization", equalTo("Bearer epic-live-token"))
                 .withQueryParam("patient", equalTo(epicPatient.fhirPatientId()))
                 .withQueryParam("service-category", equalTo("appointment")));
 
-        // 2. Demo sessions on the exact same running server make zero WireMock calls
+        // 2. Demo sessions on the exact same running server route strictly to /demo/FHIR/R4 with ZERO Authorization
         WIRE_MOCK.resetAll();
+        stubDemoPatient(
+                DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID,
+                DemoPersonaFixtures.MOCK_PATIENT_MRN,
+                DemoPersonaFixtures.MOCK_PATIENT_NAME);
+        stubDemoPatient(
+                DemoPersonaFixtures.MOCK_UNSCHEDULED_PATIENT_FHIR_ID,
+                DemoPersonaFixtures.MOCK_UNSCHEDULED_PATIENT_MRN,
+                DemoPersonaFixtures.MOCK_UNSCHEDULED_PATIENT_NAME);
+        stubDemoPatient(
+                DemoPersonaFixtures.MOCK_SURGERY_PATIENT_FHIR_ID,
+                DemoPersonaFixtures.MOCK_SURGERY_PATIENT_MRN,
+                DemoPersonaFixtures.MOCK_SURGERY_PATIENT_NAME);
+        stubElenaDemoVisits();
+        stubJordanDemoReferral();
+        stubRobertDemoSurgery();
 
-        MvcTestResult elenaLogin = mockMvc.post()
-                .uri("/demo/session")
-                .param("persona", "patient")
-                .with(csrf())
-                .exchange();
-        assertThat(elenaLogin).hasStatus3xxRedirection().hasRedirectedUrl("/patient");
-        Cookie elenaSessionCookie = elenaLogin.getResponse().getCookie("JSESSIONID");
-        assertThat(elenaSessionCookie).isNotNull();
-
+        // Elena Vance -> Visit Scheduled (zero surgery copy)
+        Cookie elenaSessionCookie = loginDemoPersona("patient");
         MvcTestResult elenaShell =
                 mockMvc.get().uri("/patient").cookie(elenaSessionCookie).exchange();
         assertThat(elenaShell).hasStatusOk();
         Document shellDoc = JsoupAssertions.parseHtml(elenaShell.getResponse().getContentAsString());
         assertThat(shellDoc.select("[data-sync-pill]").text()).isEqualTo("Demo Mode");
-        assertThat(shellDoc.select("[data-demo-phase-switcher]")).hasSize(1);
-        assertThat(shellDoc.select("[data-demo-phase-switcher]").text())
-                .contains("Outpatient")
-                .contains("Pre-Op")
-                .contains("Post-Op")
-                .contains("Soon")
-                .doesNotContainIgnoringCase("surgery");
         assertThat(shellDoc.select("[data-coming-soon-card]")).hasSize(3);
 
         MvcTestResult elenaFragment = mockMvc.get()
@@ -229,15 +302,8 @@ class DemoModeEnabledTest extends AbstractWebIntegrationTest {
                 .contains("PreCheck-In available in MyChart")
                 .doesNotContainIgnoringCase("surgery");
 
-        MvcTestResult jordanLogin = mockMvc.post()
-                .uri("/demo/session")
-                .param("persona", "patient-unscheduled")
-                .with(csrf())
-                .exchange();
-        assertThat(jordanLogin).hasStatus3xxRedirection().hasRedirectedUrl("/patient");
-        Cookie jordanSessionCookie = jordanLogin.getResponse().getCookie("JSESSIONID");
-        assertThat(jordanSessionCookie).isNotNull();
-
+        // Jordan Ellis -> Ready to Schedule
+        Cookie jordanSessionCookie = loginDemoPersona("patient-unscheduled");
         MvcTestResult jordanFragment = mockMvc.get()
                 .uri("/patient/spine-visits")
                 .header("HX-Request", "true")
@@ -250,37 +316,223 @@ class DemoModeEnabledTest extends AbstractWebIntegrationTest {
                 .isEqualTo("true");
         assertThat(jordanDoc.select("[data-visit-card]")).isEmpty();
         assertThat(jordanDoc.select("[data-referral-card]")).hasSize(1);
+        assertThat(jordanDoc.select("[data-status-banner]").text()).doesNotContainIgnoringCase("surgery");
         assertThat(jordanHtml)
                 .contains("Ready to Schedule")
                 .contains("Active Spine Referral on File")
+                .contains("Neurosurgery Spine Consultation")
                 .contains("Call to Schedule")
                 .contains("1-800-JEFF-NOW")
                 .contains("tel:18005333669")
-                .doesNotContainIgnoringCase("surgery");
+                .doesNotContain("Moss-Magee")
+                .doesNotContainPattern(STANDALONE_SURGERY);
 
-        WIRE_MOCK.verify(0, anyRequestedFor(anyUrl()));
+        // Robert Chen -> Surgery Scheduled
+        Cookie robertSessionCookie = loginDemoPersona("patient-surgery");
+        MvcTestResult robertFragment = mockMvc.get()
+                .uri("/patient/spine-visits")
+                .header("HX-Request", "true")
+                .cookie(robertSessionCookie)
+                .exchange();
+        assertThat(robertFragment).hasStatusOk();
+        String robertHtml = robertFragment.getResponse().getContentAsString();
+        assertThat(robertHtml).contains("Surgery Scheduled");
+
+        WIRE_MOCK.verify(getRequestedFor(urlPathEqualTo("/demo/FHIR/R4/Appointment"))
+                .withQueryParam("patient", equalTo(DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID))
+                .withHeader("Authorization", absent()));
+        WIRE_MOCK.verify(getRequestedFor(urlPathEqualTo("/demo/FHIR/R4/ServiceRequest"))
+                .withQueryParam("patient", equalTo(DemoPersonaFixtures.MOCK_UNSCHEDULED_PATIENT_FHIR_ID))
+                .withHeader("Authorization", absent()));
+        WIRE_MOCK.verify(getRequestedFor(urlPathEqualTo("/demo/FHIR/R4/Appointment"))
+                .withQueryParam("patient", equalTo(DemoPersonaFixtures.MOCK_SURGERY_PATIENT_FHIR_ID))
+                .withQueryParam("service-category", equalTo("surgery"))
+                .withHeader("Authorization", absent()));
+        WIRE_MOCK.verify(0, getRequestedFor(urlPathEqualTo("/epic/FHIR/R4/Appointment")));
     }
 
-    private void stubEpicOutpatientFixtures() throws IOException {
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Appointment"))
+    private Cookie loginDemoPersona(String persona) {
+        MvcTestResult login = mockMvc.post()
+                .uri("/demo/session")
+                .param("persona", persona)
+                .with(csrf())
+                .exchange();
+        assertThat(login).hasStatus3xxRedirection().hasRedirectedUrl("/patient");
+        Cookie cookie = login.getResponse().getCookie("JSESSIONID");
+        assertThat(cookie).isNotNull();
+        return cookie;
+    }
+
+    private void stubDemoPatient(String id, String mrn, String displayName) {
+        Patient patient = new Patient();
+        patient.setId(id);
+        patient.addIdentifier(new Identifier()
+                .setSystem(DemoPersonaFixtures.MOCK_MRN_SYSTEM)
+                .setValue(mrn)
+                .setType(new CodeableConcept()
+                        .addCoding(new Coding(
+                                "http://terminology.hl7.org/CodeSystem/v2-0203", "MR", "Medical Record Number"))));
+        patient.addName(new HumanName().setUse(HumanName.NameUse.OFFICIAL).setText(displayName));
+        WIRE_MOCK.stubFor(get(urlEqualTo("/demo/FHIR/R4/Patient/" + id))
+                .willReturn(jsonOk(fhirContext.newJsonParser().encodeResourceToString(patient))));
+    }
+
+    private void stubElenaDemoVisits() throws IOException {
+        LocalDate base = LocalDate.now(ZoneId.of("America/New_York"));
+        String d1 = ZonedDateTime.of(base.plusDays(5), java.time.LocalTime.of(10, 30), ZoneId.of("America/New_York"))
+                .toInstant()
+                .toString();
+        String d1End = ZonedDateTime.of(base.plusDays(5), java.time.LocalTime.of(11, 0), ZoneId.of("America/New_York"))
+                .toInstant()
+                .toString();
+        String d2 = ZonedDateTime.of(base.plusDays(14), java.time.LocalTime.of(14, 0), ZoneId.of("America/New_York"))
+                .toInstant()
+                .toString();
+        String d2End =
+                ZonedDateTime.of(base.plusDays(14), java.time.LocalTime.of(14, 30), ZoneId.of("America/New_York"))
+                        .toInstant()
+                        .toString();
+
+        String clinicBundle = """
+                {
+                  "resourceType": "Bundle",
+                  "type": "searchset",
+                  "entry": [
+                    {
+                      "resource": {
+                        "resourceType": "Appointment",
+                        "id": "mock-appt-elena-md",
+                        "status": "booked",
+                        "serviceCategory": [{"coding": [{"system": "http://terminology.hl7.org/CodeSystem/service-category", "code": "appointment"}]}],
+                        "serviceType": [{"text": "Spine Consultation"}],
+                        "specialty": [{"text": "Orthopedic Spine"}],
+                        "description": "Follow-up & imaging review",
+                        "start": "%s",
+                        "end": "%s",
+                        "participant": [
+                          {"actor": {"reference": "Patient/mock-elena-vance"}, "status": "accepted"},
+                          {"actor": {"reference": "Practitioner/mock-prac-thorne", "display": "Dr. Marcus Thorne, MD"}, "status": "accepted"},
+                          {"actor": {"reference": "Location/mock-loc-jefferson-spine", "display": "Jefferson Spine Clinic"}, "status": "accepted"}
+                        ]
+                      }
+                    },
+                    {
+                      "resource": {
+                        "resourceType": "Appointment",
+                        "id": "mock-appt-elena-pa",
+                        "status": "booked",
+                        "serviceCategory": [{"coding": [{"system": "http://terminology.hl7.org/CodeSystem/service-category", "code": "appointment"}]}],
+                        "serviceType": [{"text": "Spine Telehealth Follow-Up"}],
+                        "specialty": [{"text": "Orthopedic Spine"}],
+                        "appointmentType": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/v2-0276", "code": "VIDEO", "display": "Video Visit"}]},
+                        "description": "Care plan & recovery check-in",
+                        "start": "%s",
+                        "end": "%s",
+                        "participant": [
+                          {"actor": {"reference": "Patient/mock-elena-vance"}, "status": "accepted"},
+                          {"actor": {"reference": "Practitioner/mock-prac-patel", "display": "Maya Patel, PA-C"}, "status": "accepted"},
+                          {"actor": {"reference": "Location/mock-loc-jefferson-video", "display": "Jefferson Video Visit — Spine"}, "status": "accepted"}
+                        ]
+                      }
+                    }
+                  ]
+                }
+                """.formatted(d1, d1End, d2, d2End);
+
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/demo/FHIR/R4/Appointment"))
+                .withQueryParam("patient", equalTo(DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID))
                 .withQueryParam("service-category", equalTo("appointment"))
-                .willReturn(jsonOk(loadFixture("fhir/appointments-clinic-bundle.json"))));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Appointment"))
+                .willReturn(jsonOk(clinicBundle)));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/demo/FHIR/R4/Appointment"))
+                .withQueryParam("patient", equalTo(DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID))
                 .withQueryParam("service-category", equalTo("surgery"))
                 .willReturn(jsonOk("{\"resourceType\":\"Bundle\",\"type\":\"searchset\",\"entry\":[]}")));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Practitioner/prac-thorne"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/demo/FHIR/R4/Practitioner/mock-prac-thorne"))
                 .willReturn(jsonOk(loadFixture("fhir/practitioner-thorne.json"))));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/PractitionerRole"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/demo/FHIR/R4/PractitionerRole"))
+                .withQueryParam("practitioner", equalTo("mock-prac-thorne"))
+                .willReturn(jsonOk("""
+                        {
+                          "resourceType": "Bundle",
+                          "type": "searchset",
+                          "entry": [
+                            {
+                              "resource": {
+                                "resourceType": "PractitionerRole",
+                                "id": "mock-role-thorne",
+                                "practitioner": {"reference": "Practitioner/mock-prac-thorne"},
+                                "code": [{"text": "Attending Spine Surgeon"}],
+                                "specialty": [{"text": "Orthopedic Spine"}],
+                                "location": [{"reference": "Location/mock-loc-jefferson-spine", "display": "Jefferson Spine Clinic"}]
+                              }
+                            }
+                          ]
+                        }
+                        """)));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/demo/FHIR/R4/Practitioner/mock-prac-patel"))
+                .willReturn(aResponse().withStatus(404)));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/demo/FHIR/R4/PractitionerRole"))
+                .withQueryParam("practitioner", equalTo("mock-prac-patel"))
+                .willReturn(jsonOk("{\"resourceType\":\"Bundle\",\"type\":\"searchset\",\"entry\":[]}")));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/demo/FHIR/R4/Location/mock-loc-jefferson-spine"))
+                .willReturn(jsonOk(loadFixture("fhir/location-jefferson-spine.json"))));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/demo/FHIR/R4/Location/mock-loc-jefferson-video"))
+                .willReturn(jsonOk(loadFixture("fhir/location-no-address.json"))));
+    }
+
+    private void stubJordanDemoReferral() throws IOException {
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/demo/FHIR/R4/Appointment"))
+                .withQueryParam("patient", equalTo(DemoPersonaFixtures.MOCK_UNSCHEDULED_PATIENT_FHIR_ID))
+                .willReturn(jsonOk("{\"resourceType\":\"Bundle\",\"type\":\"searchset\",\"entry\":[]}")));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/demo/FHIR/R4/ServiceRequest"))
+                .withQueryParam("patient", equalTo(DemoPersonaFixtures.MOCK_UNSCHEDULED_PATIENT_FHIR_ID))
+                .willReturn(jsonOk(loadFixture("fhir/service-requests-bundle.json"))));
+    }
+
+    private void stubRobertDemoSurgery() throws IOException {
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/demo/FHIR/R4/Appointment"))
+                .withQueryParam("patient", equalTo(DemoPersonaFixtures.MOCK_SURGERY_PATIENT_FHIR_ID))
+                .withQueryParam("service-category", equalTo("appointment"))
+                .willReturn(jsonOk("{\"resourceType\":\"Bundle\",\"type\":\"searchset\",\"entry\":[]}")));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/demo/FHIR/R4/Appointment"))
+                .withQueryParam("patient", equalTo(DemoPersonaFixtures.MOCK_SURGERY_PATIENT_FHIR_ID))
+                .withQueryParam("service-category", equalTo("surgery"))
+                .willReturn(jsonOk(loadFixture("fhir/appointments-surgery-bundle.json"))));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/demo/FHIR/R4/Practitioner/prac-thorne"))
+                .willReturn(jsonOk(loadFixture("fhir/practitioner-thorne.json"))));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/demo/FHIR/R4/PractitionerRole"))
                 .withQueryParam("practitioner", equalTo("prac-thorne"))
                 .willReturn(jsonOk(loadFixture("fhir/practitioner-role-thorne-bundle.json"))));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Practitioner/prac-patel"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/demo/FHIR/R4/Practitioner/prac-eye"))
                 .willReturn(aResponse().withStatus(404)));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/PractitionerRole"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/demo/FHIR/R4/PractitionerRole"))
+                .withQueryParam("practitioner", equalTo("prac-eye"))
+                .willReturn(jsonOk("{\"resourceType\":\"Bundle\",\"type\":\"searchset\",\"entry\":[]}")));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/demo/FHIR/R4/ServiceRequest"))
+                .withQueryParam("patient", equalTo(DemoPersonaFixtures.MOCK_SURGERY_PATIENT_FHIR_ID))
+                .willReturn(jsonOk("{\"resourceType\":\"Bundle\",\"type\":\"searchset\",\"entry\":[]}")));
+    }
+
+    private void stubOutpatientFixtures(String basePath) throws IOException {
+        WIRE_MOCK.stubFor(get(urlPathEqualTo(basePath + "/Appointment"))
+                .withQueryParam("service-category", equalTo("appointment"))
+                .willReturn(jsonOk(loadFixture("fhir/appointments-clinic-bundle.json"))));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo(basePath + "/Appointment"))
+                .withQueryParam("service-category", equalTo("surgery"))
+                .willReturn(jsonOk("{\"resourceType\":\"Bundle\",\"type\":\"searchset\",\"entry\":[]}")));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo(basePath + "/Practitioner/prac-thorne"))
+                .willReturn(jsonOk(loadFixture("fhir/practitioner-thorne.json"))));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo(basePath + "/PractitionerRole"))
+                .withQueryParam("practitioner", equalTo("prac-thorne"))
+                .willReturn(jsonOk(loadFixture("fhir/practitioner-role-thorne-bundle.json"))));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo(basePath + "/Practitioner/prac-patel"))
+                .willReturn(aResponse().withStatus(404)));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo(basePath + "/PractitionerRole"))
                 .withQueryParam("practitioner", equalTo("prac-patel"))
                 .willReturn(jsonOk("{\"resourceType\":\"Bundle\",\"type\":\"searchset\",\"entry\":[]}")));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Location/loc-jefferson-spine"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo(basePath + "/Location/loc-jefferson-spine"))
                 .willReturn(jsonOk(loadFixture("fhir/location-jefferson-spine.json"))));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Location/loc-virtual-spine"))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo(basePath + "/Location/loc-virtual-spine"))
                 .willReturn(jsonOk(loadFixture("fhir/location-no-address.json"))));
     }
 

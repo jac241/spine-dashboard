@@ -1,14 +1,20 @@
 package edu.jefferson.spine.security;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
+import edu.jefferson.spine.fhir.DemoPersonaFixtures;
 import edu.jefferson.spine.support.AbstractWebIntegrationTest;
 import edu.jefferson.spine.support.JsoupAssertions;
+import java.nio.charset.StandardCharsets;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
@@ -45,6 +51,14 @@ class DevProfileRuntimeTest extends AbstractWebIntegrationTest {
                 .contains("wix-madefor-display");
 
         assertThat(mockMvc.get().uri("/fonts/wix-madefor-display-600.woff2")).hasStatusOk();
+
+        String patientJson =
+                new ClassPathResource("fhir/patient-with-mrn.json").getContentAsString(StandardCharsets.UTF_8);
+        WIRE_MOCK.stubFor(get(urlEqualTo("/demo/FHIR/R4/Patient/" + DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/fhir+json")
+                        .withBody(patientJson)));
 
         MvcTestResult demoLogin = mockMvc.post()
                 .uri("/demo/session")

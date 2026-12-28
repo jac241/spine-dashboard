@@ -2,7 +2,7 @@ package edu.jefferson.spine.web;
 
 import edu.jefferson.spine.config.EpicOAuth2Config;
 import edu.jefferson.spine.config.UiProperties;
-import edu.jefferson.spine.fhir.FhirDataSource;
+import edu.jefferson.spine.fhir.FhirCallContext;
 import edu.jefferson.spine.fhir.FhirUnauthorizedException;
 import edu.jefferson.spine.identity.SpineUserPrincipal;
 import edu.jefferson.spine.outpatient.OutpatientCareService;
@@ -30,13 +30,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
  * ({@code GET /patient/spine-visits}).
  *
  * <p><strong>Data Provenance:</strong> Resolves patient identity strictly from the server-side
- * {@link SpineUserPrincipal} (never from client-supplied query or path parameters). Derives
- * {@link FhirDataSource} strictly from {@link SpineUserPrincipal#isEpicAuthenticated()} and reads
- * live Epic FHIR R4 (or seeded demo fixtures when {@code spine.demo.enabled=true}) via
- * {@link OutpatientCareService}. Returns the HTMX fragment (with an out-of-band
- * {@code #patient-status-banner} swap) when {@code HX-Request: true} is present, or a full
- * progressively enhanced page inside {@code layout/patient.jte} for direct browser and
- * {@code <noscript>} navigation.
+ * {@link SpineUserPrincipal} (never from client-supplied query or path parameters). Builds
+ * {@link FhirCallContext} strictly from {@link SpineUserPrincipal#isEpicAuthenticated()} and reads
+ * live Epic FHIR R4 (or the seeded loopback HAPI FHIR R4 demo server when
+ * {@code spine.demo.enabled=true}) via {@link OutpatientCareService}. Returns the HTMX fragment
+ * (with an out-of-band {@code #patient-status-banner} swap) when {@code HX-Request: true} is
+ * present, or a full progressively enhanced page inside {@code layout/patient.jte} for direct
+ * browser and {@code <noscript>} navigation.
  */
 @Controller
 @RequestMapping("/patient/spine-visits")
@@ -99,11 +99,12 @@ public class PatientSpineVisitsController {
             throw new FhirUnauthorizedException("Authenticated patient session lacks patient identifier");
         }
 
-        FhirDataSource dataSource = principal.isEpicAuthenticated() ? FhirDataSource.EPIC : FhirDataSource.DEMO;
-        String bearerToken = resolveBearerToken(dataSource, authentication, request);
+        FhirCallContext callContext = principal.isEpicAuthenticated()
+                ? FhirCallContext.epic(resolveEpicBearerToken(authentication, request))
+                : FhirCallContext.demo();
         try {
-            OutpatientDashboardView dashboard = outpatientCareService.loadOutpatientDashboard(
-                    fhirPatientId, principal.displayName(), bearerToken, dataSource);
+            OutpatientDashboardView dashboard =
+                    outpatientCareService.loadOutpatientDashboard(fhirPatientId, principal.displayName(), callContext);
             model.addAttribute("dashboard", dashboard);
             model.addAttribute("loadError", false);
         } catch (OutpatientDataUnavailableException ex) {
@@ -113,12 +114,7 @@ public class PatientSpineVisitsController {
         return htmxRequest ? "patient/spineVisits/fragment" : "patient/spineVisits/index";
     }
 
-    private String resolveBearerToken(
-            FhirDataSource dataSource, Authentication authentication, HttpServletRequest request) {
-        if (dataSource == FhirDataSource.DEMO) {
-            return "";
-        }
-
+    private String resolveEpicBearerToken(Authentication authentication, HttpServletRequest request) {
         OAuth2AuthorizedClientRepository clientRepository = authorizedClientRepositoryProvider.getIfAvailable();
         if (clientRepository == null) {
             throw new FhirUnauthorizedException("Server-side OAuth2 token store unavailable");

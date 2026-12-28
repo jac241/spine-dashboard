@@ -7,7 +7,7 @@ Establishes the runnable Spring Boot 4.2.1 / Java 25 Maven application with JTE 
 ## Requirements
 
 ### Requirement: Runnable Spring Boot Maven Foundation
-The system SHALL build and run as a Maven-managed Spring Boot `4.2.1` web application on Java 27 with `--enable-preview` (enabling JEP 533 `StructuredTaskScope`) via `./mvnw`, passing `--enable-preview` consistently across `maven-compiler-plugin`, `maven-surefire-plugin`, `maven-javadoc-plugin`, and `spring-boot-maven-plugin`. It SHALL render HTML with locally hosted HTMX, external vanilla JS (`/js/app.js`), and self-hosted fonts/icons with zero external runtime CDN dependencies, expose `/actuator/health`, and manage local PostgreSQL via Docker Compose integration.
+The system SHALL build and run as a Maven-managed Spring Boot `4.2.1` web application on Java 27 with `--enable-preview` (enabling JEP 533 `StructuredTaskScope`) via `./mvnw`, passing `--enable-preview` consistently across `maven-compiler-plugin`, `maven-surefire-plugin`, `maven-javadoc-plugin`, and `spring-boot-maven-plugin`. It SHALL render HTML with locally hosted HTMX, external vanilla JS (`/js/app.js`), and self-hosted fonts/icons with zero external runtime CDN dependencies, expose `/actuator/health`, and define local PostgreSQL plus the loopback-only `hapi-fhir` R4 demo sidecar (marked `org.springframework.boot.ignore=true`) in `compose.yaml` so Spring Boot boots immediately without waiting on HAPI.
 
 #### Scenario: Clean build and health check
 - **WHEN** a developer runs `./mvnw verify` on Java 27 with Docker available
@@ -18,7 +18,7 @@ The system SHALL build and run as a Maven-managed Spring Boot `4.2.1` web applic
 - **THEN** the HTML references only application-served stylesheet, font, and script paths (`/css/...`, `/fonts/...`, `/js/...`) with no references to `cdn.tailwindcss.com`, `fonts.googleapis.com`, or `unpkg.com`
 
 ### Requirement: JTE Precompilation, Dev Reload, and Typed Global Page Context
-The application SHALL render views using JTE (`src/main/jte/**/*.jte`) with precompilation enabled by default for builds, tests, and `prod`, and runtime development reload enabled under `dev`. A global controller advice SHALL expose a typed `PageContext` containing localization lookup, CSRF token access, asset URL resolution, and the nullable current user, alongside reusable form CSRF and validation helpers.
+The application SHALL render views using JTE (`src/main/jte/**/*.jte`) with precompilation enabled by default for builds, tests, and `prod`, and runtime development reload enabled under `dev`. A global controller advice SHALL expose a typed `PageContext` containing localization lookup, CSRF token access, asset URL resolution, the nullable current user, and whether demo mode (`spine.demo.enabled`) is active, alongside reusable form CSRF and validation helpers.
 
 #### Scenario: Precompiled templates enforce compile-time type safety
 - **WHEN** `./mvnw test-compile -Dskip.frontend=true` runs with default (`prod`/test) settings
@@ -30,7 +30,7 @@ The application SHALL render views using JTE (`src/main/jte/**/*.jte`) with prec
 
 #### Scenario: Global page context is available to rendered views
 - **WHEN** a controller renders any JTE view
-- **THEN** the template receives a typed `PageContext` providing localized message lookup, the current CSRF token, fingerprinted asset URL resolution, and the authenticated user principal when signed in
+- **THEN** the template receives a typed `PageContext` providing localized message lookup, the current CSRF token, fingerprinted asset URL resolution, the authenticated user principal when signed in, and the `demoEnabled` flag reflecting `spine.demo.enabled`
 
 ### Requirement: Local Tailwind CSS v3.4 and Self-Hosted Font Pipeline
 The build SHALL use `frontend-maven-plugin` and `package.json` without requiring global Node.js to compile Tailwind CSS v3.4 (scanning `src/main/jte/**/*.jte` and `src/main/resources/static/js/**/*.js`) into `target/classes/static/css/app.css` and copy self-hosted font/icon `.woff2` assets into `target/classes/static/fonts/`. Existing `tailwind.config.js` SHALL remain unmodified, Node tooling SHALL be cached outside `target/`, and `-Dskip.frontend=true` SHALL skip frontend executions.
@@ -48,7 +48,7 @@ The build SHALL use `frontend-maven-plugin` and `package.json` without requiring
 - **THEN** the Maven frontend plugin executions are skipped and Java tests execute immediately
 
 ### Requirement: Simplified Local Dev Watch Loop and IntelliJ Run Configurations
-Local development SHALL run directly on `http://localhost:8085` using a Spring Boot dev server alongside a `tailwindcss --watch` process without a reverse proxy, supporting immediate manual browser refresh after `.jte` or CSS edits. Shareable IntelliJ `.run/` configurations SHALL launch the app (`dev,mock` and `dev,epic` with `--enable-preview` VM parameters), the Tailwind watcher, and a Compound configuration running both together.
+Local development SHALL run directly on `http://localhost:8085` using a Spring Boot dev server alongside a `tailwindcss --watch` process without a reverse proxy, supporting immediate manual browser refresh after `.jte` or CSS edits. Because Epic OAuth2 and Demo personas now run side-by-side on the same server, shareable IntelliJ `.run/` configurations SHALL provide a single `SpineDashboard (dev)` launch (with `--enable-preview` VM parameters), the Tailwind watcher, and a single `Dev + Tailwind` compound configuration running both together.
 
 #### Scenario: Template and CSS edits reflect on localhost:8085 refresh
 - **WHEN** the app runs under `dev` alongside the Tailwind watcher and a `.jte` template or CSS file is saved
@@ -56,7 +56,7 @@ Local development SHALL run directly on `http://localhost:8085` using a Spring B
 
 #### Scenario: One-click IntelliJ compound launch
 - **WHEN** a developer opens the repository in IntelliJ IDEA
-- **THEN** `.run/` contains shareable configurations for the Spring Boot dev server (`SpineDashboard (dev,mock)` and `SpineDashboard (dev,epic)` configured with `--enable-preview` VM parameters), the Tailwind watch command, and a Compound configuration launching app plus watcher together
+- **THEN** `.run/` contains shareable configurations for the single Spring Boot dev server (`SpineDashboard (dev)` configured with `--enable-preview` VM parameters), the Tailwind watch command, and a `Dev + Tailwind` compound configuration launching app plus watcher together
 
 ### Requirement: Production Content-Hash Asset Fingerprinting
 Under default (`prod`) configuration, the application SHALL enable Spring's content-hash resource chain for `/css/**`, `/js/**`, and `/fonts/**`, expose resolved fingerprinted URLs through `PageContext` asset resolution, rewrite relative CSS `url(...)` references to fingerprinted font URLs, and return long-lived public cache headers. Under `dev`, fingerprinting and long-term caching SHALL be disabled.
@@ -70,11 +70,15 @@ Under default (`prod`) configuration, the application SHALL enable Spring's cont
 - **THEN** stylesheet and script links resolve to un-fingerprinted `/css/app.css` and `/js/app.js` without long-lived immutable cache headers
 
 ### Requirement: Cached TDD Integration Test Harness
-The project SHALL provide a shared integration test base using JUnit 5, AssertJ, `MockMvcTester` with Jsoup HTML assertions, Testcontainers PostgreSQL, and WireMock for stubbing external HTTP endpoints. Integration test classes extending the shared base SHALL reuse a single cached application context and reset database state between tests without resetting the context.
+The project SHALL provide a shared integration test base using JUnit 5, AssertJ, `MockMvcTester` with Jsoup HTML assertions, Testcontainers PostgreSQL, and WireMock for stubbing external HTTP endpoints. `AbstractWebIntegrationTest` SHALL route `spine.fhir.base-url` to `WIRE_MOCK` `/epic/FHIR/R4` and `spine.demo.fhir-base-url` to `WIRE_MOCK` `/demo/FHIR/R4` with `spine.demo.auto-seed=false` so default `./mvnw verify` stays fast and verifies real HAPI dual-URL routing without booting a HAPI container. Integration test classes extending the shared base SHALL reuse a single cached application context and reset database state between tests without resetting the context. An opt-in Maven profile (`-Phapi-it`) SHALL execute `@Tag("hapi-container")` end-to-end tests against a real `hapiproject/hapi` Testcontainers container on demand.
 
-#### Scenario: Fast isolated database and HTTP integration tests
-- **WHEN** multiple request and repository integration test classes execute in `./mvnw test`
-- **THEN** they run against a real PostgreSQL container with Flyway migrations applied, stub external Epic HTTP calls via WireMock, reset database tables between tests, and reuse the shared Spring test context
+#### Scenario: Fast isolated database and dual-path WireMock integration tests
+- **WHEN** multiple request and repository integration test classes execute in default `./mvnw verify`
+- **THEN** they run against a real PostgreSQL container with Flyway migrations applied, route `EPIC` and `DEMO` requests to distinct WireMock paths (`/epic/FHIR/R4` vs. `/demo/FHIR/R4`) with `spine.demo.auto-seed=false`, exclude `@Tag("hapi-container")` tests, reset database tables between tests, and reuse the shared Spring test context
+
+#### Scenario: Opt-in HAPI container integration test verifies real JPA search and filtering
+- **WHEN** a developer runs `./mvnw test -Phapi-it` with Docker available
+- **THEN** `HapiFhirContainerIT` (`@Tag("hapi-container")`) boots a real `hapiproject/hapi` R4 Testcontainers container, seeds it via `DemoFhirSeeder`, and verifies end-to-end outpatient reads and live `SpineVisitClassifier` filtering across all three demo patients
 
 ### Requirement: Code Quality, JSpecify Null-Safety, and Architecture Guardrails
 The build SHALL enforce per-package JSpecify `@NullMarked` null-safety via Error Prone and NullAway (`JSpecifyMode=true`, scoped to `edu.jefferson.spine`), Palantir Java Format via Spotless, Javadoc validation via doclint, and architectural rules via ArchUnit. Code standards in `AGENTS.md` SHALL govern Javadoc provenance, `@throws`, and precondition documentation.

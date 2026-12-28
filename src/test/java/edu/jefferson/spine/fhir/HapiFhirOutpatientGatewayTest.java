@@ -1,6 +1,7 @@
 package edu.jefferson.spine.fhir;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.absent;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
@@ -15,6 +16,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.github.tomakehurst.wiremock.WireMockServer;
+import edu.jefferson.spine.config.DemoProperties;
 import edu.jefferson.spine.config.FhirConfig;
 import edu.jefferson.spine.config.FhirProperties;
 import java.io.IOException;
@@ -32,23 +34,26 @@ import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;
 
 /**
- * WireMock contract tests covering all five operations of {@link EpicFhirOutpatientGateway}.
+ * WireMock contract tests covering all five operations of {@link HapiFhirOutpatientGateway} across
+ * both {@link FhirCallContext#epic(String)} and {@link FhirCallContext#demo()}.
  */
-class EpicFhirOutpatientGatewayTest {
+class HapiFhirOutpatientGatewayTest {
 
     private WireMockServer wireMock;
     private FhirContext fhirContext;
-    private FhirProperties properties;
-    private EpicFhirOutpatientGateway gateway;
+    private HapiFhirOutpatientGateway gateway;
 
     @BeforeEach
     void setUp() {
         wireMock = new WireMockServer(wireMockConfig().dynamicPort());
         wireMock.start();
-        properties = new FhirProperties(
-                wireMock.baseUrl() + "/api/FHIR/R4", null, Duration.ofSeconds(5), Duration.ofSeconds(5));
+        FhirProperties properties = new FhirProperties(
+                wireMock.baseUrl() + "/epic/FHIR/R4", null, Duration.ofSeconds(5), Duration.ofSeconds(5));
+        DemoProperties demoProperties =
+                new DemoProperties(true, wireMock.baseUrl() + "/demo/FHIR/R4", false, Duration.ofSeconds(2));
         fhirContext = new FhirConfig().fhirContextR4(properties);
-        gateway = new EpicFhirOutpatientGateway(fhirContext, properties);
+        gateway = new HapiFhirOutpatientGateway(
+                new FhirClientFactory(fhirContext, properties, demoProperties), fhirContext);
     }
 
     @AfterEach
@@ -59,14 +64,14 @@ class EpicFhirOutpatientGatewayTest {
     @Test
     void fetchAppointmentsQueriesCategoryStatusDateAndIgnoresOperationOutcome() throws IOException {
         String body = loadFixture("fhir/appointments-clinic-bundle.json");
-        wireMock.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Appointment"))
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Appointment"))
                 .withQueryParam("patient", equalTo("pat-123"))
                 .withQueryParam("service-category", equalTo("appointment"))
                 .withQueryParam("date", equalTo("ge2027-01-01"))
                 .willReturn(jsonOk(body)));
 
-        List<FhirAppointmentSummary> results =
-                gateway.fetchAppointments("pat-123", "epic-bearer-token", "appointment", LocalDate.of(2027, 1, 1));
+        List<FhirAppointmentSummary> results = gateway.fetchAppointments(
+                "pat-123", FhirCallContext.epic("epic-bearer-token"), "appointment", LocalDate.of(2027, 1, 1));
 
         assertThat(results).hasSize(4);
 
@@ -94,7 +99,7 @@ class EpicFhirOutpatientGatewayTest {
         assertThat(telehealth.virtualIndicator()).isTrue();
         assertThat(telehealth.practitionerId()).isEqualTo("prac-patel");
 
-        wireMock.verify(getRequestedFor(urlPathEqualTo("/api/FHIR/R4/Appointment"))
+        wireMock.verify(getRequestedFor(urlPathEqualTo("/epic/FHIR/R4/Appointment"))
                 .withHeader("Authorization", equalTo("Bearer epic-bearer-token"))
                 .withQueryParam("patient", equalTo("pat-123"))
                 .withQueryParam("service-category", equalTo("appointment"))
@@ -103,57 +108,78 @@ class EpicFhirOutpatientGatewayTest {
     }
 
     @Test
+    void demoContextRoutesToDemoPathWithoutAuthorizationHeader() throws IOException {
+        wireMock.stubFor(get(urlPathEqualTo("/demo/FHIR/R4/Appointment"))
+                .withQueryParam("patient", equalTo(DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID))
+                .withQueryParam("service-category", equalTo("appointment"))
+                .willReturn(jsonOk(loadFixture("fhir/appointments-clinic-bundle.json"))));
+
+        List<FhirAppointmentSummary> results = gateway.fetchAppointments(
+                DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID,
+                FhirCallContext.demo(),
+                "appointment",
+                LocalDate.of(2027, 1, 1));
+
+        assertThat(results).hasSize(4);
+        wireMock.verify(getRequestedFor(urlPathEqualTo("/demo/FHIR/R4/Appointment"))
+                .withHeader("Authorization", absent())
+                .withQueryParam("patient", equalTo(DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID)));
+    }
+
+    @Test
     void fetchAppointmentsSupportsSurgeryCategoryAndPropagates401() throws IOException {
-        wireMock.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Appointment"))
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Appointment"))
                 .withQueryParam("service-category", equalTo("surgery"))
                 .willReturn(jsonOk(loadFixture("fhir/appointments-surgery-bundle.json"))));
 
-        List<FhirAppointmentSummary> surgeries =
-                gateway.fetchAppointments("pat-123", "epic-bearer-token", "surgery", LocalDate.of(2027, 1, 1));
+        List<FhirAppointmentSummary> surgeries = gateway.fetchAppointments(
+                "pat-123", FhirCallContext.epic("epic-bearer-token"), "surgery", LocalDate.of(2027, 1, 1));
         assertThat(surgeries)
                 .extracting(FhirAppointmentSummary::fhirId)
                 .containsExactly("surg-spine-1", "surg-cataract-1");
 
         wireMock.resetAll();
-        wireMock.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Appointment"))
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Appointment"))
                 .willReturn(aResponse().withStatus(401).withHeader("Content-Type", "application/fhir+json")));
 
-        assertThatThrownBy(() ->
-                        gateway.fetchAppointments("pat-123", "expired-token", "appointment", LocalDate.of(2027, 1, 1)))
+        assertThatThrownBy(() -> gateway.fetchAppointments(
+                        "pat-123", FhirCallContext.epic("expired-token"), "appointment", LocalDate.of(2027, 1, 1)))
                 .isInstanceOf(FhirUnauthorizedException.class);
     }
 
     @Test
     void fetchPractitionerExtractsNameAndQualificationsAndMaps404And401() throws IOException {
-        wireMock.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Practitioner/prac-thorne"))
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Practitioner/prac-thorne"))
                 .willReturn(jsonOk(loadFixture("fhir/practitioner-thorne.json"))));
 
-        Optional<FhirPractitionerDetails> details = gateway.fetchPractitioner("prac-thorne", "epic-bearer-token");
+        Optional<FhirPractitionerDetails> details =
+                gateway.fetchPractitioner("prac-thorne", FhirCallContext.epic("epic-bearer-token"));
         assertThat(details).isPresent();
         assertThat(details.get().fhirId()).isEqualTo("prac-thorne");
         assertThat(details.get().displayName()).isEqualTo("Dr. Marcus Thorne, MD");
         assertThat(details.get().qualifications()).contains("MD");
-        wireMock.verify(getRequestedFor(urlPathEqualTo("/api/FHIR/R4/Practitioner/prac-thorne"))
+        wireMock.verify(getRequestedFor(urlPathEqualTo("/epic/FHIR/R4/Practitioner/prac-thorne"))
                 .withHeader("Authorization", equalTo("Bearer epic-bearer-token")));
 
-        wireMock.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Practitioner/missing-prac"))
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Practitioner/missing-prac"))
                 .willReturn(aResponse().withStatus(404).withHeader("Content-Type", "application/fhir+json")));
-        assertThat(gateway.fetchPractitioner("missing-prac", "epic-bearer-token"))
+        assertThat(gateway.fetchPractitioner("missing-prac", FhirCallContext.epic("epic-bearer-token")))
                 .isEmpty();
 
-        wireMock.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Practitioner/unauth-prac"))
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Practitioner/unauth-prac"))
                 .willReturn(aResponse().withStatus(401).withHeader("Content-Type", "application/fhir+json")));
-        assertThatThrownBy(() -> gateway.fetchPractitioner("unauth-prac", "expired-token"))
+        assertThatThrownBy(() -> gateway.fetchPractitioner("unauth-prac", FhirCallContext.epic("expired-token")))
                 .isInstanceOf(FhirUnauthorizedException.class);
     }
 
     @Test
     void fetchPractitionerRolesIgnoresOperationOutcomeAndPropagates401() throws IOException {
-        wireMock.stubFor(get(urlPathEqualTo("/api/FHIR/R4/PractitionerRole"))
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/PractitionerRole"))
                 .withQueryParam("practitioner", equalTo("prac-thorne"))
                 .willReturn(jsonOk(loadFixture("fhir/practitioner-role-thorne-bundle.json"))));
 
-        List<FhirPractitionerRoleDetails> roles = gateway.fetchPractitionerRoles("prac-thorne", "epic-bearer-token");
+        List<FhirPractitionerRoleDetails> roles =
+                gateway.fetchPractitionerRoles("prac-thorne", FhirCallContext.epic("epic-bearer-token"));
         assertThat(roles).hasSize(1);
         assertThat(roles.getFirst().fhirId()).isEqualTo("role-thorne-spine");
         assertThat(roles.getFirst().practitionerId()).isEqualTo("prac-thorne");
@@ -163,24 +189,25 @@ class EpicFhirOutpatientGatewayTest {
         assertThat(roles.getFirst().locationDisplays()).containsExactly("Jefferson Spine Clinic");
 
         wireMock.resetAll();
-        wireMock.stubFor(get(urlPathEqualTo("/api/FHIR/R4/PractitionerRole"))
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/PractitionerRole"))
                 .willReturn(aResponse().withStatus(401).withHeader("Content-Type", "application/fhir+json")));
-        assertThatThrownBy(() -> gateway.fetchPractitionerRoles("prac-thorne", "expired-token"))
+        assertThatThrownBy(() -> gateway.fetchPractitionerRoles("prac-thorne", FhirCallContext.epic("expired-token")))
                 .isInstanceOf(FhirUnauthorizedException.class);
     }
 
     @Test
     void fetchLocationParsesPhysicalAndVirtualLocationsAndMaps404And401() throws IOException {
-        wireMock.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Location/loc-jefferson-spine"))
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Location/loc-jefferson-spine"))
                 .willReturn(jsonOk(loadFixture("fhir/location-jefferson-spine.json"))));
-        wireMock.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Location/loc-virtual-spine"))
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Location/loc-virtual-spine"))
                 .willReturn(jsonOk(loadFixture("fhir/location-no-address.json"))));
-        wireMock.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Location/loc-missing"))
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Location/loc-missing"))
                 .willReturn(aResponse().withStatus(404).withHeader("Content-Type", "application/fhir+json")));
-        wireMock.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Location/loc-unauth"))
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Location/loc-unauth"))
                 .willReturn(aResponse().withStatus(401).withHeader("Content-Type", "application/fhir+json")));
 
-        Optional<FhirLocationDetails> physical = gateway.fetchLocation("loc-jefferson-spine", "epic-bearer-token");
+        Optional<FhirLocationDetails> physical =
+                gateway.fetchLocation("loc-jefferson-spine", FhirCallContext.epic("epic-bearer-token"));
         assertThat(physical).isPresent();
         assertThat(physical.get().name()).isEqualTo("Jefferson Spine Clinic");
         assertThat(physical.get().streetAddress()).isEqualTo("111 S. 11th St, Suite 400");
@@ -188,25 +215,28 @@ class EpicFhirOutpatientGatewayTest {
         assertThat(physical.get().phone()).isEqualTo("215-955-7000");
         assertThat(physical.get().virtualLocation()).isFalse();
 
-        Optional<FhirLocationDetails> virtual = gateway.fetchLocation("loc-virtual-spine", "epic-bearer-token");
+        Optional<FhirLocationDetails> virtual =
+                gateway.fetchLocation("loc-virtual-spine", FhirCallContext.epic("epic-bearer-token"));
         assertThat(virtual).isPresent();
         assertThat(virtual.get().streetAddress()).isNull();
         assertThat(virtual.get().virtualLocation()).isTrue();
         assertThat(virtual.get().phone()).isEqualTo("1-800-533-3669");
 
-        assertThat(gateway.fetchLocation("loc-missing", "epic-bearer-token")).isEmpty();
-        assertThatThrownBy(() -> gateway.fetchLocation("loc-unauth", "expired-token"))
+        assertThat(gateway.fetchLocation("loc-missing", FhirCallContext.epic("epic-bearer-token")))
+                .isEmpty();
+        assertThatThrownBy(() -> gateway.fetchLocation("loc-unauth", FhirCallContext.epic("expired-token")))
                 .isInstanceOf(FhirUnauthorizedException.class);
     }
 
     @Test
     void fetchActiveReferralsParsesFieldsAndPropagates401() throws IOException {
-        wireMock.stubFor(get(urlPathEqualTo("/api/FHIR/R4/ServiceRequest"))
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/ServiceRequest"))
                 .withQueryParam("patient", equalTo("pat-jordan"))
                 .withQueryParam("status", equalTo("active"))
                 .willReturn(jsonOk(loadFixture("fhir/service-requests-bundle.json"))));
 
-        List<FhirReferralSummary> referrals = gateway.fetchActiveReferrals("pat-jordan", "epic-bearer-token");
+        List<FhirReferralSummary> referrals =
+                gateway.fetchActiveReferrals("pat-jordan", FhirCallContext.epic("epic-bearer-token"));
         assertThat(referrals).hasSize(3);
         assertThat(referrals.get(1).fhirId()).isEqualTo("ref-spine-newer");
         assertThat(referrals.get(1).authoredOn()).isEqualTo(Instant.parse("2026-12-15T16:30:00Z"));
@@ -217,15 +247,15 @@ class EpicFhirOutpatientGatewayTest {
         assertThat(referrals.get(1).reasonText()).isEqualTo("Cervical radiculopathy evaluation");
 
         wireMock.resetAll();
-        wireMock.stubFor(get(urlPathEqualTo("/api/FHIR/R4/ServiceRequest"))
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/ServiceRequest"))
                 .willReturn(aResponse().withStatus(401).withHeader("Content-Type", "application/fhir+json")));
-        assertThatThrownBy(() -> gateway.fetchActiveReferrals("pat-jordan", "expired-token"))
+        assertThatThrownBy(() -> gateway.fetchActiveReferrals("pat-jordan", FhirCallContext.epic("expired-token")))
                 .isInstanceOf(FhirUnauthorizedException.class);
     }
 
     @Test
     void logsPhiSafeTimingForSuccessNotFoundAndUnauthorizedOutcomes() throws IOException {
-        Logger logger = (Logger) LoggerFactory.getLogger(EpicFhirOutpatientGateway.class);
+        Logger logger = (Logger) LoggerFactory.getLogger(HapiFhirOutpatientGateway.class);
         @Nullable Level previousLevel = logger.getLevel();
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
         appender.start();
@@ -233,17 +263,17 @@ class EpicFhirOutpatientGatewayTest {
         logger.setLevel(Level.DEBUG);
 
         try {
-            wireMock.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Appointment"))
+            wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Appointment"))
                     .willReturn(jsonOk(loadFixture("fhir/appointments-clinic-bundle.json"))));
-            wireMock.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Practitioner/prac-missing-secret"))
+            wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Practitioner/prac-missing-secret"))
                     .willReturn(aResponse().withStatus(404).withHeader("Content-Type", "application/fhir+json")));
-            wireMock.stubFor(get(urlPathEqualTo("/api/FHIR/R4/Location/loc-unauth-secret"))
+            wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Location/loc-unauth-secret"))
                     .willReturn(aResponse().withStatus(401).withHeader("Content-Type", "application/fhir+json")));
 
-            gateway.fetchAppointments("pat-secret-id", "super-secret-bearer", "appointment", LocalDate.of(2027, 1, 1));
-            assertThat(gateway.fetchPractitioner("prac-missing-secret", "super-secret-bearer"))
-                    .isEmpty();
-            assertThatThrownBy(() -> gateway.fetchLocation("loc-unauth-secret", "super-secret-bearer"))
+            FhirCallContext ctx = FhirCallContext.epic("super-secret-bearer");
+            gateway.fetchAppointments("pat-secret-id", ctx, "appointment", LocalDate.of(2027, 1, 1));
+            assertThat(gateway.fetchPractitioner("prac-missing-secret", ctx)).isEmpty();
+            assertThatThrownBy(() -> gateway.fetchLocation("loc-unauth-secret", ctx))
                     .isInstanceOf(FhirUnauthorizedException.class);
 
             List<String> messages = appender.list.stream()
@@ -251,6 +281,7 @@ class EpicFhirOutpatientGatewayTest {
                     .toList();
             assertThat(messages)
                     .anyMatch(m -> m.contains("FHIR Appointment search completed:")
+                            && m.contains("source=EPIC")
                             && m.contains("status=200")
                             && m.contains("durationMs="))
                     .anyMatch(m -> m.contains("FHIR Practitioner read completed:")
