@@ -22,7 +22,17 @@ import org.springframework.transaction.annotation.Transactional;
 public class AuditService {
 
     private static final Set<String> ALLOWED_DETAIL_KEYS = Set.of(
-            "registrationId", "authMethod", "reasonCode", "requestMethod", "requestPath", "provisioned", "persona");
+            "registrationId",
+            "authMethod",
+            "reasonCode",
+            "requestMethod",
+            "requestPath",
+            "provisioned",
+            "persona",
+            "sessionId",
+            "fhirAppointmentId",
+            "reliefOutcome",
+            "sessionSource");
 
     private final AuditEventRepository auditEventRepository;
 
@@ -35,8 +45,9 @@ public class AuditService {
      *
      * <p><strong>Preconditions:</strong> Keys outside the non-PHI allowlist ({@code registrationId},
      * {@code authMethod}, {@code reasonCode}, {@code requestMethod}, {@code requestPath},
-     * {@code provisioned}, {@code persona}) are dropped automatically to prevent accidental token
-     * or PHI leakage.
+     * {@code provisioned}, {@code persona}, {@code sessionId}, {@code fhirAppointmentId},
+     * {@code reliefOutcome}, {@code sessionSource}) are dropped automatically to prevent accidental
+     * token or PHI leakage.
      *
      * @param eventType event category
      * @param actorIssuer authentication issuer URI, or {@code null}

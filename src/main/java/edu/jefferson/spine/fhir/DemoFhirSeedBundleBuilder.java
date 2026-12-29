@@ -44,7 +44,7 @@ import org.springframework.stereotype.Component;
  * including deliberate non-spine and excluded noise records (Primary Care, Physical Therapy
  * upcoming and completed history, Pain Management, Ophthalmology surgery, cancelled visits, and
  * completed referrals) so Demo Mode exercises live HAPI JPA search, {@code SpineVisitClassifier},
- * and {@code PtVisitClassifier} filtering. Contains zero real PHI and never auto-computes
+ * and {@code PhysicalTherapyVisitClassifier} filtering. Contains zero real PHI and never auto-computes
  * anticoagulant or medication holds.
  */
 @Component

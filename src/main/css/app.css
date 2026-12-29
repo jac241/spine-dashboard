@@ -87,3 +87,20 @@
 .htmx-request.htmx-indicator {
   opacity: 1;
 }
+
+/* Server-action button spinners (CSP-safe: no inline styles) */
+.btn-spinner {
+  display: none;
+}
+
+.htmx-request > .btn-spinner,
+.htmx-request [data-submit-btn] > .btn-spinner,
+.is-submitting > .btn-spinner {
+  display: inline-block;
+}
+
+.htmx-request > .btn-idle-icon,
+.htmx-request [data-submit-btn] > .btn-idle-icon,
+.is-submitting > .btn-idle-icon {
+  display: none;
+}

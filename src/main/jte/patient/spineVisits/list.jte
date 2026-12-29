@@ -21,9 +21,11 @@
             hx-get="/patient/spine-visits"
             hx-target="#spine-visits"
             hx-swap="innerHTML"
-            class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-tertiary transition-colors duration-state-change"
+            hx-disabled-elt="this"
+            class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-tertiary transition-colors duration-state-change disabled:opacity-60 disabled:cursor-not-allowed"
         >
-            <span class="material-symbols-outlined text-body-md" aria-hidden="true">refresh</span>
+            @template.components.buttonSpinner()
+            <span class="material-symbols-outlined text-body-md btn-idle-icon" aria-hidden="true">refresh</span>
             <span>${page.i18n().lookup("patient.outpatient.error.retry")}</span>
         </button>
     </section>

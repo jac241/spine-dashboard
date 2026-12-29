@@ -1,10 +1,14 @@
 package edu.jefferson.spine.fhir;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import ca.uhn.fhir.context.FhirContext;
 import ca.uhn.fhir.rest.client.api.IGenericClient;
 import ca.uhn.fhir.rest.gclient.ReferenceClientParam;
+import edu.jefferson.spine.audit.AuditService;
 import edu.jefferson.spine.config.DemoProperties;
 import edu.jefferson.spine.config.FhirConfig;
 import edu.jefferson.spine.config.FhirProperties;
@@ -15,14 +19,18 @@ import edu.jefferson.spine.outpatient.OutpatientSchedule;
 import edu.jefferson.spine.outpatient.OutpatientStatus;
 import edu.jefferson.spine.outpatient.SpineVisit;
 import edu.jefferson.spine.outpatient.SpineVisitClassifier;
-import edu.jefferson.spine.pt.PhysicalTherapyService;
-import edu.jefferson.spine.pt.PtCompletedPage;
-import edu.jefferson.spine.pt.PtSession;
-import edu.jefferson.spine.pt.PtSessions;
-import edu.jefferson.spine.pt.PtStatus;
-import edu.jefferson.spine.pt.PtVisitClassifier;
+import edu.jefferson.spine.physicaltherapy.PhysicalTherapyCompletedPage;
+import edu.jefferson.spine.physicaltherapy.PhysicalTherapyEpicSessionRatingRepository;
+import edu.jefferson.spine.physicaltherapy.PhysicalTherapyManualSessionRepository;
+import edu.jefferson.spine.physicaltherapy.PhysicalTherapyService;
+import edu.jefferson.spine.physicaltherapy.PhysicalTherapySession;
+import edu.jefferson.spine.physicaltherapy.PhysicalTherapySessions;
+import edu.jefferson.spine.physicaltherapy.PhysicalTherapyStatus;
+import edu.jefferson.spine.physicaltherapy.PhysicalTherapyVisitClassifier;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
+import java.util.UUID;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.DiagnosticReport;
 import org.hl7.fhir.r4.model.MedicationRequest;
@@ -101,8 +109,25 @@ class HapiFhirContainerIT {
         OutpatientCareService outpatientService = new OutpatientCareService(
                 appointmentLoader, new SpineVisitClassifier(outpatientProperties), outpatientProperties, clock);
         PhysicalTherapyProperties ptProperties = PhysicalTherapyProperties.defaults();
+        PhysicalTherapyManualSessionRepository manualRepo = mock(PhysicalTherapyManualSessionRepository.class);
+        PhysicalTherapyEpicSessionRatingRepository epicRatingRepo =
+                mock(PhysicalTherapyEpicSessionRatingRepository.class);
+        when(manualRepo.findByPatientIdAndVisitDateGreaterThanEqualOrderByVisitDateDescCreatedAtDesc(any(), any()))
+                .thenReturn(List.of());
+        when(epicRatingRepo.findByPatientId(any())).thenReturn(List.of());
         PhysicalTherapyService ptService = new PhysicalTherapyService(
-                appointmentLoader, new PtVisitClassifier(ptProperties), ptProperties, outpatientProperties, clock);
+                appointmentLoader,
+                new PhysicalTherapyVisitClassifier(ptProperties),
+                ptProperties,
+                outpatientProperties,
+                clock,
+                manualRepo,
+                epicRatingRepo,
+                mock(AuditService.class));
+        UUID elenaUuid = UUID.randomUUID();
+        UUID jordanUuid = UUID.randomUUID();
+        UUID robertUuid = UUID.randomUUID();
+        UUID mayaUuid = UUID.randomUUID();
 
         // Elena Vance -> Visit Scheduled (2 matched visits, PCP/PT/Pain/cancelled/Ophthalmology filtered out)
         OutpatientSchedule elena =
@@ -117,21 +142,26 @@ class HapiFhirContainerIT {
         assertThat(elena.spineVisits().get(1).telehealth()).isTrue();
 
         // Elena Vance PT -> 2 upcoming + 12 completed (5 + 5 + 2 pagination)
-        PtSessions elenaPt = ptService.loadSessions(DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID, FhirCallContext.demo());
-        assertThat(elenaPt.status()).isEqualTo(PtStatus.UPCOMING_AND_COMPLETED);
+        PhysicalTherapySessions elenaPt =
+                ptService.loadSessions(elenaUuid, DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID, FhirCallContext.demo());
+        assertThat(elenaPt.status()).isEqualTo(PhysicalTherapyStatus.UPCOMING_AND_COMPLETED);
         assertThat(elenaPt.upcomingVisits()).hasSize(2);
         assertThat(elenaPt.firstCompletedPage().totalCompletedCount()).isEqualTo(12);
         assertThat(elenaPt.firstCompletedPage().sessions())
-                .extracting(PtSession::visitNumber)
+                .extracting(PhysicalTherapySession::visitNumber)
                 .containsExactly(12, 11, 10, 9, 8);
         assertThat(elenaPt.firstCompletedPage().remainingCount()).isEqualTo(7);
-        PtCompletedPage elenaPtPage2 =
-                ptService.loadCompletedPage(DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID, FhirCallContext.demo(), 2);
-        assertThat(elenaPtPage2.sessions()).extracting(PtSession::visitNumber).containsExactly(7, 6, 5, 4, 3);
+        PhysicalTherapyCompletedPage elenaPtPage2 = ptService.loadCompletedPage(
+                elenaUuid, DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID, FhirCallContext.demo(), 2);
+        assertThat(elenaPtPage2.sessions())
+                .extracting(PhysicalTherapySession::visitNumber)
+                .containsExactly(7, 6, 5, 4, 3);
         assertThat(elenaPtPage2.remainingCount()).isEqualTo(2);
-        PtCompletedPage elenaPtPage3 =
-                ptService.loadCompletedPage(DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID, FhirCallContext.demo(), 3);
-        assertThat(elenaPtPage3.sessions()).extracting(PtSession::visitNumber).containsExactly(2, 1);
+        PhysicalTherapyCompletedPage elenaPtPage3 = ptService.loadCompletedPage(
+                elenaUuid, DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID, FhirCallContext.demo(), 3);
+        assertThat(elenaPtPage3.sessions())
+                .extracting(PhysicalTherapySession::visitNumber)
+                .containsExactly(2, 1);
         assertThat(elenaPtPage3.hasMore()).isFalse();
 
         // Jordan Ellis -> Ready to Schedule (PCP visit, PT referral, and completed referral filtered out)
@@ -144,9 +174,9 @@ class HapiFhirContainerIT {
         assertThat(jordan.activeReferral().fhirReferralId()).isEqualTo("mock-ref-jordan-spine-new");
         assertThat(jordan.activeReferral().description()).isEqualTo("Neurosurgery Spine Consultation");
 
-        PtSessions jordanPt =
-                ptService.loadSessions(DemoPersonaFixtures.MOCK_UNSCHEDULED_PATIENT_FHIR_ID, FhirCallContext.demo());
-        assertThat(jordanPt.status()).isEqualTo(PtStatus.REFERRAL_ACTIVE);
+        PhysicalTherapySessions jordanPt = ptService.loadSessions(
+                jordanUuid, DemoPersonaFixtures.MOCK_UNSCHEDULED_PATIENT_FHIR_ID, FhirCallContext.demo());
+        assertThat(jordanPt.status()).isEqualTo(PhysicalTherapyStatus.REFERRAL_ACTIVE);
         assertThat(jordanPt.activeReferral()).isNotNull();
         assertThat(jordanPt.activeReferral().fhirReferralId()).isEqualTo("mock-ref-jordan-pt");
 
@@ -157,9 +187,9 @@ class HapiFhirContainerIT {
         assertThat(robert.spineVisits()).hasSize(1);
         assertThat(robert.spineVisits().getFirst().clinicianName()).isEqualTo("Dr. Marcus Thorne, MD");
 
-        PtSessions robertPt =
-                ptService.loadSessions(DemoPersonaFixtures.MOCK_SURGERY_PATIENT_FHIR_ID, FhirCallContext.demo());
-        assertThat(robertPt.status()).isEqualTo(PtStatus.UPCOMING_ONLY);
+        PhysicalTherapySessions robertPt = ptService.loadSessions(
+                robertUuid, DemoPersonaFixtures.MOCK_SURGERY_PATIENT_FHIR_ID, FhirCallContext.demo());
+        assertThat(robertPt.status()).isEqualTo(PhysicalTherapyStatus.UPCOMING_ONLY);
         assertThat(robertPt.upcomingVisits()).hasSize(1);
         assertThat(robertPt.firstCompletedPage().totalCompletedCount()).isEqualTo(0);
 
@@ -170,9 +200,9 @@ class HapiFhirContainerIT {
         assertThat(maya.spineVisits()).hasSize(1);
         assertThat(maya.spineVisits().getFirst().clinicianName()).isEqualTo("Dr. Marcus Thorne, MD");
 
-        PtSessions mayaPt =
-                ptService.loadSessions(DemoPersonaFixtures.MOCK_NO_PT_PATIENT_FHIR_ID, FhirCallContext.demo());
-        assertThat(mayaPt.status()).isEqualTo(PtStatus.NO_RECORDS);
+        PhysicalTherapySessions mayaPt = ptService.loadSessions(
+                mayaUuid, DemoPersonaFixtures.MOCK_NO_PT_PATIENT_FHIR_ID, FhirCallContext.demo());
+        assertThat(mayaPt.status()).isEqualTo(PhysicalTherapyStatus.NO_RECORDS);
         assertThat(mayaPt.upcomingVisits()).isEmpty();
         assertThat(mayaPt.firstCompletedPage().totalCompletedCount()).isEqualTo(0);
         assertThat(mayaPt.activeReferral()).isNull();

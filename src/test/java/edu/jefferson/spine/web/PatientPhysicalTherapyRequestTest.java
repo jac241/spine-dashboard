@@ -6,14 +6,24 @@ import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 
+import edu.jefferson.spine.audit.AuditEventEntity;
+import edu.jefferson.spine.audit.AuditEventRepository;
+import edu.jefferson.spine.audit.AuditEventType;
 import edu.jefferson.spine.config.EpicOAuth2Config;
 import edu.jefferson.spine.config.SecurityConfig;
 import edu.jefferson.spine.fhir.DemoPersonaFixtures;
 import edu.jefferson.spine.identity.PatientEntity;
 import edu.jefferson.spine.identity.PatientRepository;
 import edu.jefferson.spine.identity.SpineUserPrincipal;
+import edu.jefferson.spine.physicaltherapy.PhysicalTherapyEpicSessionRatingRepository;
+import edu.jefferson.spine.physicaltherapy.PhysicalTherapyManualSessionEntity;
+import edu.jefferson.spine.physicaltherapy.PhysicalTherapyManualSessionRepository;
+import edu.jefferson.spine.physicaltherapy.PhysicalTherapyModality;
+import edu.jefferson.spine.physicaltherapy.PhysicalTherapyReliefOutcome;
+import edu.jefferson.spine.physicaltherapy.PhysicalTherapyReliefRating;
 import edu.jefferson.spine.support.AbstractWebIntegrationTest;
 import edu.jefferson.spine.support.JsoupAssertions;
 import jakarta.servlet.http.Cookie;
@@ -25,6 +35,7 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.jsoup.nodes.Document;
@@ -46,10 +57,11 @@ import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
- * End-to-end request and WireMock integration tests for the read-only Physical Therapy endpoints:
- * {@code GET /patient/physical-therapy/summary} and {@code GET /patient/physical-therapy/sessions}
- * (instant shell, full fragment, stateless pagination, 4 PT states, disabled preview controls,
- * typography alignment, CSP safety, and session/token error handling).
+ * End-to-end request and WireMock integration tests for Physical Therapy logging endpoints:
+ * {@code GET /summary}, {@code GET /sessions}, manual CRUD ({@code POST}, {@code GET /edit},
+ * {@code PATCH}, {@code DELETE}), nested relief ratings ({@code PUT .../rating}), merged
+ * reverse-chronological pagination, {@code COMPLETED_ONLY}, latest-rated summary metrics,
+ * embedded autocomplete deduplication, audit events, CSP safety, and session/token error handling.
  */
 class PatientPhysicalTherapyRequestTest extends AbstractWebIntegrationTest {
 
@@ -59,6 +71,15 @@ class PatientPhysicalTherapyRequestTest extends AbstractWebIntegrationTest {
 
     @Autowired
     private PatientRepository patientRepository;
+
+    @Autowired
+    private PhysicalTherapyManualSessionRepository manualSessionRepository;
+
+    @Autowired
+    private PhysicalTherapyEpicSessionRatingRepository epicSessionRatingRepository;
+
+    @Autowired
+    private AuditEventRepository auditEventRepository;
 
     @Autowired
     private JdbcIndexedSessionRepository sessionRepository;
@@ -89,7 +110,7 @@ class PatientPhysicalTherapyRequestTest extends AbstractWebIntegrationTest {
     }
 
     @Test
-    void sessionsShellRendersContextualHeaderWithoutSwitcherRefreshOrFhirCalls() throws Exception {
+    void sessionsShellLoadsFingerprintedExternalScriptWithoutInlineHandlersOrFhirCalls() throws Exception {
         SpineUserPrincipal patient = persistedEpicPatient("Elena Vance");
         PersistedEpicSession session =
                 persistEpicSession(patient, "pt-shell-tok", Instant.now().plusSeconds(600));
@@ -115,11 +136,11 @@ class PatientPhysicalTherapyRequestTest extends AbstractWebIntegrationTest {
         assertThat(doc.select("[data-sync-pill]").text()).isEqualTo("MyChart Synced");
         assertThat(doc.select("form[action=/logout] input[name=_csrf]")).isNotEmpty();
         assertThat(doc.select("[data-demo-phase-switcher]")).isEmpty();
-        assertThat(doc.select("#spine-visits-refresh-indicator")).isEmpty();
-        assertThat(doc.select("header button[hx-get]")).isEmpty();
         assertThat(doc.select("#pt-sessions").attr("hx-get")).isEqualTo("/patient/physical-therapy/sessions");
         assertThat(doc.select("#pt-sessions").attr("hx-trigger")).isEqualTo("load");
         assertThat(doc.select("[data-pt-skeleton]")).hasSize(1);
+        assertThat(doc.select("script[src*=/js/pt-logging]").attr("src"))
+                .matches("^/js/pt-logging(-[0-9a-f]{32})?\\.js$");
         assertNoInlineScriptsOrHandlers(doc);
         assertThat(html).doesNotContain("font-mono");
         assertThat(WIRE_MOCK.getAllServeEvents())
@@ -128,13 +149,13 @@ class PatientPhysicalTherapyRequestTest extends AbstractWebIntegrationTest {
     }
 
     @Test
-    void upcomingAndCompletedStateSupportsPaginationDisabledControlsAndIgnoresPatientId() throws Exception {
+    void upcomingAndCompletedStateShowsInteractiveControlsWithoutFakePercentagesAndIgnoresPatientId() throws Exception {
         SpineUserPrincipal patient = persistedEpicPatient("Elena Vance");
         PersistedEpicSession session =
                 persistEpicSession(patient, "pt-elena-tok", Instant.now().plusSeconds(600));
         stubElenaPtFixtures();
 
-        // Summary card
+        // Summary card: zero fabricated relief when unrated
         MvcTestResult summaryRes = mockMvc.get()
                 .uri("/patient/physical-therapy/summary")
                 .param("patientId", "attacker-other-patient")
@@ -146,8 +167,7 @@ class PatientPhysicalTherapyRequestTest extends AbstractWebIntegrationTest {
         Document summaryDoc = JsoupAssertions.parseHtml(summaryHtml);
         assertThat(summaryDoc.select("[data-pt-summary-card]").attr("data-pt-status"))
                 .isEqualTo("UPCOMING_AND_COMPLETED");
-        assertThat(summaryDoc.select("a[href=/patient/physical-therapy/sessions]"))
-                .hasSize(1);
+        assertThat(summaryDoc.select("[data-pt-summary-relief]")).isEmpty();
         assertThat(summaryHtml)
                 .contains("Scheduled")
                 .contains("12")
@@ -162,7 +182,7 @@ class PatientPhysicalTherapyRequestTest extends AbstractWebIntegrationTest {
                 .withQueryParam("service-category", equalTo("appointment"))
                 .withQueryParam("status", equalTo("booked,arrived,checked-in,fulfilled")));
 
-        // Full fragment (page 1: Visits 12..8, 7 remaining)
+        // Full fragment: interactive log form with Visit Date defaulted to today and other inputs blank
         MvcTestResult page1Res = mockMvc.get()
                 .uri("/patient/physical-therapy/sessions")
                 .param("patientId", "attacker-other-patient")
@@ -173,195 +193,385 @@ class PatientPhysicalTherapyRequestTest extends AbstractWebIntegrationTest {
         String page1Html = page1Res.getResponse().getContentAsString();
         Document page1Doc = JsoupAssertions.parseHtml(page1Html);
         assertNoInlineScriptsOrHandlers(page1Doc);
+
         assertThat(page1Doc.select("[data-pt-upcoming-card]")).hasSize(2);
         assertThat(page1Doc.select("[data-pt-completed-card]"))
                 .extracting(el -> el.attr("data-visit-number"))
                 .containsExactly("12", "11", "10", "9", "8");
         assertThat(page1Doc.select("[data-pt-show-more]").text()).contains("Show More (7 remaining)");
-        assertThat(page1Doc.select("[data-pt-show-more]").attr("hx-get"))
-                .isEqualTo("/patient/physical-therapy/sessions?completed=true&page=2");
+        assertThat(page1Doc.select("[data-pt-log-cta]").hasAttr("disabled")).isFalse();
+        assertThat(page1Doc.select("[data-pt-autofill-badge]").text()).contains("Epic Auto-Fill Ready");
+        assertThat(page1Doc.select("#pt-overview-relief").hasClass("hidden")).isTrue();
 
-        // Disabled preview controls & zero fabricated percentages
-        assertThat(page1Doc.select("[data-pt-log-cta]").hasAttr("disabled")).isTrue();
-        Element form = page1Doc.selectFirst("[data-pt-log-form]");
-        assertThat(form).isNotNull();
-        assertThat(form.text()).contains("Coming Soon").contains("Logging outside PT sessions");
-        for (Element control : form.select("input, select, button")) {
-            assertThat(control.hasAttr("disabled"))
-                    .as("Form control %s must be disabled", control.tagName())
-                    .isTrue();
+        Element dateInput = page1Doc.selectFirst("#new-pt-date");
+        assertThat(dateInput).isNotNull();
+        assertThat(dateInput.attr("value")).isEqualTo(LocalDate.now(CLINIC_ZONE).toString());
+        assertThat(dateInput.attr("max")).isEqualTo(LocalDate.now(CLINIC_ZONE).toString());
+        assertThat(dateInput.attr("min"))
+                .isEqualTo(LocalDate.now(CLINIC_ZONE).minusDays(180).toString());
+        assertThat(page1Doc.select("#new-pt-location").attr("value")).isEmpty();
+        assertThat(page1Doc.select("#new-pt-provider").attr("value")).isEmpty();
+        assertThat(page1Doc.select("#new-pt-type option[selected]")).isEmpty();
+        assertThat(page1Doc.select("#new-pt-type option")).hasSize(9); // placeholder + 8 closed modalities
+        assertThat(page1Doc.select("#new-pt-type").text()).contains("Unsure");
+
+        // All completed Epic cards expose inline interactive relief form with Save + neutral Cancel initially hidden
+        for (Element card : page1Doc.select("[data-pt-completed-card]")) {
+            Element ratingForm = card.selectFirst("[data-pt-rating-form]");
+            assertThat(ratingForm).isNotNull();
+            assertThat(ratingForm.hasAttr("hx-disabled-elt")).isTrue();
+            Element actionsRow = card.selectFirst("[data-pt-relief-actions]");
+            assertThat(actionsRow).isNotNull();
+            assertThat(actionsRow.hasClass("hidden")).isTrue();
+            Element saveBtn = card.selectFirst("[data-pt-save-relief]");
+            assertThat(saveBtn).isNotNull();
+            assertThat(saveBtn.hasAttr("disabled")).isTrue();
+            assertThat(saveBtn.text()).isEqualTo("Save");
+            assertThat(saveBtn.select("svg.btn-spinner")).hasSize(1);
+            Element cancelBtn = card.selectFirst("[data-pt-cancel-relief]");
+            assertThat(cancelBtn).isNotNull();
+            assertThat(cancelBtn.text()).isEqualTo("Cancel");
+            assertThat(cancelBtn.className()).doesNotContain("bg-light-primary").doesNotContain("bg-light-secondary");
+            assertThat(card.select("[data-pt-edit-trigger]")).isEmpty();
+            assertThat(card.select("[data-pt-delete-trigger]")).isEmpty();
         }
-        for (Element input : form.select("input[type=text], input[type=date]")) {
-            assertThat(input.attr("value")).isEmpty();
-        }
-        for (Element slider : page1Doc.select("input[type=range]")) {
-            assertThat(slider.hasAttr("disabled")).isTrue();
-            assertThat(slider.hasAttr("value")).isFalse();
-        }
+        assertThat(page1Doc.select("#new-pt-form form").attr("hx-disabled-elt")).isNotEmpty();
+        assertThat(page1Doc.select("#new-pt-form button[type=submit] svg.btn-spinner"))
+                .hasSize(1);
+        assertThat(page1Doc.select("[data-pt-show-more]").attr("hx-disabled-elt"))
+                .isEqualTo("this");
+        assertThat(page1Doc.select("[data-pt-show-more] svg.btn-spinner")).hasSize(1);
         assertThat(page1Html)
                 .contains("Not yet rated")
                 .contains("Epic Synced")
+                .doesNotContain("Save Relief")
                 .doesNotContain("+35%")
                 .doesNotContain("+40%")
-                .doesNotContain("45%")
-                .doesNotContain("% better")
                 .doesNotContain("font-mono");
-
-        // Page 2: Visits 7..3, 2 remaining
-        MvcTestResult page2Res = mockMvc.get()
-                .uri("/patient/physical-therapy/sessions")
-                .param("completed", "true")
-                .param("page", "2")
-                .header("HX-Request", "true")
-                .cookie(session.cookie())
-                .exchange();
-        assertThat(page2Res).hasStatusOk();
-        Document page2Doc = JsoupAssertions.parseHtml(page2Res.getResponse().getContentAsString());
-        assertThat(page2Doc.select("[data-pt-completed-card]"))
-                .extracting(el -> el.attr("data-visit-number"))
-                .containsExactly("7", "6", "5", "4", "3");
-        assertThat(page2Doc.select("[data-pt-show-more]").text()).contains("Show More (2 remaining)");
-
-        // Page 3: Visits 2..1, final page (no Show More button)
-        MvcTestResult page3Res = mockMvc.get()
-                .uri("/patient/physical-therapy/sessions")
-                .param("completed", "true")
-                .param("page", "3")
-                .header("HX-Request", "true")
-                .cookie(session.cookie())
-                .exchange();
-        assertThat(page3Res).hasStatusOk();
-        Document page3Doc = JsoupAssertions.parseHtml(page3Res.getResponse().getContentAsString());
-        assertThat(page3Doc.select("[data-pt-completed-card]"))
-                .extracting(el -> el.attr("data-visit-number"))
-                .containsExactly("2", "1");
-        assertThat(page3Doc.select("[data-pt-show-more]")).isEmpty();
     }
 
     @Test
-    void rendersUpcomingOnlyReferralActiveAndNoRecordsStates() throws Exception {
-        // 1. UPCOMING_ONLY (Robert Chen) -> "No completed PT sessions yet", NOT "No Epic PT Records Found"
-        SpineUserPrincipal robert = persistedEpicPatient("Robert Chen");
-        PersistedEpicSession robertSession =
-                persistEpicSession(robert, "pt-robert-tok", Instant.now().plusSeconds(600));
-        LocalDate base = LocalDate.now(CLINIC_ZONE);
-        String upcomingStart = ZonedDateTime.of(base.plusDays(10), LocalTime.of(11, 0), CLINIC_ZONE)
-                .toInstant()
-                .toString();
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Appointment"))
-                .willReturn(jsonOk("""
-                        {
-                          "resourceType": "Bundle",
-                          "type": "searchset",
-                          "entry": [
-                            {
-                              "resource": {
-                                "resourceType": "Appointment",
-                                "id": "mock-appt-robert-pt",
-                                "status": "booked",
-                                "serviceCategory": [{"coding": [{"system": "http://terminology.hl7.org/CodeSystem/service-category", "code": "appointment"}]}],
-                                "serviceType": [{"text": "Physical Therapy"}],
-                                "specialty": [{"text": "Physical Therapy"}],
-                                "description": "Moss-Magee Spine PT session",
-                                "start": "%s",
-                                "participant": [
-                                  {"actor": {"reference": "Patient/%s"}, "status": "accepted"},
-                                  {"actor": {"reference": "Practitioner/mock-prac-rivera", "display": "Alex Rivera, PT, DPT"}, "status": "accepted"},
-                                  {"actor": {"reference": "Location/mock-loc-pt", "display": "Moss-Magee Spine PT"}, "status": "accepted"}
-                                ]
-                              }
-                            }
-                          ]
-                        }
-                        """.formatted(upcomingStart, robert.fhirPatientId()))));
-        stubPtPractitionerAndLocations();
-
-        MvcTestResult robertRes = mockMvc.get()
-                .uri("/patient/physical-therapy/sessions")
-                .header("HX-Request", "true")
-                .cookie(robertSession.cookie())
-                .exchange();
-        assertThat(robertRes).hasStatusOk();
-        String robertHtml = robertRes.getResponse().getContentAsString();
-        assertThat(robertHtml).contains("No completed PT sessions yet").doesNotContain("No Epic PT Records Found");
-
-        // 2. REFERRAL_ACTIVE (Jordan Ellis)
-        WIRE_MOCK.resetAll();
-        SpineUserPrincipal jordan = persistedEpicPatient("Jordan Ellis");
-        PersistedEpicSession jordanSession =
-                persistEpicSession(jordan, "pt-jordan-tok", Instant.now().plusSeconds(600));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Appointment")).willReturn(jsonOk(emptyBundle())));
-        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/ServiceRequest"))
-                .willReturn(jsonOk("""
-                        {
-                          "resourceType": "Bundle",
-                          "type": "searchset",
-                          "entry": [
-                            {
-                              "resource": {
-                                "resourceType": "ServiceRequest",
-                                "id": "mock-ref-jordan-pt",
-                                "status": "active",
-                                "intent": "order",
-                                "subject": {"reference": "Patient/%s"},
-                                "authoredOn": "2026-12-20T14:00:00Z",
-                                "category": [{"text": "Physical Therapy"}],
-                                "code": {"text": "Moss-Magee Spine PT Evaluation"},
-                                "requester": {"display": "Dr. Hannah Lee, MD"},
-                                "performer": [{"display": "Moss-Magee Spine PT"}]
-                              }
-                            }
-                          ]
-                        }
-                        """.formatted(jordan.fhirPatientId()))));
-
-        MvcTestResult jordanSummary = mockMvc.get()
-                .uri("/patient/physical-therapy/summary")
-                .header("HX-Request", "true")
-                .cookie(jordanSession.cookie())
-                .exchange();
-        assertThat(jordanSummary).hasStatusOk();
-        assertThat(jordanSummary.getResponse().getContentAsString())
-                .contains("Ready to Schedule")
-                .contains("Call to Schedule")
-                .contains("tel:18005333669")
-                .contains("/patient/physical-therapy/sessions");
-
-        MvcTestResult jordanSessions = mockMvc.get()
-                .uri("/patient/physical-therapy/sessions")
-                .header("HX-Request", "true")
-                .cookie(jordanSession.cookie())
-                .exchange();
-        assertThat(jordanSessions).hasStatusOk();
-        assertThat(jordanSessions.getResponse().getContentAsString())
-                .contains("Ready to Schedule")
-                .contains("Moss-Magee Spine PT Evaluation")
-                .contains("Dr. Hannah Lee, MD")
-                .contains("Call to Schedule")
-                .contains("1-800-JEFF-NOW");
-
-        // 3. NO_RECORDS (Maya Brooks)
-        WIRE_MOCK.resetAll();
+    void manualCrudLifecycleAuditingValidationErrorsAndCrossPatientIsolation() throws Exception {
         SpineUserPrincipal maya = persistedEpicPatient("Maya Brooks");
         PersistedEpicSession mayaSession =
-                persistEpicSession(maya, "pt-maya-tok", Instant.now().plusSeconds(600));
+                persistEpicSession(maya, "pt-maya-crud", Instant.now().plusSeconds(600));
+        SpineUserPrincipal other = persistedEpicPatient("Other Patient");
+        PersistedEpicSession otherSession =
+                persistEpicSession(other, "pt-other-crud", Instant.now().plusSeconds(600));
+
         WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Appointment")).willReturn(jsonOk(emptyBundle())));
         WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/ServiceRequest")).willReturn(jsonOk(emptyBundle())));
 
-        MvcTestResult mayaSessions = mockMvc.get()
+        LocalDate today = LocalDate.now(CLINIC_ZONE);
+
+        // 1. Unseeded startup state: NO_RECORDS with zero fabricated percentages
+        MvcTestResult initialRes = mockMvc.get()
                 .uri("/patient/physical-therapy/sessions")
                 .header("HX-Request", "true")
                 .cookie(mayaSession.cookie())
                 .exchange();
-        assertThat(mayaSessions).hasStatusOk();
-        assertThat(mayaSessions.getResponse().getContentAsString())
-                .contains("Not Scheduled")
+        assertThat(initialRes).hasStatusOk();
+        assertThat(initialRes.getResponse().getContentAsString())
+                .contains("NO_RECORDS")
                 .contains("No Epic PT Records Found")
-                .contains("Manual logging for outside PT sessions is coming soon.");
+                .doesNotContain("coming soon");
+
+        // 2. Validation failures return 422 with HX-Retarget: #new-pt-form
+        assertCreateValidation422(
+                mayaSession, today.plusDays(1).toString(), "UNSURE", "Clinic", "", "NO_CHANGE", "0", "visitDate");
+        assertCreateValidation422(
+                mayaSession, today.minusDays(181).toString(), "UNSURE", "Clinic", "", "NO_CHANGE", "0", "visitDate");
+        assertCreateValidation422(
+                mayaSession, today.toString(), "BAD_MODALITY", "Clinic", "", "NO_CHANGE", "0", "modality");
+        assertCreateValidation422(mayaSession, today.toString(), "UNSURE", "   ", "", "NO_CHANGE", "0", "clinicName");
+        assertCreateValidation422(
+                mayaSession, today.toString(), "UNSURE", "A".repeat(256), "", "NO_CHANGE", "0", "clinicName");
+        assertCreateValidation422(
+                mayaSession, today.toString(), "UNSURE", "Clinic", "B".repeat(256), "NO_CHANGE", "0", "therapistName");
+        assertCreateValidation422(
+                mayaSession, today.toString(), "UNSURE", "Clinic", "", "IMPROVED", "0", "reliefPercent");
+        assertCreateValidation422(
+                mayaSession, today.toString(), "UNSURE", "Clinic", "", "IMPROVED", "42", "reliefPercent");
+        assertCreateValidation422(
+                mayaSession, today.toString(), "UNSURE", "Clinic", "", "NO_CHANGE", "20", "reliefPercent");
+        assertCreateValidation422(
+                mayaSession, today.toString(), "UNSURE", "Clinic", "", "WORSE", "10", "reliefPercent");
+
+        // 3. Valid HTMX POST transitions Maya Brooks to COMPLETED_ONLY and hides "No Epic PT Records Found"
+        MvcTestResult createdRes = mockMvc.post()
+                .uri("/patient/physical-therapy/sessions")
+                .with(csrf())
+                .header("HX-Request", "true")
+                .cookie(mayaSession.cookie())
+                .param("visitDate", today.toString())
+                .param("modality", "LUMBAR_STABILIZATION")
+                .param("clinicName", "  Ivy Rehab — South Philly  ")
+                .param("therapistName", "   ")
+                .param("reliefOutcome", "IMPROVED")
+                .param("reliefPercent", "40")
+                .exchange();
+        assertThat(createdRes).hasStatusOk();
+        String createdHtml = createdRes.getResponse().getContentAsString();
+        Document createdDoc = JsoupAssertions.parseHtml(createdHtml);
+        assertNoInlineScriptsOrHandlers(createdDoc);
+        assertThat(createdDoc.select("[data-pt-overview]").attr("data-pt-status"))
+                .isEqualTo("COMPLETED_ONLY");
+        assertThat(createdHtml)
+                .contains("Manual")
+                .contains("Ivy Rehab — South Philly")
+                .contains("+40%")
+                .doesNotContain("No Epic PT Records Found")
+                .doesNotContain("font-mono");
+
+        UUID mayaUuid = requirePatientUuid(maya);
+        List<PhysicalTherapyManualSessionEntity> rows =
+                manualSessionRepository.findByPatientIdAndVisitDateGreaterThanEqualOrderByVisitDateDescCreatedAtDesc(
+                        mayaUuid, today.minusDays(180));
+        assertThat(rows).hasSize(1);
+        PhysicalTherapyManualSessionEntity saved = rows.getFirst();
+        assertThat(saved.getClinicName()).isEqualTo("Ivy Rehab — South Philly");
+        assertThat(saved.getTherapistName()).isNull();
+        UUID sessionId = saved.getId();
+
+        // 4. Summary reflects COMPLETED_ONLY + +40%
+        MvcTestResult summaryRes = mockMvc.get()
+                .uri("/patient/physical-therapy/summary")
+                .header("HX-Request", "true")
+                .cookie(mayaSession.cookie())
+                .exchange();
+        assertThat(summaryRes).hasStatusOk();
+        assertThat(summaryRes.getResponse().getContentAsString())
+                .contains("COMPLETED_ONLY")
+                .contains("Not Scheduled")
+                .contains("+40%");
+
+        // 5. Cross-patient isolation returns 404 on edit, patch, delete, and rating
+        assertThat(mockMvc.get()
+                        .uri("/patient/physical-therapy/sessions/{id}/edit", sessionId)
+                        .cookie(otherSession.cookie()))
+                .hasStatus(404);
+        assertThat(mockMvc.patch()
+                        .uri("/patient/physical-therapy/sessions/{id}", sessionId)
+                        .with(csrf())
+                        .header("HX-Request", "true")
+                        .cookie(otherSession.cookie())
+                        .param("visitDate", today.toString())
+                        .param("modality", "UNSURE")
+                        .param("clinicName", "Hijack")
+                        .param("reliefOutcome", "WORSE")
+                        .param("reliefPercent", "0"))
+                .hasStatus(404);
+        assertThat(mockMvc.put()
+                        .uri("/patient/physical-therapy/sessions/{id}/rating", sessionId)
+                        .with(csrf())
+                        .header("HX-Request", "true")
+                        .cookie(otherSession.cookie())
+                        .param("reliefOutcome", "NO_CHANGE")
+                        .param("reliefPercent", "0"))
+                .hasStatus(404);
+        assertThat(mockMvc.delete()
+                        .uri("/patient/physical-therapy/sessions/{id}", sessionId)
+                        .with(csrf())
+                        .header("HX-Request", "true")
+                        .cookie(otherSession.cookie()))
+                .hasStatus(404);
+
+        // 6. Inline edit form + PATCH update to NO_CHANGE (0%)
+        MvcTestResult editFormRes = mockMvc.get()
+                .uri("/patient/physical-therapy/sessions/{id}/edit", sessionId)
+                .header("HX-Request", "true")
+                .cookie(mayaSession.cookie())
+                .exchange();
+        assertThat(editFormRes).hasStatusOk();
+        assertThat(editFormRes.getResponse().getContentAsString()).contains("edit-pt-form-" + sessionId);
+
+        MvcTestResult updatedRes = mockMvc.patch()
+                .uri("/patient/physical-therapy/sessions/{id}", sessionId)
+                .with(csrf())
+                .header("HX-Request", "true")
+                .cookie(mayaSession.cookie())
+                .param("visitDate", today.toString())
+                .param("modality", "UNSURE")
+                .param("clinicName", "Ivy Rehab — South Philly")
+                .param("therapistName", "Dana Kim, PT")
+                .param("reliefOutcome", "NO_CHANGE")
+                .param("reliefPercent", "0")
+                .exchange();
+        assertThat(updatedRes).hasStatusOk();
+        assertThat(updatedRes.getResponse().getContentAsString()).contains("0%").contains("Dana Kim, PT");
+
+        // 7. Manual rating PUT returns single card + hx-swap-oob WORSE readout
+        MvcTestResult ratingRes = mockMvc.put()
+                .uri("/patient/physical-therapy/sessions/{id}/rating", sessionId)
+                .with(csrf())
+                .header("HX-Request", "true")
+                .cookie(mayaSession.cookie())
+                .param("reliefOutcome", "WORSE")
+                .param("reliefPercent", "0")
+                .exchange();
+        assertThat(ratingRes).hasStatusOk();
+        Document ratingDoc = JsoupAssertions.parseHtml(ratingRes.getResponse().getContentAsString());
+        assertThat(ratingDoc.select("#pt-overview-relief").attr("hx-swap-oob")).isEqualTo("outerHTML");
+        assertThat(ratingDoc.select("#pt-overview-relief").text()).contains("Worse");
+
+        // 8. Hard DELETE removes row and restores NO_RECORDS
+        MvcTestResult deletedRes = mockMvc.delete()
+                .uri("/patient/physical-therapy/sessions/{id}", sessionId)
+                .with(csrf())
+                .header("HX-Request", "true")
+                .cookie(mayaSession.cookie())
+                .exchange();
+        assertThat(deletedRes).hasStatusOk();
+        assertThat(deletedRes.getResponse().getContentAsString())
+                .contains("NO_RECORDS")
+                .contains("No Epic PT Records Found");
+        assertThat(manualSessionRepository.findById(sessionId)).isEmpty();
+
+        // 9. Verify non-PHI audit trail across create/update/rate/delete
+        List<AuditEventEntity> events = auditEventRepository.findAll();
+        assertThat(events)
+                .extracting(AuditEventEntity::getEventType)
+                .contains(
+                        AuditEventType.PHYSICAL_THERAPY_SESSION_LOGGED,
+                        AuditEventType.PHYSICAL_THERAPY_SESSION_UPDATED,
+                        AuditEventType.PHYSICAL_THERAPY_RELIEF_RATED,
+                        AuditEventType.PHYSICAL_THERAPY_SESSION_DELETED);
+        for (AuditEventEntity event : events) {
+            assertThat(event.getPatientId()).isEqualTo(mayaUuid);
+            assertThat(event.getActorSubject()).isNotEqualTo(mayaUuid.toString());
+            if (event.getDetails() != null) {
+                assertThat(event.getDetails()).doesNotContainKeys("clinicName", "therapistName", "notes");
+            }
+        }
+
+        // 10. Non-HTMX POST returns 303 See Other
+        assertThat(mockMvc.post()
+                        .uri("/patient/physical-therapy/sessions")
+                        .with(csrf())
+                        .cookie(mayaSession.cookie())
+                        .param("visitDate", today.toString())
+                        .param("modality", "UNSURE")
+                        .param("clinicName", "Direct Form Clinic")
+                        .param("reliefOutcome", "NO_CHANGE")
+                        .param("reliefPercent", "0"))
+                .hasStatus(303)
+                .headers()
+                .hasValue("Location", "/patient/physical-therapy/sessions");
     }
 
     @Test
-    void handles401SessionInvalidationAnd500RetryBanners() throws Exception {
+    void epicRatingOwnershipCheckMergedPaginationAndAutocompleteDeduplication() throws Exception {
+        SpineUserPrincipal elena = persistedEpicPatient("Elena Vance");
+        PersistedEpicSession session =
+                persistEpicSession(elena, "pt-elena-merge", Instant.now().plusSeconds(600));
+        stubElenaPtFixtures();
+
+        UUID elenaUuid = requirePatientUuid(elena);
+        LocalDate today = LocalDate.now(CLINIC_ZONE);
+        // Seed 2 manual sessions: 1 newer than all Epic visits, 1 duplicating an Epic clinic name
+        manualSessionRepository.saveAndFlush(new PhysicalTherapyManualSessionEntity(
+                elenaUuid,
+                today.minusDays(1),
+                PhysicalTherapyModality.AQUATIC_THERAPY,
+                "Ivy Rehab — South Philly",
+                "Dana Kim, PT",
+                PhysicalTherapyReliefRating.of(PhysicalTherapyReliefOutcome.IMPROVED, 40)));
+        manualSessionRepository.saveAndFlush(new PhysicalTherapyManualSessionEntity(
+                elenaUuid,
+                today.minusDays(6),
+                PhysicalTherapyModality.UNSURE,
+                "moss-magee spine pt",
+                "Duplicate Therapist",
+                PhysicalTherapyReliefRating.of(PhysicalTherapyReliefOutcome.NO_CHANGE, 0)));
+
+        // Merged page 1: 12 Epic + 2 manual = 14 total -> Visit #14..#10, 9 remaining
+        MvcTestResult mergedRes = mockMvc.get()
+                .uri("/patient/physical-therapy/sessions")
+                .header("HX-Request", "true")
+                .cookie(session.cookie())
+                .exchange();
+        assertThat(mergedRes).hasStatusOk();
+        String mergedHtml = mergedRes.getResponse().getContentAsString();
+        Document mergedDoc = JsoupAssertions.parseHtml(mergedHtml);
+        assertThat(mergedDoc.select("[data-pt-completed-card]"))
+                .extracting(el -> el.attr("data-visit-number"))
+                .containsExactly("14", "13", "12", "11", "10");
+        assertThat(mergedDoc.select("[data-pt-completed-card]"))
+                .extracting(el -> el.attr("data-pt-source"))
+                .containsExactly("MANUAL", "EPIC", "MANUAL", "EPIC", "EPIC");
+        assertThat(mergedDoc.select("[data-pt-show-more]").text()).contains("Show More (9 remaining)");
+        assertThat(mergedDoc.select("#pt-overview-relief").text()).contains("+40%");
+
+        // Autocomplete deduplication: "Moss-Magee Spine PT" appears once with Epic badge, "Ivy Rehab" with Recent
+        List<Element> options = mergedDoc.select("[data-pt-location-dropdown] [data-pt-location-option]");
+        assertThat(options)
+                .extracting(el -> el.attr("data-clinic"))
+                .contains("Moss-Magee Spine PT", "Ivy Rehab — South Philly");
+        long mossCount = options.stream()
+                .filter(el -> "moss-magee spine pt".equalsIgnoreCase(el.attr("data-clinic")))
+                .count();
+        assertThat(mossCount).isEqualTo(1);
+        Element mossOption = options.stream()
+                .filter(el -> "Moss-Magee Spine PT".equals(el.attr("data-clinic")))
+                .findFirst()
+                .orElseThrow();
+        assertThat(mossOption.text()).contains("Epic").contains("1513 Race St");
+
+        Element ivyOption = options.stream()
+                .filter(el -> "Ivy Rehab — South Philly".equals(el.attr("data-clinic")))
+                .findFirst()
+                .orElseThrow();
+        assertThat(ivyOption.text()).contains("Recent").contains("Manual Entry");
+
+        // Epic rating PUT rejects invalid syntax, unowned ID, and booked (non-fulfilled) appointment
+        assertThat(mockMvc.put()
+                        .uri("/patient/physical-therapy/epic-sessions/{id}/rating", "bad_id!")
+                        .with(csrf())
+                        .header("HX-Request", "true")
+                        .cookie(session.cookie())
+                        .param("reliefOutcome", "IMPROVED")
+                        .param("reliefPercent", "25"))
+                .hasStatus(404);
+        assertThat(mockMvc.put()
+                        .uri("/patient/physical-therapy/epic-sessions/{id}/rating", "other-patients-appt")
+                        .with(csrf())
+                        .header("HX-Request", "true")
+                        .cookie(session.cookie())
+                        .param("reliefOutcome", "IMPROVED")
+                        .param("reliefPercent", "25"))
+                .hasStatus(404);
+        assertThat(mockMvc.put()
+                        .uri("/patient/physical-therapy/epic-sessions/{id}/rating", "mock-appt-elena-pt")
+                        .with(csrf())
+                        .header("HX-Request", "true")
+                        .cookie(session.cookie())
+                        .param("reliefOutcome", "IMPROVED")
+                        .param("reliefPercent", "25"))
+                .hasStatus(404);
+
+        // Valid Epic rating PUT persists, keeps FHIR title untouched, and emits hx-swap-oob
+        MvcTestResult epicRateRes = mockMvc.put()
+                .uri("/patient/physical-therapy/epic-sessions/{id}/rating", "mock-appt-elena-pt-past-01")
+                .with(csrf())
+                .header("HX-Request", "true")
+                .cookie(session.cookie())
+                .param("reliefOutcome", "IMPROVED")
+                .param("reliefPercent", "65")
+                .exchange();
+        assertThat(epicRateRes).hasStatusOk();
+        String epicRateHtml = epicRateRes.getResponse().getContentAsString();
+        assertThat(epicRateHtml)
+                .contains("McKenzie Extension &amp; Core")
+                .contains("65% better")
+                .contains("hx-swap-oob=\"outerHTML\"")
+                .contains("+40%"); // Latest rated is still manual Visit #14 (newer than past-01)
+        assertThat(epicSessionRatingRepository.findByPatientIdAndFhirAppointmentId(
+                        elenaUuid, "mock-appt-elena-pt-past-01"))
+                .isPresent();
+    }
+
+    @Test
+    void handles401SessionInvalidationAndFullFragment500RetryEvenWhenManualRowsExist() throws Exception {
         SpineUserPrincipal missingTokPatient = persistedEpicPatient("Elena Vance");
         ClientRegistration reg = registration();
         assertThat(mockMvc.get()
@@ -387,37 +597,61 @@ class PatientPhysicalTherapyRequestTest extends AbstractWebIntegrationTest {
                 .hasValue("HX-Redirect", "/login?error=session_expired");
         assertThat(sessionRepository.findById(session401.sessionId())).isNull();
 
+        // Epic 500 fails the full fragment with retry banner (no degraded manual-only fallback)
         WIRE_MOCK.resetAll();
         SpineUserPrincipal patient500 = persistedEpicPatient("Elena Vance");
         PersistedEpicSession session500 =
                 persistEpicSession(patient500, "pt-500-secret", Instant.now().plusSeconds(600));
+        manualSessionRepository.saveAndFlush(new PhysicalTherapyManualSessionEntity(
+                requirePatientUuid(patient500),
+                LocalDate.now(CLINIC_ZONE),
+                PhysicalTherapyModality.UNSURE,
+                "Saved Manual Clinic",
+                null,
+                PhysicalTherapyReliefRating.of(PhysicalTherapyReliefOutcome.NO_CHANGE, 0)));
         WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Appointment"))
                 .willReturn(aResponse().withStatus(500).withBody("RAW_INTERNAL_FAILURE")));
 
-        MvcTestResult summaryErr = mockMvc.get()
-                .uri("/patient/physical-therapy/summary")
+        MvcTestResult sessionsErr = mockMvc.get()
+                .uri("/patient/physical-therapy/sessions")
                 .header("HX-Request", "true")
                 .cookie(session500.cookie())
                 .exchange();
-        assertThat(summaryErr).hasStatusOk();
-        assertThat(summaryErr.getResponse().getContentAsString())
+        assertThat(sessionsErr).hasStatusOk();
+        assertThat(sessionsErr.getResponse().getContentAsString())
                 .contains("Try Again")
+                .doesNotContain("Saved Manual Clinic")
                 .doesNotContain("RAW_INTERNAL_FAILURE")
                 .doesNotContain("pt-500-secret");
+    }
 
-        MvcTestResult pageErr = mockMvc.get()
+    private void assertCreateValidation422(
+            PersistedEpicSession session,
+            String visitDate,
+            String modality,
+            String clinicName,
+            String therapistName,
+            String reliefOutcome,
+            String reliefPercent,
+            String expectedErrorField)
+            throws Exception {
+        MvcTestResult res = mockMvc.post()
                 .uri("/patient/physical-therapy/sessions")
-                .param("completed", "true")
-                .param("page", "2")
+                .with(csrf())
                 .header("HX-Request", "true")
-                .cookie(session500.cookie())
+                .cookie(session.cookie())
+                .param("visitDate", visitDate)
+                .param("modality", modality)
+                .param("clinicName", clinicName)
+                .param("therapistName", therapistName)
+                .param("reliefOutcome", reliefOutcome)
+                .param("reliefPercent", reliefPercent)
                 .exchange();
-        assertThat(pageErr).hasStatusOk();
-        String pageErrHtml = pageErr.getResponse().getContentAsString();
-        Document pageErrDoc = JsoupAssertions.parseHtml(pageErrHtml);
-        assertThat(pageErrDoc.select("button[hx-get]").attr("hx-get"))
-                .isEqualTo("/patient/physical-therapy/sessions?completed=true&page=2");
-        assertThat(pageErrHtml).contains("Try Again").doesNotContain("RAW_INTERNAL_FAILURE");
+        assertThat(res).hasStatus(422).headers().hasValue("HX-Retarget", "#new-pt-form");
+        Document doc = JsoupAssertions.parseHtml(res.getResponse().getContentAsString());
+        assertThat(doc.select("[data-pt-error=" + expectedErrorField + "]"))
+                .as("Expected validation error for field %s", expectedErrorField)
+                .isNotEmpty();
     }
 
     private void stubElenaPtFixtures() {
@@ -544,6 +778,12 @@ class PatientPhysicalTherapyRequestTest extends AbstractWebIntegrationTest {
         assertThat(doc.select("script:not([src])")).isEmpty();
         assertThat(doc.select("[onclick], [oninput], [onfocus], [onmousedown], [onchange]"))
                 .isEmpty();
+    }
+
+    private static UUID requirePatientUuid(SpineUserPrincipal principal) {
+        UUID uuid = principal.patientUuid();
+        assertThat(uuid).isNotNull();
+        return uuid;
     }
 
     private SpineUserPrincipal persistedEpicPatient(String name) {

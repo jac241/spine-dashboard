@@ -10,6 +10,7 @@
     contextualHeader = true,
     backUrl = "/patient",
     headerSubtitle = displayName,
+    extraScript = "/js/pt-logging.js",
     content = @`
         <div
             id="pt-sessions"

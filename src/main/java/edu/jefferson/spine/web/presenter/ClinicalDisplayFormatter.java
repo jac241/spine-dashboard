@@ -5,6 +5,7 @@ import edu.jefferson.spine.config.OutpatientProperties;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -72,6 +73,16 @@ public class ClinicalDisplayFormatter {
      */
     public String formatDate(Instant instant) {
         return DATE_FORMAT.format(ZonedDateTime.ofInstant(instant, clinicZone));
+    }
+
+    /**
+     * Formats a clinic-local calendar date (e.g., {@code Dec 18, 2026}).
+     *
+     * @param date clinic-local date to format
+     * @return formatted date string
+     */
+    public String formatDate(LocalDate date) {
+        return DATE_FORMAT.format(date);
     }
 
     /**

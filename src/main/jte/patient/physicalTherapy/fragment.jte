@@ -1,12 +1,22 @@
-@import edu.jefferson.spine.pt.PtStatus
-@import edu.jefferson.spine.web.presenter.PtReferralView
-@import edu.jefferson.spine.web.presenter.PtSessionCardView
-@import edu.jefferson.spine.web.presenter.PtSessionsView
+@import edu.jefferson.spine.physicaltherapy.PhysicalTherapyModality
+@import edu.jefferson.spine.physicaltherapy.PhysicalTherapyStatus
 @import edu.jefferson.spine.web.PageContext
+@import edu.jefferson.spine.web.PhysicalTherapyManualSessionForm
+@import edu.jefferson.spine.web.ValidationHelper
+@import edu.jefferson.spine.web.presenter.PhysicalTherapyLocationSuggestionView
+@import edu.jefferson.spine.web.presenter.PhysicalTherapyReferralView
+@import edu.jefferson.spine.web.presenter.PhysicalTherapySessionCardView
+@import edu.jefferson.spine.web.presenter.PhysicalTherapySessionsView
+@import java.util.List
 
 @param PageContext page
-@param PtSessionsView sessions = null
+@param PhysicalTherapySessionsView sessions = null
 @param boolean loadError = false
+@param PhysicalTherapyManualSessionForm logForm = null
+@param ValidationHelper logValidation = null
+@param String minVisitDateIso = ""
+@param String maxVisitDateIso = ""
+@param List<PhysicalTherapyModality> modalities = null
 
 @if(loadError || sessions == null)
     <section role="alert" class="bg-light-error-container/50 border border-light-error/30 rounded-md p-4 flex flex-col gap-3" data-pt-sessions-error>
@@ -22,21 +32,29 @@
             hx-get="/patient/physical-therapy/sessions"
             hx-target="#pt-sessions"
             hx-swap="innerHTML"
-            class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-tertiary transition-colors duration-state-change"
+            hx-disabled-elt="this"
+            class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-tertiary transition-colors duration-state-change disabled:opacity-60 disabled:cursor-not-allowed"
         >
-            <span class="material-symbols-outlined text-body-md" aria-hidden="true">refresh</span>
+            @template.components.buttonSpinner()
+            <span class="material-symbols-outlined text-body-md btn-idle-icon" aria-hidden="true">refresh</span>
             <span>${page.i18n().lookup("patient.pt.error.retry")}</span>
         </button>
     </section>
 @else
-    <!-- PT Overview Summary Card (zero fabricated relief percentages) -->
+    !{PhysicalTherapyManualSessionForm effectiveLogForm = logForm != null ? logForm : PhysicalTherapyManualSessionForm.blankWithDate(java.time.LocalDate.parse(sessions.maxVisitDateIso()));}
+    !{ValidationHelper effectiveValidation = logValidation != null ? logValidation : ValidationHelper.empty();}
+    !{String effectiveMin = !minVisitDateIso.isBlank() ? minVisitDateIso : sessions.minVisitDateIso();}
+    !{String effectiveMax = !maxVisitDateIso.isBlank() ? maxVisitDateIso : sessions.maxVisitDateIso();}
+    !{List<PhysicalTherapyModality> effectiveModalities = modalities != null ? modalities : sessions.modalities();}
+
+    <!-- PT Overview Summary Card -->
     <section class="bg-light-surface border border-light-outline-variant rounded-md p-4 flex flex-col gap-3" data-pt-overview data-pt-status="${sessions.status().name()}">
         <div class="flex items-center justify-between gap-2">
             <div class="flex flex-col gap-0.5 min-w-0">
                 @if(!sessions.upcomingVisits().isEmpty())
                     <span class="font-label text-label-sm text-light-on-surface-variant">${page.i18n().lookup("patient.pt.summary.next_label")}</span>
                     <span class="font-headline text-headline-md tabular-nums text-light-primary">${sessions.upcomingVisits().getFirst().formattedDateTime()}</span>
-                @elseif(sessions.status() == PtStatus.REFERRAL_ACTIVE)
+                @elseif(sessions.status() == PhysicalTherapyStatus.REFERRAL_ACTIVE)
                     <span class="font-label text-label-sm text-light-on-surface-variant">${page.i18n().lookup("patient.pt.summary.next_empty")}</span>
                     <div class="pt-0.5">
                         <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-warning-container text-light-on-warning-container font-label text-label-sm">${page.i18n().lookup("patient.pt.referral.badge")}</span>
@@ -44,7 +62,7 @@
                 @else
                     <span class="font-label text-label-sm text-light-on-surface-variant">${page.i18n().lookup("patient.pt.summary.next_empty")}</span>
                     <div class="pt-0.5">
-                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-warning-container text-light-on-warning-container font-label text-label-sm">Not Scheduled</span>
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm">Not Scheduled</span>
                     </div>
                 @endif
             </div>
@@ -54,6 +72,8 @@
             </div>
         </div>
 
+        @template.patient.physicalTherapy.overviewRelief(page = page, relief = sessions.latestRelief(), oob = false)
+
         <div class="p-2.5 rounded bg-light-tertiary-container border border-light-outline-variant flex items-center justify-between gap-2">
             <div class="flex items-center gap-2 min-w-0">
                 <span class="material-symbols-outlined text-light-secondary text-title-md shrink-0" aria-hidden="true">sync</span>
@@ -61,17 +81,14 @@
             </div>
             <button
                 type="button"
-                disabled
-                aria-disabled="true"
-                title="${page.i18n().lookup("patient.outpatient.soon.badge")}"
                 data-pt-log-cta
-                class="px-3 py-1.5 rounded bg-light-secondary text-light-on-secondary font-label text-label-sm opacity-60 cursor-not-allowed shrink-0"
+                class="px-3 py-1.5 rounded bg-light-secondary text-light-on-secondary font-label text-label-sm hover:bg-light-secondary-container transition-colors duration-state-change shrink-0"
             >
                 ${page.i18n().lookup("patient.pt.summary.log_cta")}
             </button>
         </div>
 
-        @if(sessions.status() == PtStatus.NO_RECORDS && sessions.firstCompletedPage().totalCompletedCount() == 0)
+        @if(sessions.status() == PhysicalTherapyStatus.NO_RECORDS)
             <div class="p-3 rounded bg-light-tertiary-container border border-light-outline-variant flex items-start gap-2.5" data-pt-empty-records>
                 <span class="material-symbols-outlined text-light-secondary text-title-md mt-0.5 shrink-0" aria-hidden="true">info</span>
                 <div class="flex flex-col gap-0.5">
@@ -83,8 +100,8 @@
     </section>
 
     <!-- Active PT Referral Card (shown when zero upcoming PT visits exist and referral is active) -->
-    @if(sessions.status() == PtStatus.REFERRAL_ACTIVE && sessions.activeReferral() != null)
-        !{PtReferralView referral = sessions.activeReferral();}
+    @if(sessions.status() == PhysicalTherapyStatus.REFERRAL_ACTIVE && sessions.activeReferral() != null)
+        !{PhysicalTherapyReferralView referral = sessions.activeReferral();}
         <article class="bg-light-surface border border-light-outline-variant rounded-md p-4 flex flex-col gap-3" data-pt-referral-card>
             <div class="flex items-center justify-between gap-2">
                 <span class="inline-flex items-center gap-1.5 font-label text-label-md text-light-primary">
@@ -128,69 +145,53 @@
                 <span class="material-symbols-outlined text-light-secondary text-title-md" aria-hidden="true">event</span>
                 <span>${page.i18n().lookup("patient.pt.upcoming.heading")}</span>
             </h2>
-            @for(PtSessionCardView upcoming : sessions.upcomingVisits())
+            @for(PhysicalTherapySessionCardView upcoming : sessions.upcomingVisits())
                 @template.patient.physicalTherapy.sessionCard(page = page, session = upcoming)
             @endfor
         </section>
     @endif
 
-    <!-- Disabled Preview Form: Log PT Session (no fabricated values, no writes) -->
-    <section id="new-pt-form" class="bg-light-surface border border-light-outline-variant rounded-md p-4 flex flex-col gap-3 opacity-60" data-pt-log-form aria-disabled="true">
-        <header class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2 min-w-0">
-                <span class="material-symbols-outlined text-light-secondary text-title-md shrink-0" aria-hidden="true">add_circle</span>
-                <h2 class="font-headline text-title-md text-light-primary truncate">${page.i18n().lookup("patient.pt.form.heading")}</h2>
-            </div>
-            <span class="px-2 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm shrink-0">${page.i18n().lookup("patient.outpatient.soon.badge")}</span>
-        </header>
+    <!-- Hidden suggestion store kept outside #new-pt-form so 422 swaps and inline edits retain autocomplete -->
+    <div id="pt-location-suggestions-store" class="hidden" aria-hidden="true">
+        @for(PhysicalTherapyLocationSuggestionView suggestion : sessions.locationSuggestions())
+            !{String subtitle = suggestion.epicSource() ? (suggestion.streetAddress() != null ? suggestion.streetAddress() : "") : page.i18n().lookup("patient.pt.form.location_source.manual_entry");}
+            <button
+                type="button"
+                role="option"
+                data-pt-location-option
+                data-clinic="${suggestion.clinicName()}"
+                data-therapist="${suggestion.lastTherapistName() != null ? suggestion.lastTherapistName() : ""}"
+                data-subtitle="${subtitle}"
+                class="w-full text-left px-3 py-2 hover:bg-light-surface-container-low flex items-start justify-between gap-2"
+            >
+                <span class="min-w-0 flex flex-col">
+                    <span class="font-label text-label-md text-light-primary truncate">${suggestion.clinicName()}</span>
+                    @if(!subtitle.isBlank())
+                        <span class="font-body text-body-md text-light-on-surface-variant truncate">${subtitle}</span>
+                    @endif
+                </span>
+                @if(suggestion.epicSource())
+                    <span class="px-2 py-0.5 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm shrink-0">${page.i18n().lookup("patient.pt.form.location_source.epic")}</span>
+                @else
+                    <span class="px-2 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm shrink-0">${page.i18n().lookup("patient.pt.form.location_source.recent")}</span>
+                @endif
+            </button>
+        @endfor
+    </div>
 
-        <p class="font-body text-body-md text-light-on-surface-variant">${page.i18n().lookup("patient.pt.form.note")}</p>
-
-        <label class="flex flex-col gap-1">
-            <span class="font-label text-label-sm text-light-on-surface-variant">${page.i18n().lookup("patient.pt.form.modality")}</span>
-            <select id="new-pt-type" disabled aria-disabled="true" class="rounded border-light-outline-variant bg-light-surface-container-low font-body text-body-md text-light-on-surface-variant cursor-not-allowed">
-                <option value="">${page.i18n().lookup("patient.pt.form.modality.placeholder")}</option>
-            </select>
-        </label>
-
-        <label class="flex flex-col gap-1">
-            <span class="font-label text-label-sm text-light-on-surface-variant">${page.i18n().lookup("patient.pt.form.date")}</span>
-            <input id="new-pt-date" type="date" value="" disabled aria-disabled="true" class="w-full rounded border-light-outline-variant bg-light-surface-container-low font-label text-label-sm text-light-on-surface-variant cursor-not-allowed">
-        </label>
-
-        <label class="flex flex-col gap-1">
-            <span class="font-label text-label-sm text-light-on-surface-variant">${page.i18n().lookup("patient.pt.form.location")}</span>
-            <input id="new-pt-location" type="text" value="" placeholder="${page.i18n().lookup("patient.pt.form.location.placeholder")}" disabled aria-disabled="true" class="w-full rounded border-light-outline-variant bg-light-surface-container-low font-body text-body-md text-light-on-surface-variant cursor-not-allowed">
-        </label>
-
-        <label class="flex flex-col gap-1">
-            <div class="flex items-center justify-between gap-2">
-                <span class="font-label text-label-sm text-light-on-surface-variant">${page.i18n().lookup("patient.pt.form.therapist")}</span>
-                <span class="font-label text-label-sm text-light-on-surface-variant">${page.i18n().lookup("patient.pt.form.optional")}</span>
-            </div>
-            <input id="new-pt-provider" type="text" value="" placeholder="${page.i18n().lookup("patient.pt.form.location.placeholder")}" disabled aria-disabled="true" class="w-full rounded border-light-outline-variant bg-light-surface-container-low font-body text-body-md text-light-on-surface-variant cursor-not-allowed">
-        </label>
-
-        <div class="flex flex-col gap-1.5">
-            <div class="flex items-center justify-between gap-2">
-                <span class="font-label text-label-sm text-light-on-surface-variant">${page.i18n().lookup("patient.pt.relief.label")}</span>
-                <span class="font-label text-label-sm text-light-on-surface-variant">${page.i18n().lookup("patient.pt.relief.not_rated")} · ${page.i18n().lookup("patient.outpatient.soon.badge")}</span>
-            </div>
-            <div class="grid grid-cols-3 gap-1.5">
-                <button type="button" disabled aria-disabled="true" class="py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface-variant font-label text-label-sm cursor-not-allowed">${page.i18n().lookup("patient.pt.form.outcome.improved")}</button>
-                <button type="button" disabled aria-disabled="true" class="py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface-variant font-label text-label-sm cursor-not-allowed">${page.i18n().lookup("patient.pt.form.outcome.no_change")}</button>
-                <button type="button" disabled aria-disabled="true" class="py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface-variant font-label text-label-sm cursor-not-allowed">${page.i18n().lookup("patient.pt.form.outcome.worse")}</button>
-            </div>
-            <input id="new-pt-pct" type="range" min="0" max="100" step="5" disabled aria-disabled="true" aria-label="${page.i18n().lookup("patient.pt.relief.label")} (${page.i18n().lookup("patient.outpatient.soon.badge")})" class="w-full accent-light-secondary cursor-not-allowed">
-        </div>
-
-        <button type="button" disabled aria-disabled="true" class="w-full py-2 px-4 rounded bg-light-primary text-light-on-primary font-label text-label-md cursor-not-allowed">
-            ${page.i18n().lookup("patient.pt.form.save")}
-        </button>
-    </section>
+    <!-- Active Inline Form: Log PT Session -->
+    @template.patient.physicalTherapy.logForm(
+        page = page,
+        form = effectiveLogForm,
+        validation = effectiveValidation,
+        minVisitDateIso = effectiveMin,
+        maxVisitDateIso = effectiveMax,
+        modalities = effectiveModalities,
+        locationSuggestions = sessions.locationSuggestions()
+    )
 
     <!-- Completed Sessions (reverse-chronological stateless pagination) -->
-    @if(sessions.status() == PtStatus.UPCOMING_ONLY)
+    @if(sessions.status() == PhysicalTherapyStatus.UPCOMING_ONLY)
         <section class="flex flex-col gap-3" aria-labelledby="pt-completed-heading" data-pt-completed-section>
             <h2 id="pt-completed-heading" class="font-headline text-title-md text-light-primary">${page.i18n().lookup("patient.pt.completed.heading")}</h2>
             <article class="bg-light-surface border border-light-outline-variant rounded-md p-4" data-pt-completed-empty>

@@ -64,6 +64,6 @@ public abstract class AbstractWebIntegrationTest {
         WIRE_MOCK.resetAll();
         demoFhirSeederProvider.ifAvailable(DemoFhirSeeder::markUnseeded);
         jdbcTemplate.execute(
-                "TRUNCATE TABLE spring_session_attributes, spring_session, audit_events, patients CASCADE");
+                "TRUNCATE TABLE spring_session_attributes, spring_session, physical_therapy_epic_session_ratings, physical_therapy_manual_sessions, audit_events, patients CASCADE");
     }
 }

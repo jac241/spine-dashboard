@@ -7,6 +7,7 @@
 @param boolean contextualHeader = false
 @param String backUrl = "/patient"
 @param String headerSubtitle = null
+@param String extraScript = null
 @param Content content
 
 !{boolean isEpicSession = page.currentUser() != null && page.currentUser().isEpicAuthenticated();}
@@ -26,6 +27,9 @@
     <link rel="stylesheet" href="${page.assets().url("/css/app.css")}">
     <script src="${page.assets().url("/js/htmx.min.js")}" defer></script>
     <script src="${page.assets().url("/js/app.js")}" defer></script>
+    @if(extraScript != null && !extraScript.isBlank())
+        <script src="${page.assets().url(extraScript)}" defer></script>
+    @endif
 </head>
 <body class="min-h-screen bg-light-background text-light-on-background font-body antialiased">
     <div class="min-h-screen flex flex-col max-w-md mx-auto bg-light-background">
@@ -75,8 +79,9 @@
                 <div class="px-4 pb-2.5 flex items-center justify-end gap-2">
                     <form method="post" action="/logout" class="shrink-0">
                         @template.components.csrfHiddenInput(csrf = page.csrf())
-                        <button type="submit" class="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-light-tertiary bg-light-primary-container/15 text-light-on-primary font-label text-label-sm hover:bg-light-tertiary transition-colors duration-state-change">
-                            <span class="material-symbols-outlined text-body-md" aria-hidden="true">logout</span>
+                        <button type="submit" class="inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded border border-light-tertiary bg-light-primary-container/15 text-light-on-primary font-label text-label-sm hover:bg-light-tertiary transition-colors duration-state-change disabled:opacity-60 disabled:cursor-not-allowed">
+                            @template.components.buttonSpinner()
+                            <span class="material-symbols-outlined text-body-md btn-idle-icon" aria-hidden="true">logout</span>
                             <span>${page.i18n().lookup("app.logout")}</span>
                         </button>
                     </form>

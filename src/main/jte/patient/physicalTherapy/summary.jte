@@ -1,10 +1,10 @@
-@import edu.jefferson.spine.pt.PtStatus
-@import edu.jefferson.spine.web.presenter.PtReferralView
-@import edu.jefferson.spine.web.presenter.PtSummaryView
+@import edu.jefferson.spine.physicaltherapy.PhysicalTherapyStatus
+@import edu.jefferson.spine.web.presenter.PhysicalTherapyReferralView
+@import edu.jefferson.spine.web.presenter.PhysicalTherapySummaryView
 @import edu.jefferson.spine.web.PageContext
 
 @param PageContext page
-@param PtSummaryView summary = null
+@param PhysicalTherapySummaryView summary = null
 @param boolean loadError = false
 
 @if(loadError || summary == null)
@@ -21,9 +21,11 @@
             hx-get="/patient/physical-therapy/summary"
             hx-target="#pt-summary"
             hx-swap="innerHTML"
-            class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-tertiary transition-colors duration-state-change"
+            hx-disabled-elt="this"
+            class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-tertiary transition-colors duration-state-change disabled:opacity-60 disabled:cursor-not-allowed"
         >
-            <span class="material-symbols-outlined text-body-md" aria-hidden="true">refresh</span>
+            @template.components.buttonSpinner()
+            <span class="material-symbols-outlined text-body-md btn-idle-icon" aria-hidden="true">refresh</span>
             <span>${page.i18n().lookup("patient.pt.error.retry")}</span>
         </button>
     </section>
@@ -34,9 +36,9 @@
                 <span class="material-symbols-outlined text-light-primary text-title-md shrink-0" aria-hidden="true">physical_therapy</span>
                 <h2 class="font-headline text-title-md text-light-primary truncate">${page.i18n().lookup("patient.pt.title")}</h2>
             </div>
-            @if(summary.status() == PtStatus.REFERRAL_ACTIVE)
+            @if(summary.status() == PhysicalTherapyStatus.REFERRAL_ACTIVE)
                 <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-warning-container text-light-on-warning-container font-label text-label-sm shrink-0">${summary.statusBadgeLabel()}</span>
-            @elseif(summary.status() == PtStatus.NO_RECORDS)
+            @elseif(summary.status() == PhysicalTherapyStatus.NO_RECORDS || summary.status() == PhysicalTherapyStatus.COMPLETED_ONLY)
                 <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm shrink-0">${summary.statusBadgeLabel()}</span>
             @else
                 <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm shrink-0">${summary.statusBadgeLabel()}</span>
@@ -64,8 +66,16 @@
             </div>
         </div>
 
-        @if(summary.status() == PtStatus.REFERRAL_ACTIVE && summary.activeReferral() != null)
-            !{PtReferralView referral = summary.activeReferral();}
+        @if(summary.latestRelief() != null)
+            !{String toneClasses = "positive".equals(summary.latestRelief().tone()) ? "bg-light-success-container text-light-on-success-container" : ("negative".equals(summary.latestRelief().tone()) ? "bg-light-error-container text-light-on-error-container" : "bg-light-surface-container text-light-on-surface-variant");}
+            <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded ${toneClasses}" data-pt-summary-relief>
+                <span class="font-label text-label-sm">${page.i18n().lookup("patient.pt.relief.latest_label")}</span>
+                <span class="font-label text-label-md tabular-nums">${summary.latestRelief().headlineText()}</span>
+            </div>
+        @endif
+
+        @if(summary.status() == PhysicalTherapyStatus.REFERRAL_ACTIVE && summary.activeReferral() != null)
+            !{PhysicalTherapyReferralView referral = summary.activeReferral();}
             <div class="p-3 rounded bg-light-tertiary-container border border-light-outline-variant flex flex-col gap-2">
                 @if(referral.referralDescription() != null)
                     <p class="font-label text-label-md text-light-primary">${referral.referralDescription()}</p>

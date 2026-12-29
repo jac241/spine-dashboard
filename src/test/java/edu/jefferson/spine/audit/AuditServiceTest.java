@@ -101,4 +101,47 @@ class AuditServiceTest extends AbstractWebIntegrationTest {
                         AuditEventType.ACCESS_DENIED,
                         AuditEventType.LOGOUT);
     }
+
+    @Test
+    void persistsAllowlistedPtDetailsInRequiresNewAndDropsPhiKeys() {
+        UUID patientId = jdbcTemplate.queryForObject("""
+                INSERT INTO patients (id, fhir_patient_id, mrn_system, mrn_value, display_name, created_at, updated_at, created_by, updated_by)
+                VALUES (?, 'fhir-audit-pt', 'urn:oid:jefferson', 'MRN-AUD-PT', 'Maya Brooks', now(), now(), 'system', 'system')
+                RETURNING id
+                """, UUID.class, UUID.randomUUID());
+        assertThat(patientId).isNotNull();
+        UUID sessionId = UUID.randomUUID();
+
+        tx.executeWithoutResult(status -> {
+            auditService.record(
+                    AuditEventType.PHYSICAL_THERAPY_SESSION_LOGGED,
+                    "urn:spine:demo",
+                    "actor-proxy-sub",
+                    "Patient/fhir-audit-pt",
+                    SpineUserPrincipal.ROLE_PATIENT,
+                    patientId,
+                    "127.0.0.1",
+                    Map.of(
+                            "sessionId", sessionId.toString(),
+                            "fhirAppointmentId", "appt-123",
+                            "reliefOutcome", "IMPROVED",
+                            "sessionSource", "MANUAL",
+                            "clinicName", "MUST_BE_STRIPPED",
+                            "therapistName", "MUST_BE_STRIPPED",
+                            "notes", "MUST_BE_STRIPPED"));
+            status.setRollbackOnly();
+        });
+
+        assertThat(auditEventRepository.findAll()).singleElement().satisfies(event -> {
+            assertThat(event.getEventType()).isEqualTo(AuditEventType.PHYSICAL_THERAPY_SESSION_LOGGED);
+            assertThat(event.getPatientId()).isEqualTo(patientId);
+            assertThat(event.getActorSubject()).isEqualTo("actor-proxy-sub");
+            assertThat(event.getDetails())
+                    .containsEntry("sessionId", sessionId.toString())
+                    .containsEntry("fhirAppointmentId", "appt-123")
+                    .containsEntry("reliefOutcome", "IMPROVED")
+                    .containsEntry("sessionSource", "MANUAL")
+                    .doesNotContainKeys("clinicName", "therapistName", "notes");
+        });
+    }
 }

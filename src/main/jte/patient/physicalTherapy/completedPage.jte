@@ -1,9 +1,9 @@
-@import edu.jefferson.spine.web.presenter.PtCompletedPageView
-@import edu.jefferson.spine.web.presenter.PtSessionCardView
+@import edu.jefferson.spine.web.presenter.PhysicalTherapyCompletedPageView
+@import edu.jefferson.spine.web.presenter.PhysicalTherapySessionCardView
 @import edu.jefferson.spine.web.PageContext
 
 @param PageContext page
-@param PtCompletedPageView completedPage = null
+@param PhysicalTherapyCompletedPageView completedPage = null
 @param int requestedPage = 1
 @param boolean loadError = false
 
@@ -22,15 +22,17 @@
                 hx-get="/patient/physical-therapy/sessions?completed=true&page=${requestedPage}"
                 hx-target="closest [data-pt-completed-pager]"
                 hx-swap="outerHTML"
-                class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-tertiary transition-colors duration-state-change"
+                hx-disabled-elt="this"
+                class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-tertiary transition-colors duration-state-change disabled:opacity-60 disabled:cursor-not-allowed"
             >
-                <span class="material-symbols-outlined text-body-md" aria-hidden="true">refresh</span>
+                @template.components.buttonSpinner()
+                <span class="material-symbols-outlined text-body-md btn-idle-icon" aria-hidden="true">refresh</span>
                 <span>${page.i18n().lookup("patient.pt.error.retry")}</span>
             </button>
         </section>
     </div>
 @else
-    @for(PtSessionCardView session : completedPage.sessions())
+    @for(PhysicalTherapySessionCardView session : completedPage.sessions())
         @template.patient.physicalTherapy.sessionCard(page = page, session = session)
     @endfor
 
@@ -42,9 +44,11 @@
                 hx-get="/patient/physical-therapy/sessions?completed=true&page=${completedPage.nextPage()}"
                 hx-target="closest [data-pt-completed-pager]"
                 hx-swap="outerHTML"
-                class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded border border-light-outline-variant bg-light-surface-container-low text-light-primary font-label text-label-md tabular-nums hover:bg-light-surface-container transition-colors duration-state-change"
+                hx-disabled-elt="this"
+                class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded border border-light-outline-variant bg-light-surface-container-low text-light-primary font-label text-label-md tabular-nums hover:bg-light-surface-container transition-colors duration-state-change disabled:opacity-60 disabled:cursor-not-allowed"
             >
-                <span class="material-symbols-outlined text-body-md" aria-hidden="true">expand_more</span>
+                @template.components.buttonSpinner()
+                <span class="material-symbols-outlined text-body-md btn-idle-icon" aria-hidden="true">expand_more</span>
                 <span>${page.i18n().lookup("patient.pt.completed.show_more")} (${completedPage.remainingCount()} ${page.i18n().lookup("patient.pt.completed.remaining")})</span>
             </button>
         </div>

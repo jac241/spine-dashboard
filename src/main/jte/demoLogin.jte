@@ -30,48 +30,54 @@
                 <form method="post" action="/demo/session">
                     @template.components.csrfHiddenInput(csrf = page.csrf())
                     <input type="hidden" name="persona" value="patient">
-                    <button type="submit" class="w-full px-4 py-2.5 rounded bg-light-secondary text-light-on-secondary font-label text-label-lg hover:bg-light-secondary-container transition-colors duration-state-change">
-                        ${page.i18n().lookup("demo.login.patient")}
+                    <button type="submit" class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded bg-light-secondary text-light-on-secondary font-label text-label-lg hover:bg-light-secondary-container transition-colors duration-state-change disabled:opacity-60 disabled:cursor-not-allowed">
+                        @template.components.buttonSpinner()
+                        <span>${page.i18n().lookup("demo.login.patient")}</span>
                     </button>
                 </form>
 
                 <form method="post" action="/demo/session">
                     @template.components.csrfHiddenInput(csrf = page.csrf())
                     <input type="hidden" name="persona" value="patient-unscheduled">
-                    <button type="submit" class="w-full px-4 py-2.5 rounded border border-light-secondary bg-light-surface text-light-secondary font-label text-label-lg hover:bg-light-tertiary-container transition-colors duration-state-change">
-                        ${page.i18n().lookup("demo.login.patient.unscheduled")}
+                    <button type="submit" class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded border border-light-secondary bg-light-surface text-light-secondary font-label text-label-lg hover:bg-light-tertiary-container transition-colors duration-state-change disabled:opacity-60 disabled:cursor-not-allowed">
+                        @template.components.buttonSpinner()
+                        <span>${page.i18n().lookup("demo.login.patient.unscheduled")}</span>
                     </button>
                 </form>
 
                 <form method="post" action="/demo/session">
                     @template.components.csrfHiddenInput(csrf = page.csrf())
                     <input type="hidden" name="persona" value="patient-surgery">
-                    <button type="submit" class="w-full px-4 py-2.5 rounded border border-light-secondary bg-light-surface text-light-secondary font-label text-label-lg hover:bg-light-tertiary-container transition-colors duration-state-change">
-                        ${page.i18n().lookup("demo.login.patient.surgery")}
+                    <button type="submit" class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded border border-light-secondary bg-light-surface text-light-secondary font-label text-label-lg hover:bg-light-tertiary-container transition-colors duration-state-change disabled:opacity-60 disabled:cursor-not-allowed">
+                        @template.components.buttonSpinner()
+                        <span>${page.i18n().lookup("demo.login.patient.surgery")}</span>
                     </button>
                 </form>
 
                 <form method="post" action="/demo/session">
                     @template.components.csrfHiddenInput(csrf = page.csrf())
                     <input type="hidden" name="persona" value="patient-no-pt">
-                    <button type="submit" class="w-full px-4 py-2.5 rounded border border-light-secondary bg-light-surface text-light-secondary font-label text-label-lg hover:bg-light-tertiary-container transition-colors duration-state-change">
-                        ${page.i18n().lookup("demo.login.patient.nopt")}
+                    <button type="submit" class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded border border-light-secondary bg-light-surface text-light-secondary font-label text-label-lg hover:bg-light-tertiary-container transition-colors duration-state-change disabled:opacity-60 disabled:cursor-not-allowed">
+                        @template.components.buttonSpinner()
+                        <span>${page.i18n().lookup("demo.login.patient.nopt")}</span>
                     </button>
                 </form>
 
                 <form method="post" action="/demo/session">
                     @template.components.csrfHiddenInput(csrf = page.csrf())
                     <input type="hidden" name="persona" value="surgeon">
-                    <button type="submit" class="w-full px-4 py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-tertiary transition-colors duration-state-change">
-                        ${page.i18n().lookup("demo.login.surgeon")}
+                    <button type="submit" class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-tertiary transition-colors duration-state-change disabled:opacity-60 disabled:cursor-not-allowed">
+                        @template.components.buttonSpinner()
+                        <span>${page.i18n().lookup("demo.login.surgeon")}</span>
                     </button>
                 </form>
 
                 <form method="post" action="/demo/session">
                     @template.components.csrfHiddenInput(csrf = page.csrf())
                     <input type="hidden" name="persona" value="navigator">
-                    <button type="submit" class="w-full px-4 py-2.5 rounded border border-light-outline-variant bg-light-surface-container-low text-light-primary font-label text-label-lg hover:bg-light-surface-container transition-colors duration-state-change">
-                        ${page.i18n().lookup("demo.login.navigator")}
+                    <button type="submit" class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded border border-light-outline-variant bg-light-surface-container-low text-light-primary font-label text-label-lg hover:bg-light-surface-container transition-colors duration-state-change disabled:opacity-60 disabled:cursor-not-allowed">
+                        @template.components.buttonSpinner()
+                        <span>${page.i18n().lookup("demo.login.navigator")}</span>
                     </button>
                 </form>
             </div>

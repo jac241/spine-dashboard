@@ -3,10 +3,10 @@ package edu.jefferson.spine.web;
 import edu.jefferson.spine.fhir.FhirDataUnavailableException;
 import edu.jefferson.spine.fhir.FhirUnauthorizedException;
 import edu.jefferson.spine.identity.SpineUserPrincipal;
-import edu.jefferson.spine.pt.PhysicalTherapyService;
-import edu.jefferson.spine.pt.PtSummary;
+import edu.jefferson.spine.physicaltherapy.PhysicalTherapyService;
+import edu.jefferson.spine.physicaltherapy.PhysicalTherapySummary;
 import edu.jefferson.spine.web.presenter.PhysicalTherapyPresenter;
-import edu.jefferson.spine.web.presenter.PtSummaryView;
+import edu.jefferson.spine.web.presenter.PhysicalTherapySummaryView;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -82,8 +82,9 @@ public class PatientPhysicalTherapySummaryController {
         PatientFhirCallContextResolver.ResolvedPatientContext resolved =
                 contextResolver.resolve(principal, authentication, request);
         try {
-            PtSummary summary = physicalTherapyService.loadSummary(resolved.fhirPatientId(), resolved.callContext());
-            PtSummaryView view = physicalTherapyPresenter.presentSummary(summary);
+            PhysicalTherapySummary summary = physicalTherapyService.loadSummary(
+                    resolved.patientUuid(), resolved.fhirPatientId(), resolved.callContext());
+            PhysicalTherapySummaryView view = physicalTherapyPresenter.presentSummary(summary);
             model.addAttribute("summary", view);
             model.addAttribute("loadError", false);
         } catch (FhirDataUnavailableException ex) {

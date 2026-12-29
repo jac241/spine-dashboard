@@ -7,6 +7,7 @@ import edu.jefferson.spine.identity.SpineUserPrincipal;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.core.Authentication;
@@ -55,11 +56,16 @@ public class PatientFhirCallContextResolver {
      * @param authentication current Spring Security authentication
      * @param request current HTTP request used to load the session-backed OAuth2 client
      * @return validated {@link ResolvedPatientContext}
-     * @throws FhirUnauthorizedException if the principal lacks a FHIR patient ID, if the Epic
-     *     token store or client is unavailable, or if the Epic access token is missing or expired
+     * @throws FhirUnauthorizedException if the principal lacks a local patient UUID or FHIR patient
+     *     ID, if the Epic token store or client is unavailable, or if the Epic access token is
+     *     missing or expired
      */
     public ResolvedPatientContext resolve(
             SpineUserPrincipal principal, Authentication authentication, HttpServletRequest request) {
+        UUID patientUuid = principal.patientUuid();
+        if (patientUuid == null) {
+            throw new FhirUnauthorizedException("Authenticated patient session lacks local patient UUID");
+        }
         String fhirPatientId = principal.fhirPatientId();
         if (fhirPatientId == null || fhirPatientId.isBlank()) {
             throw new FhirUnauthorizedException("Authenticated patient session lacks patient identifier");
@@ -68,7 +74,7 @@ public class PatientFhirCallContextResolver {
         FhirCallContext callContext = principal.isEpicAuthenticated()
                 ? FhirCallContext.epic(resolveEpicBearerToken(authentication, request))
                 : FhirCallContext.demo();
-        return new ResolvedPatientContext(fhirPatientId, callContext);
+        return new ResolvedPatientContext(patientUuid, fhirPatientId, callContext);
     }
 
     private String resolveEpicBearerToken(Authentication authentication, HttpServletRequest request) {
@@ -101,14 +107,15 @@ public class PatientFhirCallContextResolver {
     }
 
     /**
-     * Immutable pair holding the server-resolved FHIR {@code Patient.id} and per-call FHIR routing
-     * context.
+     * Immutable tuple holding the server-resolved local {@code patients.id} UUID, FHIR
+     * {@code Patient.id}, and per-call FHIR routing context.
      *
      * <p><strong>Data Provenance:</strong> Derived solely from server-side session state (never
      * from client input).
      *
+     * @param patientUuid non-null server-resolved local {@code patients.id} UUID
      * @param fhirPatientId non-blank server-resolved FHIR {@code Patient.id}
      * @param callContext immutable Epic or Demo {@link FhirCallContext}
      */
-    public record ResolvedPatientContext(String fhirPatientId, FhirCallContext callContext) {}
+    public record ResolvedPatientContext(UUID patientUuid, String fhirPatientId, FhirCallContext callContext) {}
 }

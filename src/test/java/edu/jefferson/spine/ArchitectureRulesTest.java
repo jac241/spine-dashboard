@@ -93,7 +93,7 @@ class ArchitectureRulesTest {
     void domainPackagesDoNotDependOnWebOrPresentationFormatting() {
         noClasses()
                 .that()
-                .resideInAnyPackage("..outpatient..", "..pt..")
+                .resideInAnyPackage("..outpatient..", "..physicaltherapy..")
                 .should()
                 .dependOnClassesThat()
                 .resideInAPackage("..web..")

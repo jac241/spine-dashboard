@@ -36,8 +36,9 @@
                 <form method="post" action="/logout" class="flex items-center gap-3">
                     @template.components.csrfHiddenInput(csrf = page.csrf())
                     <span class="font-label text-label-md text-light-inverse-primary hidden sm:inline">${page.currentUser().displayName()}</span>
-                    <button type="submit" class="px-3 py-1.5 rounded border border-light-tertiary bg-light-primary-container/15 text-light-on-primary font-label text-label-sm hover:bg-light-tertiary transition-colors duration-state-change">
-                        ${page.i18n().lookup("app.logout")}
+                    <button type="submit" class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded border border-light-tertiary bg-light-primary-container/15 text-light-on-primary font-label text-label-sm hover:bg-light-tertiary transition-colors duration-state-change disabled:opacity-60 disabled:cursor-not-allowed">
+                        @template.components.buttonSpinner()
+                        <span>${page.i18n().lookup("app.logout")}</span>
                     </button>
                 </form>
             @endif
