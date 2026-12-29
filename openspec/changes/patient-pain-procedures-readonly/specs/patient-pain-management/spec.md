@@ -1,5 +1,26 @@
 # Spec Delta
 
+## MODIFIED Requirements
+
+### Requirement: Rails-Style Pain Management Shell, Visits, and Summary Endpoints
+The system SHALL expose `ROLE_PATIENT` endpoints under `/patient/pain-management`: `GET /patient/pain-management` (instant contextual shell, zero outbound FHIR calls), `GET /patient/pain-management/visits` (HTMX `#pain-visits` fragment, `302` redirect to `/patient/pain-management` on direct non-HTMX requests), and `GET /patient/pain-management/summary` (HTMX `#pain-management-summary` fragment, `302` redirect to `/patient` on direct non-HTMX requests). All routes SHALL resolve patient identity strictly from the server-side `SpineUserPrincipal` via `PatientFhirCallContextResolver` and ignore client-supplied `patientId` parameters.
+
+#### Scenario: Sub-page shell renders instantly with contextual header and Coming Soon roadmap cards
+- **WHEN** an authenticated patient requests `GET /patient/pain-management`
+- **THEN** the server validates the Epic session via `PatientFhirCallContextResolver` with zero outbound FHIR calls and responds immediately with HTTP `200`, `layout/patient.jte` in contextual mode (`<-` back link to `/patient`, title `Pain Management`, subtitle, sync pill, Sign Out, no 3-tab Demo Care-Phase Switcher), `#pain-visits` and `#pain-procedures` skeletons carrying `hx-trigger="load"` (with a single page-level calm `<noscript>` notice linking back to `/patient`), and only the muted `Coming Soon` card for `Medications Tried` below with zero fabricated clinical data
+
+#### Scenario: Visits and summary endpoints return HTMX fragments and redirect direct browser hits
+- **WHEN** an authenticated patient sends `HX-Request: true` to `GET /patient/pain-management/visits` or `GET /patient/pain-management/summary`
+- **THEN** the server returns HTTP `200` with the `#pain-visits` or `#pain-management-summary` HTML fragment respectively
+- **WHEN** an authenticated patient navigates directly to `GET /patient/pain-management/visits` or `GET /patient/pain-management/summary` without `HX-Request: true`
+- **THEN** the server redirects (`302`) to `/patient/pain-management` or `/patient` respectively
+
+#### Scenario: Unauthenticated HTMX calls emit 401 and client patientId is ignored
+- **WHEN** an unauthenticated caller sends `HX-Request: true` to any `/patient/pain-management/**` endpoint
+- **THEN** the server responds with HTTP `401` and `HX-Redirect: /login`
+- **WHEN** an authenticated patient sends `GET /patient/pain-management/visits?patientId=other-patient` with `HX-Request: true`
+- **THEN** the server ignores the query parameter and loads data strictly for the session principal's `fhirPatientId`
+
 ## ADDED Requirements
 
 ### Requirement: Independent Read-Only Pain Procedures Endpoint and Slot
