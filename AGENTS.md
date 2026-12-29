@@ -9,6 +9,7 @@ Engineering standards, documentation requirements, null-safety rules, and securi
 
 ## Database schema
 - Propose, justify, and explain to the user any changes that will be made to the database schema. Require verification before implementing schema changes.
+- **Never edit an already-applied Flyway migration**: Once a `V*__*.sql` migration exists and may have been applied locally or in another environment, always add a new forward migration (`V(N+1)__*.sql`) rather than modifying the existing file (to avoid Flyway checksum mismatches).
 
 ## Project Scope & Preserved Assets
 
@@ -34,10 +35,17 @@ Every public service, FHIR gateway, entity, repository method with non-trivial c
 - Prefer `Optional<T>` for normal absence on repository and service lookups. Use `@Nullable` where framework, JPA entity, or JTE template contracts require nullable values.
 - All production and test Java code MUST compile cleanly under **Error Prone + NullAway** (`JSpecifyMode=true`, `AnnotatedPackages=edu.jefferson.spine`, `HandleTestAssertionLibraries=true`).
 
+## Naming, Code Structure & Reuse
+
+- **Avoid ambiguous clinical abbreviations in code and schema**: Spell out domain terms consistently across Java packages, classes, enums, and PostgreSQL tables/constraints/indexes (e.g., `PhysicalTherapy` / `physical_therapy_*` / `PHYSICAL_THERAPY_*`, never `Pt` / `pt_*`, since `Pt` reads as "patient" in healthcare). Short abbreviations like `PT` are fine in patient-facing UI copy when unambiguous.
+- **Prefer explicit, self-describing names**: Name helper methods, internal records, and accessors for the exact entity or query they represent (e.g., `loadClassifiedCompletedAppointmentsWithPractitioners`, `matchedUpcomingAppointments`, `MergedCompletedPhysicalTherapySession`) rather than terse or generic labels (`loadClassifiedCompleted`, `matchedUpcoming`, `MergedCompletedEntry`).
+- **Keep visibility minimal without unrequested API churn**: Default new internal helpers and collaborators to `private` or package-private; only make methods `public` when callers outside the package need them, and do not change existing public method signatures/calling patterns unless explicitly asked.
+- **Reuse and separate pure logic**: Deduplicate shared service pipelines and validation constants, and extract pure merging/sorting/aggregation logic into focused package-private collaborators (e.g., `*Aggregator`) so services stay focused on orchestration.
+
 ## Formatting, Linting & Architecture Guardrails
 
 - **Spotless (Palantir Java Format)** — 4-space indentation, unused imports removed, trailing whitespace trimmed, newline at EOF. Run `./mvnw spotless:apply` when formatting changes; `spotless:check` runs during `./mvnw verify`.
-- **Error Prone + NullAway** — Configured in `maven-compiler-plugin`, scoped to `edu.jefferson.spine` so JTE-generated template classes under `gg.jte.generated.*` are excluded. JDK 25 `--add-exports` flags live in `.mvn/jvm.config`.
+- **Error Prone + NullAway** — Configured in `maven-compiler-plugin`, scoped to `edu.jefferson.spine` so JTE-generated template classes under `gg.jte.generated.*` are excluded. JDK 27 `--add-exports` flags live in `.mvn/jvm.config`.
 - **ArchUnit** — Enforced automatically in the test suite (`ArchitectureRulesTest`):
   - Every package under `edu.jefferson.spine` has `@NullMarked`.
   - Only `org.jspecify.annotations.Nullable` is used for nullability.
@@ -52,6 +60,13 @@ Every public service, FHIR gateway, entity, repository method with non-trivial c
 - **Clinical safety**: Never auto-compute anticoagulant/medication holds solely from FHIR `MedicationRequest` records; Pre-Op holds require a clinician-verified plan.
 - **Orthogonal runtime & demo mode**: Keep runtime environment profiles (`prod` default vs. `dev` for JTE precompilation, asset fingerprinting, `Secure` cookies, session timeout, Docker Compose, and logging) orthogonal to `spine.demo.enabled` (`SPINE_DEMO_ENABLED`, defaulting to `true` in both `dev` and `prod` for side-by-side demo personas + per-session mock FHIR routing, with `SPINE_DEMO_ENABLED=false` opt-out for strict Epic-only deployments).
 - **CSP & HTMX**: Maintain `Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'` and `X-Frame-Options: DENY`. Keep JavaScript in external `/js/*.js` files (no inline `<script>` or `onclick="..."` handlers in `.jte` templates).
+
+## Frontend & HTMX UX Conventions
+
+- **In-flight feedback on all server actions**: Every button that triggers a server request (HTMX or standard form `POST`) MUST disable itself while in flight (`hx-disabled-elt` or `.is-submitting`) and include `@template.components.buttonSpinner()`.
+- **Form & inline edit controls**: Pair save actions with a neutral (non-primary) `Cancel` button and use concise labels (e.g., `Save` rather than repeating the section name).
+- **Save confirmation toasts**: Successful HTMX create/update/delete/rating mutations SHOULD emit a localized, non-PHI out-of-band toast via `@template.components.toastOob(...)` targeting `#toast-region`.
+- **No `data:` URIs in CSS**: Because `Content-Security-Policy` enforces `default-src 'self'` without relaxing `img-src`, never rely on `data:image/svg+xml` URLs (including Tailwind plugin defaults like `@tailwindcss/forms`); override them with self-hosted SVGs under `/css/`.
 
 ## TDD & Standard Commands
 
