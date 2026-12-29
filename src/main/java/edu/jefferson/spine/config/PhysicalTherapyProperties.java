@@ -70,7 +70,8 @@ public record PhysicalTherapyProperties(
      *
      * <p><strong>Data Provenance:</strong> Bound from {@code spine.outpatient.pt.classification.*}.
      * Matches all outpatient PT without requiring {@code "Spine"}; exclusions reject Occupational
-     * Therapy, OT, Physical Medicine, and PM&amp;R with higher precedence than inclusions.
+     * Therapy, OT, Physical Medicine, PM&amp;R, PMR, and Physiatry with higher precedence than
+     * inclusions.
      *
      * @param departmentNames substring/boundary OR-match list against location/department display
      *     names
@@ -102,7 +103,7 @@ public record PhysicalTherapyProperties(
             @DefaultValue({"Physical Therapy", "PT", "Moss-Magee", "Physiotherapy"})
             List<String> referralKeywords,
 
-            @DefaultValue({"Occupational Therapy", "OT", "Physical Medicine", "PM&R"})
+            @DefaultValue({"Occupational Therapy", "OT", "Physical Medicine", "PM&R", "PMR", "Physiatry"})
             List<String> exclusions,
 
             @DefaultValue({"Telehealth", "Video", "Virtual", "Telemedicine"})
@@ -147,7 +148,7 @@ public record PhysicalTherapyProperties(
                     List.of(),
                     List.of(),
                     List.of("Physical Therapy", "PT", "Moss-Magee", "Physiotherapy"),
-                    List.of("Occupational Therapy", "OT", "Physical Medicine", "PM&R"),
+                    List.of("Occupational Therapy", "OT", "Physical Medicine", "PM&R", "PMR", "Physiatry"),
                     List.of("Telehealth", "Video", "Virtual", "Telemedicine"));
         }
     }

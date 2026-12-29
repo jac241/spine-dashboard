@@ -763,6 +763,32 @@ public class DemoFhirSeedBundleBuilder {
                         "Dr. Hannah Lee, MD",
                         "Jefferson Spine Clinic",
                         "Completed prior evaluation"));
+        put(
+                bundle,
+                serviceRequest(
+                        "mock-ref-jordan-pain-active",
+                        jordanId,
+                        ServiceRequest.ServiceRequestStatus.ACTIVE,
+                        at(baseDate, -2, 14, 0, zone),
+                        "Pain Management",
+                        "Pain Management Consultation",
+                        DemoPersonaFixtures.PRAC_LEE_ID,
+                        "Dr. Hannah Lee, MD",
+                        "Jefferson Pain Center",
+                        "Lumbar radicular pain management evaluation"));
+        put(
+                bundle,
+                serviceRequest(
+                        "mock-ref-jordan-pain-completed",
+                        jordanId,
+                        ServiceRequest.ServiceRequestStatus.COMPLETED,
+                        at(baseDate, -28, 10, 30, zone),
+                        "Pain Management",
+                        "Pain Management Evaluation",
+                        DemoPersonaFixtures.PRAC_LEE_ID,
+                        "Dr. Hannah Lee, MD",
+                        "Jefferson Pain Center",
+                        "Prior pain management consultation"));
     }
 
     private static void addElenaClinicalRecords(Bundle bundle, LocalDate baseDate, ZoneId zone) {

@@ -187,6 +187,36 @@ class PhysicalTherapyVisitClassifierTest {
                 null);
         assertThat(customClassifier.isPhysicalTherapyReferral(pmrReferral)).isFalse();
 
+        for (String extraPmrTerm : List.of("PMR", "Physiatry")) {
+            FhirAppointmentSummary extraPmrVisit = appointment(
+                    "pmr-extra-" + extraPmrTerm,
+                    List.of("Physical Therapy"),
+                    List.of("PT"),
+                    "p1",
+                    "Dr. Physiatry",
+                    "loc-1",
+                    "Moss-Magee " + extraPmrTerm,
+                    "Injection evaluation",
+                    null,
+                    false);
+            assertThat(classifier.isPhysicalTherapyAppointment(extraPmrVisit, null, List.of(), null))
+                    .as("PT classifier must exclude %s", extraPmrTerm)
+                    .isFalse();
+
+            FhirReferralSummary extraPmrReferral = new FhirReferralSummary(
+                    "ref-pmr-extra-" + extraPmrTerm,
+                    "active",
+                    Instant.parse("2026-12-12T12:00:00Z"),
+                    "Dr. Lee",
+                    List.of("Referral"),
+                    List.of("Physical Therapy and " + extraPmrTerm + " Consult"),
+                    List.of("Moss-Magee"),
+                    null);
+            assertThat(classifier.isPhysicalTherapyReferral(extraPmrReferral))
+                    .as("PT classifier must exclude referral containing %s", extraPmrTerm)
+                    .isFalse();
+        }
+
         // Exact ID overrides still match when no exclusion is present
         FhirAppointmentSummary byLocationId = appointment(
                 "id-1",

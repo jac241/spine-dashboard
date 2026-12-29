@@ -1,0 +1,41 @@
+package edu.jefferson.spine.web.presenter;
+
+import edu.jefferson.spine.painmanagement.PainVisitStatus;
+import java.util.List;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * Immutable view model powering the read-only {@code #pain-visits} HTMX fragment on
+ * {@code /patient/pain-management}.
+ *
+ * <p><strong>Data Provenance:</strong> Built per request by {@link PainManagementPresenter} from
+ * pure domain {@code PainVisitsOverview} records returned by {@code PainVisitService} (live Epic
+ * FHIR R4 or loopback demo HAPI FHIR R4
+ * {@code GET /Appointment?patient={id}&service-category=appointment&status=booked,arrived,checked-in&date=ge{today}},
+ * deduplicated {@code GET /Practitioner/{id}}, {@code GET /PractitionerRole?practitioner={id}},
+ * {@code GET /Location/{id}}, and conditional
+ * {@code GET /ServiceRequest?patient={id}&status=active} when zero matched upcoming visits remain).
+ * Contains zero placeholder procedure or medication counts and zero PostgreSQL data.
+ *
+ * @param status derived {@link PainVisitStatus}
+ * @param visitsHeading section heading ({@code "Next Pain Visit"} for 1 visit,
+ *     {@code "Upcoming Pain Visits"} otherwise)
+ * @param upcomingCount total number of upcoming matched Pain Management visits
+ * @param upcomingVisits immutable list of formatted visit cards ordered chronologically ascending
+ * @param activeReferral formatted newest active referral when {@code upcomingVisits} is empty
+ * @param schedulingPhone plain-text scheduling phone fallback label
+ * @param schedulingPhoneHref dialable {@code tel:} digits matching {@code schedulingPhone}
+ */
+public record PainVisitsView(
+        PainVisitStatus status,
+        String visitsHeading,
+        int upcomingCount,
+        List<PainVisitCardView> upcomingVisits,
+        @Nullable PainReferralView activeReferral,
+        String schedulingPhone,
+        String schedulingPhoneHref) {
+
+    public PainVisitsView {
+        upcomingVisits = List.copyOf(upcomingVisits);
+    }
+}

@@ -13,12 +13,17 @@ import edu.jefferson.spine.config.DemoProperties;
 import edu.jefferson.spine.config.FhirConfig;
 import edu.jefferson.spine.config.FhirProperties;
 import edu.jefferson.spine.config.OutpatientProperties;
+import edu.jefferson.spine.config.PainManagementProperties;
 import edu.jefferson.spine.config.PhysicalTherapyProperties;
 import edu.jefferson.spine.outpatient.OutpatientCareService;
 import edu.jefferson.spine.outpatient.OutpatientSchedule;
 import edu.jefferson.spine.outpatient.OutpatientStatus;
 import edu.jefferson.spine.outpatient.SpineVisit;
 import edu.jefferson.spine.outpatient.SpineVisitClassifier;
+import edu.jefferson.spine.painmanagement.PainManagementVisitClassifier;
+import edu.jefferson.spine.painmanagement.PainVisitService;
+import edu.jefferson.spine.painmanagement.PainVisitStatus;
+import edu.jefferson.spine.painmanagement.PainVisitsOverview;
 import edu.jefferson.spine.physicaltherapy.PhysicalTherapyCompletedPage;
 import edu.jefferson.spine.physicaltherapy.PhysicalTherapyEpicSessionRatingRepository;
 import edu.jefferson.spine.physicaltherapy.PhysicalTherapyManualSessionRepository;
@@ -124,6 +129,9 @@ class HapiFhirContainerIT {
                 manualRepo,
                 epicRatingRepo,
                 mock(AuditService.class));
+        PainManagementProperties painProperties = PainManagementProperties.defaults();
+        PainVisitService painService = new PainVisitService(
+                appointmentLoader, new PainManagementVisitClassifier(painProperties), outpatientProperties, clock);
         UUID elenaUuid = UUID.randomUUID();
         UUID jordanUuid = UUID.randomUUID();
         UUID robertUuid = UUID.randomUUID();
@@ -206,6 +214,33 @@ class HapiFhirContainerIT {
         assertThat(mayaPt.upcomingVisits()).isEmpty();
         assertThat(mayaPt.firstCompletedPage().totalCompletedCount()).isEqualTo(0);
         assertThat(mayaPt.activeReferral()).isNull();
+
+        // Pain Management states across all four demo personas
+        PainVisitsOverview elenaPain =
+                painService.loadVisits(DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID, FhirCallContext.demo());
+        assertThat(elenaPain.status()).isEqualTo(PainVisitStatus.VISIT_SCHEDULED);
+        assertThat(elenaPain.upcomingVisits()).hasSize(1);
+        assertThat(elenaPain.upcomingVisits().getFirst().clinicName()).isEqualTo("Jefferson Pain Center");
+        assertThat(elenaPain.upcomingVisits().getFirst().clinicianName()).isEqualTo("Dr. Priya Nair, MD");
+
+        PainVisitsOverview jordanPain =
+                painService.loadVisits(DemoPersonaFixtures.MOCK_UNSCHEDULED_PATIENT_FHIR_ID, FhirCallContext.demo());
+        assertThat(jordanPain.status()).isEqualTo(PainVisitStatus.READY_TO_SCHEDULE);
+        assertThat(jordanPain.upcomingVisits()).isEmpty();
+        assertThat(jordanPain.activeReferral()).isNotNull();
+        assertThat(jordanPain.activeReferral().fhirReferralId()).isEqualTo("mock-ref-jordan-pain-active");
+
+        PainVisitsOverview robertPain =
+                painService.loadVisits(DemoPersonaFixtures.MOCK_SURGERY_PATIENT_FHIR_ID, FhirCallContext.demo());
+        assertThat(robertPain.status()).isEqualTo(PainVisitStatus.NOT_SCHEDULED);
+        assertThat(robertPain.upcomingVisits()).isEmpty();
+        assertThat(robertPain.activeReferral()).isNull();
+
+        PainVisitsOverview mayaPain =
+                painService.loadVisits(DemoPersonaFixtures.MOCK_NO_PT_PATIENT_FHIR_ID, FhirCallContext.demo());
+        assertThat(mayaPain.status()).isEqualTo(PainVisitStatus.NOT_SCHEDULED);
+        assertThat(mayaPain.upcomingVisits()).isEmpty();
+        assertThat(mayaPain.activeReferral()).isNull();
 
         // Verify remaining clinical resource categories are searchable by patient on real HAPI JPA
         IGenericClient demoClient = clientFactory.newClient(FhirCallContext.demo());

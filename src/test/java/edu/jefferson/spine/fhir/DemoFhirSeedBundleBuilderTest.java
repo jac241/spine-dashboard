@@ -3,6 +3,8 @@ package edu.jefferson.spine.fhir;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import edu.jefferson.spine.config.OutpatientProperties;
+import edu.jefferson.spine.config.PainManagementProperties;
+import edu.jefferson.spine.config.PhysicalTherapyProperties;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -151,7 +153,7 @@ class DemoFhirSeedBundleBuilderTest {
                         assertThat(role.getPractitioner().getReference()).startsWith("Practitioner/"));
 
         List<ServiceRequest> referrals = resourcesOfType(bundle, ServiceRequest.class);
-        assertThat(referrals).hasSize(4);
+        assertThat(referrals).hasSize(6);
         assertThat(referrals).allSatisfy(sr -> {
             assertThat(sr.getIntent()).isEqualTo(ServiceRequest.ServiceRequestIntent.ORDER);
             assertThat(sr.getSubject().getReference()).startsWith("Patient/");
@@ -162,6 +164,46 @@ class DemoFhirSeedBundleBuilderTest {
                         .equals("Patient/" + DemoPersonaFixtures.MOCK_NO_PT_PATIENT_FHIR_ID));
         assertThat(referrals).anyMatch(sr -> sr.getStatus() == ServiceRequest.ServiceRequestStatus.COMPLETED);
         assertThat(referrals).anyMatch(sr -> sr.getCode().getText().contains("Spine PT"));
+
+        FhirVisitClassifier spineClassifier = new FhirVisitClassifier(
+                OutpatientProperties.defaults().classification().toRules(),
+                new FhirVisitClassifier.MatchOptions(false, false));
+        FhirVisitClassifier ptClassifier = new FhirVisitClassifier(
+                PhysicalTherapyProperties.defaults().classification().toRules(),
+                new FhirVisitClassifier.MatchOptions(true, true));
+        FhirVisitClassifier painClassifier = new FhirVisitClassifier(
+                PainManagementProperties.defaults().classification().toRules(),
+                new FhirVisitClassifier.MatchOptions(true, true));
+
+        List<ServiceRequest> jordanPainReferrals = referrals.stream()
+                .filter(sr -> sr.getIdElement().getIdPart().startsWith("mock-ref-jordan-pain-"))
+                .toList();
+        assertThat(jordanPainReferrals)
+                .extracting(sr -> sr.getIdElement().getIdPart())
+                .containsExactlyInAnyOrder("mock-ref-jordan-pain-active", "mock-ref-jordan-pain-completed");
+        for (ServiceRequest sr : jordanPainReferrals) {
+            assertThat(sr.getSubject().getReference())
+                    .isEqualTo("Patient/" + DemoPersonaFixtures.MOCK_UNSCHEDULED_PATIENT_FHIR_ID);
+            ServiceRequest.ServiceRequestStatus expectedStatus =
+                    sr.getIdElement().getIdPart().equals("mock-ref-jordan-pain-active")
+                            ? ServiceRequest.ServiceRequestStatus.ACTIVE
+                            : ServiceRequest.ServiceRequestStatus.COMPLETED;
+            assertThat(sr.getStatus()).isEqualTo(expectedStatus);
+            assertThat(sr.getPerformerFirstRep().getDisplay()).isEqualTo("Jefferson Pain Center");
+
+            FhirReferralSummary summary = new FhirReferralSummary(
+                    sr.getIdElement().getIdPart(),
+                    sr.getStatus().toCode(),
+                    sr.getAuthoredOn().toInstant(),
+                    sr.getRequester().getDisplay(),
+                    sr.getCategory().stream().map(cc -> cc.getText()).toList(),
+                    List.of(sr.getCode().getText()),
+                    sr.getPerformer().stream().map(ref -> ref.getDisplay()).toList(),
+                    sr.getReasonCodeFirstRep().getText());
+            assertThat(painClassifier.matchesReferral(summary)).isTrue();
+            assertThat(spineClassifier.matchesReferral(summary)).isFalse();
+            assertThat(ptClassifier.matchesReferral(summary)).isFalse();
+        }
 
         assertThat(resourcesOfType(bundle, MedicationRequest.class))
                 .allSatisfy(r -> assertThat(r.getSubject().getReference()).startsWith("Patient/"));

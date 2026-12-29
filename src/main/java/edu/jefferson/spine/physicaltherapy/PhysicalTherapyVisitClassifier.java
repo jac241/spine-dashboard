@@ -22,9 +22,9 @@ import org.springframework.stereotype.Component;
  *
  * <p><strong>Matching Rules:</strong> Matches all outpatient Physical Therapy without requiring
  * {@code "Spine"}. Exclusions ({@code Occupational Therapy}, {@code OT}, {@code Physical Medicine},
- * {@code PM&R}) always take precedence over inclusions and exact ID overrides. Configured with
- * {@link FhirVisitClassifier.MatchOptions} {@code (true, true)} so specialty matching includes
- * {@code PractitionerRole.roles()} and service-type matching includes
+ * {@code PM&R}, {@code PMR}, {@code Physiatry}) always take precedence over inclusions and exact ID
+ * overrides. Configured with {@link FhirVisitClassifier.MatchOptions} {@code (true, true)} so
+ * specialty matching includes {@code PractitionerRole.roles()} and service-type matching includes
  * {@code Appointment.appointmentType()}.
  */
 @Component

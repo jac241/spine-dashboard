@@ -2,6 +2,10 @@ package edu.jefferson.spine.fhir;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -20,19 +24,27 @@ import org.jspecify.annotations.Nullable;
  */
 public final class FhirVisitClassifier {
 
+    private static final Pattern CREDENTIAL_SEPARATOR_PATTERN = Pattern.compile("[,;\\s]+");
+    private static final Pattern CREDENTIAL_TOKEN_PATTERN = Pattern.compile("[A-Z]{2,}(?:[/-][A-Z]+)*");
+    private static final Set<String> PHYSICAL_THERAPY_CREDENTIALS = Set.of("DPT", "MPT", "PTA");
+    private static final Set<String> OCCUPATIONAL_THERAPY_CREDENTIALS = Set.of("OTD", "OTR", "OTR/L", "COTA");
+
     private final FhirVisitClassificationRules rules;
     private final MatchOptions matchOptions;
     private final List<FhirTermMatcher> departmentMatchers;
     private final List<FhirTermMatcher> specialtyMatchers;
     private final List<FhirTermMatcher> serviceTypeMatchers;
+    private final List<FhirTermMatcher> explicitReasonMatchers;
     private final List<FhirTermMatcher> practitionerNameMatchers;
     private final List<FhirTermMatcher> referralKeywordMatchers;
     private final List<FhirTermMatcher> exclusionMatchers;
     private final List<FhirTermMatcher> telehealthMatchers;
+    private final boolean excludePhysicalTherapyCredentials;
+    private final boolean excludeOccupationalTherapyCredentials;
 
     /**
-     * Domain-specific field-inclusion toggles preserving exact matching semantics across specialty
-     * classifiers.
+     * Domain-specific field-inclusion and override matching toggles preserving exact matching
+     * semantics across specialty classifiers.
      *
      * <p><strong>Data Provenance:</strong> Pure in-memory configuration flags; stores no PHI.
      *
@@ -40,8 +52,30 @@ public final class FhirVisitClassifier {
      *     titles are also evaluated against {@code specialtyMatchers}
      * @param includeAppointmentTypeInServiceType when {@code true},
      *     {@code Appointment.appointmentType} is also evaluated against {@code serviceTypeMatchers}
+     * @param includeExplicitReasonKeywords when {@code true}, {@code Appointment.reasonCode} values
+     *     are evaluated against configured department/specialty/service-type terms excluding bare
+     *     {@code "Pain"} so symptom-only reasons do not misclassify non-pain visits
+     * @param exactPractitionerNameMatch when {@code true}, {@code rules.practitionerNames()}
+     *     requires an exact case-insensitive match rather than substring matching
      */
-    public record MatchOptions(boolean includeRoleTitlesInSpecialty, boolean includeAppointmentTypeInServiceType) {}
+    public record MatchOptions(
+            boolean includeRoleTitlesInSpecialty,
+            boolean includeAppointmentTypeInServiceType,
+            boolean includeExplicitReasonKeywords,
+            boolean exactPractitionerNameMatch) {
+
+        /**
+         * Creates options with explicit reason-keyword matching and exact practitioner-name
+         * matching disabled.
+         *
+         * @param includeRoleTitlesInSpecialty when {@code true}, checks role titles as specialties
+         * @param includeAppointmentTypeInServiceType when {@code true}, checks appointment type as
+         *     service type
+         */
+        public MatchOptions(boolean includeRoleTitlesInSpecialty, boolean includeAppointmentTypeInServiceType) {
+            this(includeRoleTitlesInSpecialty, includeAppointmentTypeInServiceType, false, false);
+        }
+    }
 
     public FhirVisitClassifier(FhirVisitClassificationRules rules, MatchOptions matchOptions) {
         this.rules = rules;
@@ -49,10 +83,21 @@ public final class FhirVisitClassifier {
         this.departmentMatchers = FhirTermMatcher.compile(rules.departmentNames());
         this.specialtyMatchers = FhirTermMatcher.compile(rules.specialties());
         this.serviceTypeMatchers = FhirTermMatcher.compile(rules.serviceTypes());
+        this.explicitReasonMatchers = matchOptions.includeExplicitReasonKeywords()
+                ? FhirTermMatcher.compile(Stream.of(rules.departmentNames(), rules.specialties(), rules.serviceTypes())
+                        .flatMap(List::stream)
+                        .filter(term -> !term.trim().equalsIgnoreCase("pain"))
+                        .distinct()
+                        .toList())
+                : List.of();
         this.practitionerNameMatchers = FhirTermMatcher.compile(rules.practitionerNames());
         this.referralKeywordMatchers = FhirTermMatcher.compile(rules.referralKeywords());
         this.exclusionMatchers = FhirTermMatcher.compile(rules.exclusions());
         this.telehealthMatchers = FhirTermMatcher.compile(rules.telehealthKeywords());
+        this.excludePhysicalTherapyCredentials =
+                FhirTermMatcher.matchesAny(this.exclusionMatchers, List.of("PT", "Physical Therapy"));
+        this.excludeOccupationalTherapyCredentials =
+                FhirTermMatcher.matchesAny(this.exclusionMatchers, List.of("OT", "Occupational Therapy"));
     }
 
     /**
@@ -70,7 +115,7 @@ public final class FhirVisitClassifier {
             @Nullable FhirPractitionerDetails practitioner,
             List<FhirPractitionerRoleDetails> roles,
             @Nullable FhirLocationDetails location) {
-        if (isExcludedAppointment(appointment, roles, location)) {
+        if (isExcludedAppointment(appointment, practitioner, roles, location)) {
             return false;
         }
         return matchesAppointmentInclusion(appointment, practitioner, roles, location);
@@ -89,6 +134,31 @@ public final class FhirVisitClassifier {
             FhirAppointmentSummary appointment,
             List<FhirPractitionerRoleDetails> roles,
             @Nullable FhirLocationDetails location) {
+        return isExcludedAppointment(appointment, null, roles, location);
+    }
+
+    /**
+     * Returns whether an appointment matches any higher-precedence exclusion term across
+     * appointment fields, enriched {@code Practitioner} qualifications/credentials,
+     * {@code PractitionerRole} details, and enriched {@code Location.name}.
+     *
+     * <p><strong>Matching Rules:</strong> Ordinary practitioner names are never scanned for
+     * exclusions; only structured {@code Practitioner.qualifications} and ALL-CAPS credential
+     * tokens following a comma in display names are evaluated, expanding unambiguous therapy
+     * credentials ({@code DPT}/{@code MPT}/{@code PTA} and
+     * {@code OTD}/{@code OTR}/{@code OTR/L}/{@code COTA}) when matching exclusions are configured.
+     *
+     * @param appointment appointment summary to check
+     * @param practitioner optional enriched {@code Practitioner} details
+     * @param roles enriched {@code PractitionerRole} entries
+     * @param location optional enriched {@code Location} details
+     * @return {@code true} if excluded by any configured exclusion term
+     */
+    public boolean isExcludedAppointment(
+            FhirAppointmentSummary appointment,
+            @Nullable FhirPractitionerDetails practitioner,
+            List<FhirPractitionerRoleDetails> roles,
+            @Nullable FhirLocationDetails location) {
         List<String> textToCheck = new ArrayList<>();
         addIfPresent(textToCheck, appointment.description());
         addIfPresent(textToCheck, appointment.appointmentType());
@@ -97,6 +167,13 @@ public final class FhirVisitClassifier {
         textToCheck.addAll(appointment.serviceTypes());
         textToCheck.addAll(appointment.specialties());
         textToCheck.addAll(appointment.reasons());
+        addCredentialTokens(textToCheck, appointment.practitionerDisplay());
+        if (practitioner != null) {
+            addCredentialTokens(textToCheck, practitioner.displayName());
+            for (String qualification : practitioner.qualifications()) {
+                addCredentialOrSynonym(textToCheck, qualification);
+            }
+        }
         for (FhirPractitionerRoleDetails role : roles) {
             textToCheck.addAll(role.roles());
             textToCheck.addAll(role.specialties());
@@ -223,12 +300,58 @@ public final class FhirVisitClassifier {
             return true;
         }
 
+        if (matchOptions.includeExplicitReasonKeywords()
+                && FhirTermMatcher.matchesAny(explicitReasonMatchers, appointment.reasons())) {
+            return true;
+        }
+
+        if (matchOptions.exactPractitionerNameMatch()) {
+            if (FhirTermMatcher.matchesExactId(rules.practitionerNames(), appointment.practitionerDisplay())) {
+                return true;
+            }
+            return practitioner != null
+                    && FhirTermMatcher.matchesExactId(rules.practitionerNames(), practitioner.displayName());
+        }
+
         List<String> practitionerTexts = new ArrayList<>();
         addIfPresent(practitionerTexts, appointment.practitionerDisplay());
         if (practitioner != null) {
             addIfPresent(practitionerTexts, practitioner.displayName());
         }
         return FhirTermMatcher.matchesAny(practitionerNameMatchers, practitionerTexts);
+    }
+
+    private void addCredentialTokens(List<String> target, @Nullable String displayName) {
+        if (displayName == null) {
+            return;
+        }
+        int commaIndex = displayName.indexOf(',');
+        if (commaIndex < 0 || commaIndex + 1 >= displayName.length()) {
+            return;
+        }
+        String suffix = displayName.substring(commaIndex + 1);
+        for (String token : CREDENTIAL_SEPARATOR_PATTERN.split(suffix, -1)) {
+            if (CREDENTIAL_TOKEN_PATTERN.matcher(token).matches()) {
+                addCredentialOrSynonym(target, token);
+            }
+        }
+    }
+
+    private void addCredentialOrSynonym(List<String> target, @Nullable String rawCredential) {
+        if (rawCredential == null || rawCredential.isBlank()) {
+            return;
+        }
+        String trimmed = rawCredential.trim();
+        target.add(trimmed);
+        String upper = trimmed.toUpperCase(Locale.ROOT);
+        if (excludePhysicalTherapyCredentials && PHYSICAL_THERAPY_CREDENTIALS.contains(upper)) {
+            target.add("PT");
+            target.add("Physical Therapy");
+        }
+        if (excludeOccupationalTherapyCredentials && OCCUPATIONAL_THERAPY_CREDENTIALS.contains(upper)) {
+            target.add("OT");
+            target.add("Occupational Therapy");
+        }
     }
 
     private static void addIfPresent(List<String> target, @Nullable String value) {

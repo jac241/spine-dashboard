@@ -298,8 +298,11 @@ class DemoModeEnabledTest extends AbstractWebIntegrationTest {
         Document shellDoc = JsoupAssertions.parseHtml(elenaShell.getResponse().getContentAsString());
         assertThat(shellDoc.select("[data-sync-pill]").text()).isEqualTo("Demo Mode");
         assertThat(shellDoc.select("#pt-summary").attr("hx-get")).isEqualTo("/patient/physical-therapy/summary");
-        assertThat(shellDoc.select("[data-coming-soon-card]")).hasSize(2);
+        assertThat(shellDoc.select("#pain-management-summary").attr("hx-get"))
+                .isEqualTo("/patient/pain-management/summary");
+        assertThat(shellDoc.select("[data-coming-soon-card]")).hasSize(1);
         assertThat(shellDoc.select("[data-coming-soon-card=physical-therapy]")).isEmpty();
+        assertThat(shellDoc.select("[data-coming-soon-card=pain-management]")).isEmpty();
 
         MvcTestResult elenaFragment = mockMvc.get()
                 .uri("/patient/spine-visits")

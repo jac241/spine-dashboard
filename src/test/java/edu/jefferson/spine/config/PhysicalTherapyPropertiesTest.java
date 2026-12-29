@@ -35,7 +35,7 @@ class PhysicalTherapyPropertiesTest {
             assertThat(props.classification().referralKeywords())
                     .containsExactly("Physical Therapy", "PT", "Moss-Magee", "Physiotherapy");
             assertThat(props.classification().exclusions())
-                    .containsExactly("Occupational Therapy", "OT", "Physical Medicine", "PM&R");
+                    .containsExactly("Occupational Therapy", "OT", "Physical Medicine", "PM&R", "PMR", "Physiatry");
             assertThat(props.classification().telehealthKeywords())
                     .containsExactly("Telehealth", "Video", "Virtual", "Telemedicine");
         });

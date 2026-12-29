@@ -21,10 +21,10 @@ import org.springframework.stereotype.Component;
  *
  * <p><strong>Matching Rules:</strong> Exclusions always take precedence over inclusions across all
  * three item types so Physical Therapy, PT, Occupational Therapy, Pain Management, Pain Center,
- * and Anesthesiology items never appear as Spine Visits or spine surgeries. Configured with
- * {@link FhirVisitClassifier.MatchOptions} {@code (false, false)} so specialty matching checks
- * {@code PractitionerRole.specialties()} only and service-type matching checks
- * {@code Appointment.serviceTypes()} only.
+ * Anesthesiology, PM&amp;R, PMR, Physical Medicine, and Physiatry items never appear as Spine
+ * Visits or spine surgeries. Configured with {@link FhirVisitClassifier.MatchOptions}
+ * {@code (false, false)} so specialty matching checks {@code PractitionerRole.specialties()} only
+ * and service-type matching checks {@code Appointment.serviceTypes()} only.
  */
 @Component
 public class SpineVisitClassifier {

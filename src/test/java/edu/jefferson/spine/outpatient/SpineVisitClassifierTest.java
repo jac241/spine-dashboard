@@ -124,6 +124,36 @@ class SpineVisitClassifierTest {
                 List.of("Jefferson Pain Center"),
                 null);
         assertThat(classifier.isSpineReferral(painReferral)).isFalse();
+
+        for (String pmrTerm : List.of("PM&R", "PMR", "Physical Medicine", "Physiatry")) {
+            FhirAppointmentSummary pmrVisit = appointment(
+                    "a-pmr-" + pmrTerm,
+                    "booked",
+                    List.of("Spine Consultation"),
+                    List.of("Orthopedic Spine"),
+                    "p-pmr",
+                    "Dr. Physiatry",
+                    "loc-pmr",
+                    "Jefferson Spine " + pmrTerm,
+                    "Spine injection evaluation",
+                    false);
+            assertThat(classifier.isSpineAppointment(pmrVisit, null, List.of(), null))
+                    .as("Spine classifier must exclude %s", pmrTerm)
+                    .isFalse();
+
+            FhirReferralSummary pmrReferral = new FhirReferralSummary(
+                    "ref-pmr-" + pmrTerm,
+                    "active",
+                    Instant.parse("2026-12-11T12:00:00Z"),
+                    "Dr. PCP",
+                    List.of("Referral"),
+                    List.of("Lumbar Spine " + pmrTerm + " Consult"),
+                    List.of("Jefferson Spine Clinic"),
+                    null);
+            assertThat(classifier.isSpineReferral(pmrReferral))
+                    .as("Spine classifier must exclude referral containing %s", pmrTerm)
+                    .isFalse();
+        }
     }
 
     @Test

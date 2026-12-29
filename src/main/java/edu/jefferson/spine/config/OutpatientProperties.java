@@ -100,7 +100,11 @@ public record OutpatientProperties(
                 "Occupational Therapy",
                 "Pain Management",
                 "Pain Center",
-                "Anesthesiology"
+                "Anesthesiology",
+                "PM&R",
+                "PMR",
+                "Physical Medicine",
+                "Physiatry"
             })
             List<String> exclusions,
 
@@ -152,7 +156,11 @@ public record OutpatientProperties(
                             "Occupational Therapy",
                             "Pain Management",
                             "Pain Center",
-                            "Anesthesiology"),
+                            "Anesthesiology",
+                            "PM&R",
+                            "PMR",
+                            "Physical Medicine",
+                            "Physiatry"),
                     List.of("Telehealth", "Video", "Virtual", "Telemedicine"));
         }
     }
