@@ -8,19 +8,16 @@ import edu.jefferson.spine.fhir.FhirCallContext;
 import edu.jefferson.spine.fhir.FhirCallScope;
 import edu.jefferson.spine.fhir.FhirDataSource;
 import edu.jefferson.spine.fhir.FhirDataUnavailableException;
-import edu.jefferson.spine.fhir.FhirLocationDetails;
-import edu.jefferson.spine.fhir.FhirPractitionerDetails;
-import edu.jefferson.spine.fhir.FhirPractitionerRoleDetails;
-import edu.jefferson.spine.fhir.FhirReferralSummary;
+import edu.jefferson.spine.fhir.FhirResolvedActiveReferral;
+import edu.jefferson.spine.fhir.FhirResolvedUpcomingVisit;
 import edu.jefferson.spine.fhir.FhirUnauthorizedException;
+import edu.jefferson.spine.fhir.FhirUpcomingVisitResolution;
 import edu.jefferson.spine.fhir.PractitionerDirectory;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
@@ -53,14 +50,6 @@ public class OutpatientCareService {
     private final OutpatientProperties outpatientProperties;
     private final Clock clock;
 
-    /**
-     * Creates the outpatient care orchestration service.
-     *
-     * @param appointmentLoader shared concurrent FHIR R4 appointment batch loader
-     * @param classifier configurable spine visit/surgery/referral classifier
-     * @param outpatientProperties clinic timezone and classification configuration
-     * @param clock injectable UTC clock for deterministic time-window cutoff evaluation
-     */
     public OutpatientCareService(
             FhirAppointmentLoader appointmentLoader,
             SpineVisitClassifier classifier,
@@ -119,37 +108,32 @@ public class OutpatientCareService {
         PractitionerDirectory practitioners = appointmentLoader.fetchPractitioners(upcomingCandidates, callContext);
         long practitionersMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - practitionersStart);
 
-        List<FhirAppointmentSummary> matchedClinicVisits = candidateClinicVisits.stream()
-                .filter(appt -> isSpineMatch(appt, practitioners, null))
+        List<FhirAppointmentSummary> preMatchedClinicVisits = candidateClinicVisits.stream()
+                .filter(appt -> isSpineMatch(appt, practitioners))
                 .toList();
         List<FhirAppointmentSummary> matchedSurgeries = candidateSurgeries.stream()
-                .filter(appt -> isSpineMatch(appt, practitioners, null))
+                .filter(appt -> isSpineMatch(appt, practitioners))
                 .toList();
 
-        Map<String, FhirLocationDetails> locations = Map.of();
-        FhirReferralSummary activeReferral = null;
-
         long detailsStart = System.nanoTime();
-        if (!matchedClinicVisits.isEmpty()) {
-            locations = appointmentLoader.fetchLocations(matchedClinicVisits, callContext);
-            Map<String, FhirLocationDetails> resolvedLocations = locations;
-            matchedClinicVisits = matchedClinicVisits.stream()
-                    .filter(appt ->
-                            isSpineMatch(appt, practitioners, FhirAppointments.locationFor(appt, resolvedLocations)))
-                    .toList();
-        }
-
-        if (matchedClinicVisits.isEmpty()) {
-            activeReferral = FhirAppointments.selectNewestActiveReferral(
-                    appointmentLoader.fetchActiveReferrals(fhirPatientId, callContext), classifier::isSpineReferral);
-        }
+        FhirUpcomingVisitResolution resolution = appointmentLoader.enrichUpcomingVisitsAndReferral(
+                fhirPatientId,
+                callContext,
+                preMatchedClinicVisits,
+                practitioners,
+                classifier.delegate(),
+                DEFAULT_CLINICIAN_TEAM);
         long detailsMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - detailsStart);
 
-        OutpatientStatus status = deriveStatus(matchedSurgeries, matchedClinicVisits, activeReferral);
+        List<SpineVisit> visits = resolution.upcomingVisits().stream()
+                .map(OutpatientCareService::toSpineVisit)
+                .toList();
+        SpineReferral referral = resolution.activeReferral() != null && visits.isEmpty()
+                ? toSpineReferral(resolution.activeReferral())
+                : null;
+        OutpatientStatus status = deriveStatus(matchedSurgeries, visits, referral);
         Instant nextSurgeryAt =
                 matchedSurgeries.isEmpty() ? null : FhirAppointments.requireStart(matchedSurgeries.getFirst());
-        List<SpineVisit> visits = buildVisits(matchedClinicVisits, practitioners, locations);
-        SpineReferral referral = activeReferral != null && visits.isEmpty() ? buildReferral(activeReferral) : null;
 
         long totalMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - totalStart);
         log.debug(
@@ -166,20 +150,19 @@ public class OutpatientCareService {
         return new OutpatientSchedule(status, nextSurgeryAt, visits, referral);
     }
 
-    private boolean isSpineMatch(
-            FhirAppointmentSummary appt, PractitionerDirectory practitioners, @Nullable FhirLocationDetails location) {
+    private boolean isSpineMatch(FhirAppointmentSummary appt, PractitionerDirectory practitioners) {
         return classifier.isSpineAppointment(
-                appt, practitioners.practitionerFor(appt), practitioners.rolesFor(appt), location);
+                appt, practitioners.practitionerFor(appt), practitioners.rolesFor(appt), null);
     }
 
     private static OutpatientStatus deriveStatus(
             List<FhirAppointmentSummary> matchedSurgeries,
-            List<FhirAppointmentSummary> matchedClinicVisits,
-            @Nullable FhirReferralSummary activeReferral) {
+            List<SpineVisit> visits,
+            @Nullable SpineReferral activeReferral) {
         if (!matchedSurgeries.isEmpty()) {
             return OutpatientStatus.SURGERY_SCHEDULED;
         }
-        if (!matchedClinicVisits.isEmpty()) {
+        if (!visits.isEmpty()) {
             return OutpatientStatus.VISIT_SCHEDULED;
         }
         if (activeReferral != null) {
@@ -188,51 +171,28 @@ public class OutpatientCareService {
         return OutpatientStatus.OUTPATIENT_CARE;
     }
 
-    private List<SpineVisit> buildVisits(
-            List<FhirAppointmentSummary> matchedVisits,
-            PractitionerDirectory practitioners,
-            Map<String, FhirLocationDetails> locations) {
-        List<SpineVisit> visits = new ArrayList<>(matchedVisits.size());
-        for (FhirAppointmentSummary appt : matchedVisits) {
-            FhirPractitionerDetails prac = practitioners.practitionerFor(appt);
-            List<FhirPractitionerRoleDetails> roles = practitioners.rolesFor(appt);
-            FhirLocationDetails location = FhirAppointments.locationFor(appt, locations);
-
-            String clinicianName = FhirAppointments.resolveClinicianName(appt, prac, DEFAULT_CLINICIAN_TEAM);
-            String roleOrSpecialty =
-                    FhirAppointments.resolveRoleOrSpecialty(appt, roles, classifier::matchesSpineSpecialtyLabel);
-            String clinicName = FhirAppointments.resolveClinicName(appt, location);
-            boolean telehealth = classifier.isTelehealthVisit(appt, location);
-            String streetAddress = location != null ? FhirAppointments.blankToNull(location.streetAddress()) : null;
-            String formattedAddress =
-                    location != null ? FhirAppointments.blankToNull(location.formattedAddress()) : null;
-            String clinicPhone = location != null ? FhirAppointments.blankToNull(location.phone()) : null;
-            String visitSummary = FhirAppointments.firstNonBlank(appt.appointmentType(), appt.description());
-
-            visits.add(new SpineVisit(
-                    appt.fhirId(),
-                    appt.status(),
-                    FhirAppointments.requireStart(appt),
-                    appt.end(),
-                    clinicianName,
-                    roleOrSpecialty,
-                    clinicName,
-                    streetAddress,
-                    formattedAddress,
-                    clinicPhone,
-                    visitSummary,
-                    telehealth));
-        }
-        return List.copyOf(visits);
+    private static SpineVisit toSpineVisit(FhirResolvedUpcomingVisit visit) {
+        return new SpineVisit(
+                visit.fhirAppointmentId(),
+                visit.status(),
+                visit.start(),
+                visit.end(),
+                visit.clinicianName(),
+                visit.clinicianRoleOrSpecialty(),
+                visit.clinicName(),
+                visit.streetAddress(),
+                visit.formattedAddress(),
+                visit.clinicPhone(),
+                visit.visitSummary(),
+                visit.telehealth());
     }
 
-    private static SpineReferral buildReferral(FhirReferralSummary referral) {
-        String targetDisplay = referral.performerDisplays().isEmpty()
-                ? null
-                : referral.performerDisplays().getFirst();
-        String codeText = referral.codes().isEmpty() ? null : referral.codes().getFirst();
-        String description = FhirAppointments.firstNonBlank(codeText, referral.reasonText());
+    private static SpineReferral toSpineReferral(FhirResolvedActiveReferral referral) {
         return new SpineReferral(
-                referral.fhirId(), referral.requesterDisplay(), targetDisplay, description, referral.authoredOn());
+                referral.fhirReferralId(),
+                referral.requesterDisplay(),
+                referral.targetDisplay(),
+                referral.description(),
+                referral.authoredOn());
     }
 }

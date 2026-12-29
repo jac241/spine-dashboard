@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Unit tests verifying {@link DemoFhirSeedBundleBuilder} produces an idempotent,
- * {@link Clock}-relative, HAPI JPA-searchable R4 transaction bundle covering all 10 Phase 1
+ * {@link Clock}-relative, HAPI JPA-searchable R4 transaction bundle covering all 10 read-only
  * read-only resource types with deliberate spine and non-spine noise.
  */
 class DemoFhirSeedBundleBuilderTest {

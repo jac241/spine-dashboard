@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -18,36 +17,27 @@ class FhirAppointmentsTest {
 
     @Test
     void filtersAndSortsUpcomingUsingDefaultDurationFallback() {
-        FhirAppointmentSummary pastEnded = appointment(
-                "past",
-                "booked",
-                NOW.minus(Duration.ofMinutes(90)),
-                NOW.minus(Duration.ofMinutes(30)),
-                null,
-                null,
-                List.of());
-        FhirAppointmentSummary ongoingNoEnd =
-                appointment("ongoing", "CHECKED-IN", NOW.minus(Duration.ofMinutes(30)), null, null, null, List.of());
-        FhirAppointmentSummary expiredNoEnd =
-                appointment("expired-no-end", "booked", NOW.minus(Duration.ofMinutes(60)), null, null, null, List.of());
-        FhirAppointmentSummary futureBooked = appointment(
-                "future",
-                "arrived",
-                NOW.plus(Duration.ofHours(2)),
-                NOW.plus(Duration.ofHours(3)),
-                null,
-                null,
-                List.of());
-        FhirAppointmentSummary fulfilled = appointment(
-                "done",
-                "fulfilled",
-                NOW.plus(Duration.ofHours(1)),
-                NOW.plus(Duration.ofHours(2)),
-                null,
-                null,
-                List.of());
-        FhirAppointmentSummary missingStart =
-                appointment("no-start", "booked", null, NOW.plus(Duration.ofHours(1)), null, null, List.of());
+        FhirAppointmentSummary pastEnded = FhirAppointmentSummary.builder("past", "booked")
+                .start(NOW.minus(Duration.ofMinutes(90)))
+                .end(NOW.minus(Duration.ofMinutes(30)))
+                .build();
+        FhirAppointmentSummary ongoingNoEnd = FhirAppointmentSummary.builder("ongoing", "CHECKED-IN")
+                .start(NOW.minus(Duration.ofMinutes(30)))
+                .build();
+        FhirAppointmentSummary expiredNoEnd = FhirAppointmentSummary.builder("expired-no-end", "booked")
+                .start(NOW.minus(Duration.ofMinutes(60)))
+                .build();
+        FhirAppointmentSummary futureBooked = FhirAppointmentSummary.builder("future", "arrived")
+                .start(NOW.plus(Duration.ofHours(2)))
+                .end(NOW.plus(Duration.ofHours(3)))
+                .build();
+        FhirAppointmentSummary fulfilled = FhirAppointmentSummary.builder("done", "fulfilled")
+                .start(NOW.plus(Duration.ofHours(1)))
+                .end(NOW.plus(Duration.ofHours(2)))
+                .build();
+        FhirAppointmentSummary missingStart = FhirAppointmentSummary.builder("no-start", "booked")
+                .end(NOW.plus(Duration.ofHours(1)))
+                .build();
 
         List<FhirAppointmentSummary> result = FhirAppointments.filterAndSortUpcoming(
                 List.of(futureBooked, pastEnded, ongoingNoEnd, expiredNoEnd, fulfilled, missingStart), NOW);
@@ -59,13 +49,17 @@ class FhirAppointmentsTest {
 
     @Test
     void filtersAndSortsFulfilledDescending() {
-        FhirAppointmentSummary older =
-                appointment("old", "fulfilled", NOW.minus(Duration.ofDays(10)), null, null, null, List.of());
-        FhirAppointmentSummary newer =
-                appointment("new", "FULFILLED", NOW.minus(Duration.ofDays(2)), null, null, null, List.of());
-        FhirAppointmentSummary booked =
-                appointment("booked", "booked", NOW.minus(Duration.ofDays(1)), null, null, null, List.of());
-        FhirAppointmentSummary missingStart = appointment("no-start", "fulfilled", null, null, null, null, List.of());
+        FhirAppointmentSummary older = FhirAppointmentSummary.builder("old", "fulfilled")
+                .start(NOW.minus(Duration.ofDays(10)))
+                .build();
+        FhirAppointmentSummary newer = FhirAppointmentSummary.builder("new", "FULFILLED")
+                .start(NOW.minus(Duration.ofDays(2)))
+                .build();
+        FhirAppointmentSummary booked = FhirAppointmentSummary.builder("booked", "booked")
+                .start(NOW.minus(Duration.ofDays(1)))
+                .build();
+        FhirAppointmentSummary missingStart =
+                FhirAppointmentSummary.builder("no-start", "fulfilled").build();
 
         List<FhirAppointmentSummary> result =
                 FhirAppointments.filterAndSortFulfilledDescending(List.of(older, booked, missingStart, newer));
@@ -75,13 +69,23 @@ class FhirAppointmentsTest {
 
     @Test
     void resolvesClinicianAndClinicNamesWithExpectedPrecedence() {
-        FhirAppointmentSummary appt =
-                appointment("a1", "booked", NOW, null, "Actor Display", "Appointment Clinic", List.of());
+        FhirAppointmentSummary appt = FhirAppointmentSummary.builder("a1", "booked")
+                .start(NOW)
+                .practitionerId("p1")
+                .practitionerDisplay("Actor Display")
+                .locationId("l1")
+                .locationDisplay("Appointment Clinic")
+                .build();
         FhirPractitionerDetails prac = new FhirPractitionerDetails("p1", "Dr. Thorne, MD", List.of("MD"));
         FhirPractitionerDetails blankPrac = new FhirPractitionerDetails("p2", "   ", List.of());
-        FhirAppointmentSummary blankActor = appointment("a2", "booked", NOW, null, "  ", null, List.of());
-        FhirLocationDetails loc = new FhirLocationDetails("l1", "Spine Center", null, null, null, false);
-        FhirLocationDetails blankLoc = new FhirLocationDetails("l2", " ", null, null, null, false);
+        FhirAppointmentSummary blankActor = FhirAppointmentSummary.builder("a2", "booked")
+                .start(NOW)
+                .practitionerDisplay("  ")
+                .build();
+        FhirLocationDetails loc =
+                FhirLocationDetails.builder("l1").name("Spine Center").build();
+        FhirLocationDetails blankLoc =
+                FhirLocationDetails.builder("l2").name(" ").build();
 
         assertThat(FhirAppointments.resolveClinicianName(appt, prac, "Fallback Team"))
                 .isEqualTo("Dr. Thorne, MD");
@@ -97,13 +101,21 @@ class FhirAppointmentsTest {
 
     @Test
     void resolvesRoleOrSpecialtyPreferringMatchingSpecialtyThenFallbacks() {
-        FhirAppointmentSummary appt =
-                appointment("a1", "booked", NOW, null, null, null, List.of("Fallback Appt Specialty"));
+        FhirAppointmentSummary appt = FhirAppointmentSummary.builder("a1", "booked")
+                .start(NOW)
+                .specialties(List.of("Fallback Appt Specialty"))
+                .build();
         List<FhirPractitionerRoleDetails> roles = List.of(
-                new FhirPractitionerRoleDetails(
-                        "r1", "p1", List.of("Physician"), List.of("Internal Medicine"), List.of(), List.of()),
-                new FhirPractitionerRoleDetails(
-                        "r2", "p1", List.of("Surgeon"), List.of("Orthopedic Spine"), List.of(), List.of()));
+                FhirPractitionerRoleDetails.builder("r1")
+                        .practitionerId("p1")
+                        .roles(List.of("Physician"))
+                        .specialties(List.of("Internal Medicine"))
+                        .build(),
+                FhirPractitionerRoleDetails.builder("r2")
+                        .practitionerId("p1")
+                        .roles(List.of("Surgeon"))
+                        .specialties(List.of("Orthopedic Spine"))
+                        .build());
 
         assertThat(FhirAppointments.resolveRoleOrSpecialty(appt, roles, s -> s.contains("Spine")))
                 .isEqualTo("Surgeon · Orthopedic Spine");
@@ -112,45 +124,36 @@ class FhirAppointmentsTest {
         assertThat(FhirAppointments.resolveRoleOrSpecialty(appt, List.of(), s -> true))
                 .isEqualTo("Fallback Appt Specialty");
 
-        FhirPractitionerRoleDetails sameRoleAndSpecialty = new FhirPractitionerRoleDetails(
-                "r3", "p1", List.of("Physical Therapy"), List.of("physical therapy"), List.of(), List.of());
+        FhirPractitionerRoleDetails sameRoleAndSpecialty = FhirPractitionerRoleDetails.builder("r3")
+                .practitionerId("p1")
+                .roles(List.of("Physical Therapy"))
+                .specialties(List.of("physical therapy"))
+                .build();
         assertThat(FhirAppointments.resolveRoleOrSpecialty(appt, List.of(sameRoleAndSpecialty), s -> true))
                 .isEqualTo("physical therapy");
     }
 
     @Test
     void selectsNewestMatchingActiveReferralAndHandlesBlankTextHelpers() {
-        FhirReferralSummary inactive = new FhirReferralSummary(
-                "ref-inactive",
-                "completed",
-                NOW.plus(Duration.ofDays(5)),
-                null,
-                List.of(),
-                List.of("Spine"),
-                List.of(),
-                null);
-        FhirReferralSummary nonMatching = new FhirReferralSummary(
-                "ref-other", "active", NOW.plus(Duration.ofDays(4)), null, List.of(), List.of("Derm"), List.of(), null);
-        FhirReferralSummary undated = new FhirReferralSummary(
-                "ref-undated", "active", null, null, List.of(), List.of("Spine"), List.of(), null);
-        FhirReferralSummary older = new FhirReferralSummary(
-                "ref-older",
-                "active",
-                NOW.minus(Duration.ofDays(2)),
-                null,
-                List.of(),
-                List.of("Spine"),
-                List.of(),
-                null);
-        FhirReferralSummary newest = new FhirReferralSummary(
-                "ref-newest",
-                "ACTIVE",
-                NOW.minus(Duration.ofHours(1)),
-                null,
-                List.of(),
-                List.of("Spine"),
-                List.of(),
-                null);
+        FhirReferralSummary inactive = FhirReferralSummary.builder("ref-inactive", "completed")
+                .authoredOn(NOW.plus(Duration.ofDays(5)))
+                .codes(List.of("Spine"))
+                .build();
+        FhirReferralSummary nonMatching = FhirReferralSummary.builder("ref-other", "active")
+                .authoredOn(NOW.plus(Duration.ofDays(4)))
+                .codes(List.of("Derm"))
+                .build();
+        FhirReferralSummary undated = FhirReferralSummary.builder("ref-undated", "active")
+                .codes(List.of("Spine"))
+                .build();
+        FhirReferralSummary older = FhirReferralSummary.builder("ref-older", "active")
+                .authoredOn(NOW.minus(Duration.ofDays(2)))
+                .codes(List.of("Spine"))
+                .build();
+        FhirReferralSummary newest = FhirReferralSummary.builder("ref-newest", "ACTIVE")
+                .authoredOn(NOW.minus(Duration.ofHours(1)))
+                .codes(List.of("Spine"))
+                .build();
 
         FhirReferralSummary selected = FhirAppointments.selectNewestActiveReferral(
                 List.of(inactive, nonMatching, undated, older, newest),
@@ -168,29 +171,54 @@ class FhirAppointmentsTest {
         assertThat(FhirAppointments.blankToNull("value")).isEqualTo("value");
     }
 
-    private static FhirAppointmentSummary appointment(
-            String id,
-            String status,
-            @Nullable Instant start,
-            @Nullable Instant end,
-            @Nullable String practitionerDisplay,
-            @Nullable String locationDisplay,
-            List<String> specialties) {
-        return new FhirAppointmentSummary(
-                id,
-                status,
-                start,
-                end,
-                null,
-                null,
-                List.of("Appointment"),
-                List.of(),
-                specialties,
-                List.of(),
-                "p1",
-                practitionerDisplay,
-                "l1",
-                locationDisplay,
-                false);
+    @Test
+    void mapsResolvedUpcomingVisitAndActiveReferral() {
+        FhirVisitClassifier classifier = new FhirVisitClassifier(
+                FhirVisitClassificationRules.builder()
+                        .departmentNames(List.of("Spine"))
+                        .specialties(List.of("Spine"))
+                        .serviceTypes(List.of("Spine"))
+                        .referralKeywords(List.of("Spine"))
+                        .telehealthKeywords(List.of("Video"))
+                        .build(),
+                new FhirVisitClassifier.MatchOptions(false, false));
+        FhirAppointmentSummary appt = FhirAppointmentSummary.builder("a-1", "booked")
+                .start(NOW)
+                .end(NOW.plus(Duration.ofMinutes(30)))
+                .description("Fallback Description")
+                .appointmentType("   ")
+                .serviceCategories(List.of("Appointment"))
+                .serviceTypes(List.of("Spine"))
+                .practitionerId("p1")
+                .practitionerDisplay("Actor Name")
+                .locationId("l1")
+                .locationDisplay("Appt Clinic")
+                .build();
+        FhirLocationDetails loc = FhirLocationDetails.builder("l1")
+                .name("Spine Center")
+                .streetAddress(" ")
+                .formattedAddress("111 S 11th St")
+                .phone("215-555-0100")
+                .build();
+
+        FhirResolvedUpcomingVisit visit =
+                FhirAppointments.toResolvedUpcomingVisit(appt, null, List.of(), loc, classifier, "Fallback Team");
+        assertThat(visit.clinicianName()).isEqualTo("Actor Name");
+        assertThat(visit.clinicName()).isEqualTo("Spine Center");
+        assertThat(visit.streetAddress()).isNull();
+        assertThat(visit.formattedAddress()).isEqualTo("111 S 11th St");
+        assertThat(visit.clinicPhone()).isEqualTo("215-555-0100");
+        assertThat(visit.visitSummary()).isEqualTo("Fallback Description");
+        assertThat(visit.telehealth()).isFalse();
+
+        FhirReferralSummary referral = FhirReferralSummary.builder("ref-1", "active")
+                .authoredOn(NOW)
+                .requesterDisplay("Dr. PCP")
+                .reasonText("Lumbar consult")
+                .build();
+        FhirResolvedActiveReferral resolvedReferral = FhirAppointments.toResolvedActiveReferral(referral);
+        assertThat(resolvedReferral.fhirReferralId()).isEqualTo("ref-1");
+        assertThat(resolvedReferral.targetDisplay()).isNull();
+        assertThat(resolvedReferral.description()).isEqualTo("Lumbar consult");
     }
 }

@@ -40,76 +40,22 @@
 
         @if(!dashboard.spineVisits().isEmpty())
             @for(SpineVisitCardView visit : dashboard.spineVisits())
-                <article class="bg-light-surface border border-light-outline-variant rounded-md p-4 flex flex-col gap-3" data-visit-card>
-                    <header class="flex items-start justify-between gap-2">
-                        <div class="flex flex-col gap-0.5 min-w-0">
-                            <p class="font-label text-label-lg text-light-primary">${visit.clinicianName()}</p>
-                            @if(visit.clinicianRoleOrSpecialty() != null)
-                                <p class="font-body text-body-md text-light-on-surface-variant">${visit.clinicianRoleOrSpecialty()}</p>
-                            @endif
-                        </div>
-                        <span class="font-label text-label-sm tabular-nums text-light-secondary shrink-0 text-right">${visit.formattedDateTime()}</span>
-                    </header>
-
-                    <div class="flex flex-col gap-1.5">
-                        @if(visit.telehealth())
-                            <span class="inline-flex self-start items-center gap-1 px-2 py-0.5 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm">
-                                <span class="material-symbols-outlined text-body-md" aria-hidden="true">videocam</span>
-                                <span>${page.i18n().lookup("patient.outpatient.telehealth")}</span>
-                            </span>
-                        @endif
-                        @if(visit.clinicName() != null)
-                            <p class="font-label text-label-md text-light-on-surface">${visit.clinicName()}</p>
-                        @endif
-                        @if(visit.streetAddress() != null)
-                            <p class="font-body text-body-md text-light-on-surface-variant">${visit.streetAddress()}</p>
-                        @endif
-                        @if(visit.clinicPhone() != null)
-                            <p class="font-label text-label-sm tabular-nums text-light-on-surface-variant">
-                                @if(visit.clinicPhoneHref() != null)
-                                    <a href="tel:${visit.clinicPhoneHref()}" class="text-light-secondary hover:underline">${visit.clinicPhone()}</a>
-                                @else
-                                    <span>${visit.clinicPhone()}</span>
-                                @endif
-                            </p>
-                        @endif
-                        @if(visit.visitSummary() != null)
-                            <p class="font-body text-body-md text-light-on-surface-variant">${visit.visitSummary()}</p>
-                        @endif
-                    </div>
-
-                    @if(visit.mapsUrl() != null || visit.showPreCheckIn())
-                        <footer class="pt-2 border-t border-light-outline-variant flex flex-wrap items-center justify-between gap-2">
-                            @if(visit.mapsUrl() != null)
-                                <a
-                                    href="${visit.mapsUrl()}"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-low text-light-primary font-label text-label-sm hover:bg-light-surface-container transition-colors duration-state-change"
-                                >
-                                    <span class="material-symbols-outlined text-body-md" aria-hidden="true">location_on</span>
-                                    <span>${page.i18n().lookup("patient.outpatient.maps")}</span>
-                                </a>
-                            @endif
-
-                            @if(visit.showPreCheckIn())
-                                @if(visit.preCheckInUrl() != null)
-                                    <a
-                                        href="${visit.preCheckInUrl()}"
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        class="inline-flex items-center gap-1 font-label text-label-sm text-light-success hover:underline ml-auto"
-                                    >
-                                        <span>${page.i18n().lookup("patient.outpatient.precheckin.link")}</span>
-                                        <span class="material-symbols-outlined text-body-md" aria-hidden="true">open_in_new</span>
-                                    </a>
-                                @else
-                                    <span class="font-label text-label-sm text-light-success ml-auto">${page.i18n().lookup("patient.outpatient.precheckin.hint")}</span>
-                                @endif
-                            @endif
-                        </footer>
-                    @endif
-                </article>
+                @template.patient.components.upcomingVisitCard(
+                    page = page,
+                    clinicianName = visit.clinicianName(),
+                    clinicianRoleOrSpecialty = visit.clinicianRoleOrSpecialty(),
+                    formattedDateTime = visit.formattedDateTime(),
+                    telehealth = visit.telehealth(),
+                    clinicName = visit.clinicName(),
+                    streetAddress = visit.streetAddress(),
+                    clinicPhone = visit.clinicPhone(),
+                    clinicPhoneHref = visit.clinicPhoneHref(),
+                    visitSummary = visit.visitSummary(),
+                    mapsUrl = visit.mapsUrl(),
+                    showPreCheckIn = visit.showPreCheckIn(),
+                    preCheckInUrl = visit.preCheckInUrl(),
+                    cardMarker = "visit-card"
+                )
             @endfor
         @elseif(dashboard.activeReferral() != null)
             !{UnscheduledReferralView referral = dashboard.activeReferral();}

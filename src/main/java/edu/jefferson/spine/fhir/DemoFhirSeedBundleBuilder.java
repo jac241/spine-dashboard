@@ -35,7 +35,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Programmatically builds an atomic, idempotent FHIR R4 {@link Bundle.BundleType#TRANSACTION} seed
- * bundle for the loopback demo HAPI FHIR R4 JPA server across all 10 Phase 1 read-only resource
+ * bundle for the loopback demo HAPI FHIR R4 JPA server across all 10 read-only FHIR R4 resource
  * types.
  *
  * <p><strong>Data Provenance:</strong> Generates 100% synthetic demo clinical charts relative to

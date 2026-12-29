@@ -13,3 +13,21 @@ operations:
     guidance:
       - Follow TDD (Red-Green-Refactor) with unit, WireMock FHIR client, and MockMvcTester/Jsoup integration tests against Testcontainers PostgreSQL.
       - Ensure Error Prone + NullAway (JSpecifyMode=true), Spotless (Palantir Java Format), ArchUnit, and maven-javadoc-plugin doclint all pass before finishing.
+
+lifecycle:
+  actions:
+    codex-astra-review:
+      title: Codex GPT-6.3 Astra Code Review
+      description: Run a non-interactive Codex CLI code review with GPT-6.3 Astra (xhigh reasoning) after OpenSpec apply completes.
+      instructions: |
+        Run a non-interactive code review with Codex CLI using GPT-6.3 Astra at xhigh reasoning effort on the applied changes:
+        - Do NOT combine `--uncommitted`, `--base`, or `--commit` with a positional `[PROMPT]` argument (Codex CLI rejects that combination).
+        - To review against the OpenSpec change artifacts and AGENTS.md, run:
+          codex exec review --ephemeral -m gpt-6.3-astra -c model_reasoning_effort=xhigh "Review the applied changes (uncommitted changes, the commit(s) applied directly to main via HEAD or the recorded pre-implementation revision, or the branch diff against main on a feature branch) for OpenSpec change <change-name>. Verify alignment with the change's proposal, specs, design, and tasks under openspec/changes/<change-name>/ and all invariants in AGENTS.md (Javadoc provenance/@throws/preconditions, JSpecify null-safety, PHI/clinical safety, HTMX/CSP rules). Report blocking issues first with file paths and line numbers."
+        - Alternatively, for Codex's built-in diff target without a custom prompt, run `codex exec review --uncommitted --ephemeral -m gpt-6.3-astra -c model_reasoning_effort=xhigh` for uncommitted work; if already committed directly to `main`, use `--commit HEAD` for a single applied commit or `--base <pre-implementation-sha>` for multiple commits, and reserve `--base main` for feature branches.
+        - Because Codex CLI calls the OpenAI API, run it outside the sandbox if sandboxed execution fails due to lack of network access.
+        - Summarize any blocking or important findings for the user and ask whether to address them before archiving the change.
+  triggers:
+    - on: change.apply.completed
+      action: codex-astra-review
+      mode: auto

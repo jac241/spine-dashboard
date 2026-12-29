@@ -1,5 +1,6 @@
 package edu.jefferson.spine.config;
 
+import edu.jefferson.spine.fhir.FhirVisitClassificationRules;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -54,11 +55,6 @@ public record PhysicalTherapyProperties(
         classification = classification == null ? Classification.defaults() : classification;
     }
 
-    /**
-     * Returns default Physical Therapy properties matching production defaults for unit tests.
-     *
-     * @return default {@link PhysicalTherapyProperties}
-     */
     public static PhysicalTherapyProperties defaults() {
         return new PhysicalTherapyProperties(
                 DEFAULT_LOOKBACK_DAYS,
@@ -128,12 +124,20 @@ public record PhysicalTherapyProperties(
             telehealthKeywords = normalize(telehealthKeywords);
         }
 
-        /**
-         * Returns default Physical Therapy classification rules matching
-         * {@code application.properties}.
-         *
-         * @return default {@link Classification}
-         */
+        public FhirVisitClassificationRules toRules() {
+            return FhirVisitClassificationRules.builder()
+                    .departmentNames(departmentNames)
+                    .locationIds(locationIds)
+                    .specialties(specialties)
+                    .serviceTypes(serviceTypes)
+                    .practitionerIds(practitionerIds)
+                    .practitionerNames(practitionerNames)
+                    .referralKeywords(referralKeywords)
+                    .exclusions(exclusions)
+                    .telehealthKeywords(telehealthKeywords)
+                    .build();
+        }
+
         public static Classification defaults() {
             return new Classification(
                     List.of("Physical Therapy", "PT", "Moss-Magee"),

@@ -1,7 +1,9 @@
 package edu.jefferson.spine.fhir;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -28,14 +30,6 @@ public class FhirAppointmentLoader {
     private final FhirOutpatientGateway outpatientGateway;
     private final FhirCallScope callScope;
 
-    /**
-     * Creates a batch appointment loader backed by the single FHIR outpatient gateway and scoped
-     * concurrency runner.
-     *
-     * @param outpatientGateway single FHIR R4 outpatient gateway routing Epic and Demo calls
-     * @param callScope timeout-bounded {@link StructuredTaskScope} runner with fail-fast
-     *     {@code 401} propagation
-     */
     public FhirAppointmentLoader(FhirOutpatientGateway outpatientGateway, FhirCallScope callScope) {
         this.outpatientGateway = outpatientGateway;
         this.callScope = callScope;
@@ -54,9 +48,6 @@ public class FhirAppointmentLoader {
     public record OutpatientAppointments(
             List<FhirAppointmentSummary> clinicAppointments, List<FhirAppointmentSummary> surgeryAppointments) {
 
-        /**
-         * Defensively copies both lists so the result remains immutable.
-         */
         public OutpatientAppointments {
             clinicAppointments = List.copyOf(clinicAppointments);
             surgeryAppointments = List.copyOf(surgeryAppointments);
@@ -230,6 +221,134 @@ public class FhirAppointmentLoader {
             tasks.forEach((id, task) -> task.get().ifPresent(loc -> locations.put(id, loc)));
             return Map.copyOf(locations);
         });
+    }
+
+    /**
+     * Executes the shared upcoming clinic visit and conditional active-referral resolution pipeline
+     * for a single {@code appointment} service category.
+     *
+     * <p><strong>Data Provenance:</strong> Executes live FHIR R4 reads via
+     * {@link FhirOutpatientGateway}: {@code GET /Appointment} ({@code service-category=appointment}
+     * with default active statuses {@code booked,arrived,checked-in}), deduplicated
+     * {@code GET /Practitioner/{id}} and {@code GET /PractitionerRole?practitioner={id}}, and
+     * deduplicated {@code GET /Location/{id}} with post-location re-filtering or conditional
+     * {@code GET /ServiceRequest?patient={id}&status=active} when no upcoming visits remain.
+     * Performs zero PostgreSQL reads or writes.
+     *
+     * <p><strong>Preconditions:</strong> {@code fhirPatientId} and {@code callContext} must come
+     * from server-side authenticated session state (never client request parameters). {@code now}
+     * must come from an injectable UTC clock.
+     *
+     * @param fhirPatientId server-resolved FHIR {@code Patient.id}
+     * @param callContext immutable per-call routing and authorization context
+     * @param clinicToday inclusive start date filter in the clinic timezone
+     * @param now current cutoff instant for filtering ongoing/future appointments
+     * @param classifier domain classifier controlling inclusion, exclusion, specialty label, and
+     *     telehealth matching
+     * @param fallbackTeamName domain-specific clinician fallback when FHIR names are blank
+     * @return immutable {@link FhirUpcomingVisitResolution} with upcoming visits ordered
+     *     earliest-first by start instant
+     * @throws FhirUnauthorizedException if any FHIR read returns HTTP {@code 401}
+     * @throws IllegalStateException if {@link FhirDataSource#DEMO} is requested when
+     *     {@code spine.demo.enabled=false}
+     * @throws FhirDataUnavailableException on non-{@code 401} FHIR failures, timeout, or
+     *     interruption
+     */
+    public FhirUpcomingVisitResolution loadUpcomingVisitsAndReferral(
+            String fhirPatientId,
+            FhirCallContext callContext,
+            LocalDate clinicToday,
+            Instant now,
+            FhirVisitClassifier classifier,
+            String fallbackTeamName) {
+        List<FhirAppointmentSummary> rawAppointments = callScope.runSingle(
+                "appointments-appointment",
+                () -> outpatientGateway.fetchAppointments(fhirPatientId, callContext, "appointment", clinicToday));
+        List<FhirAppointmentSummary> upcomingCandidates = FhirAppointments.filterAndSortUpcoming(rawAppointments, now);
+        PractitionerDirectory practitioners = fetchPractitioners(upcomingCandidates, callContext);
+        List<FhirAppointmentSummary> preMatchedVisits = upcomingCandidates.stream()
+                .filter(appt -> classifier.matchesAppointment(
+                        appt, practitioners.practitionerFor(appt), practitioners.rolesFor(appt), null))
+                .toList();
+        return enrichUpcomingVisitsAndReferral(
+                fhirPatientId, callContext, preMatchedVisits, practitioners, classifier, fallbackTeamName);
+    }
+
+    /**
+     * Fetches {@code Location} resources, re-filters matched upcoming appointments, falls back to
+     * active {@code ServiceRequest} referrals when no visits remain, and maps the result into
+     * domain-neutral DTOs.
+     *
+     * <p><strong>Data Provenance:</strong> Executes live FHIR R4 reads via
+     * {@link FhirOutpatientGateway}: deduplicated {@code GET /Location/{id}} when
+     * {@code preMatchedUpcomingAppointments} is non-empty, and
+     * {@code GET /ServiceRequest?patient={id}&status=active} strictly when zero matched upcoming
+     * visits remain after location re-filtering. Performs zero PostgreSQL reads or writes.
+     *
+     * <p><strong>Preconditions:</strong> {@code fhirPatientId} and {@code callContext} must come
+     * from server-side authenticated session state. Appointments in
+     * {@code preMatchedUpcomingAppointments} must have non-null start instants and already be
+     * filtered against {@code practitioners} without location details.
+     *
+     * @param fhirPatientId server-resolved FHIR {@code Patient.id}
+     * @param callContext immutable per-call routing and authorization context
+     * @param preMatchedUpcomingAppointments upcoming appointments matched against practitioner and
+     *     role details prior to location enrichment
+     * @param practitioners deduplicated practitioner and role directory
+     * @param classifier domain classifier controlling inclusion, exclusion, specialty label, and
+     *     telehealth matching
+     * @param fallbackTeamName domain-specific clinician fallback when FHIR names are blank
+     * @return immutable {@link FhirUpcomingVisitResolution} with upcoming visits ordered
+     *     earliest-first by start instant
+     * @throws FhirUnauthorizedException if any FHIR read returns HTTP {@code 401}
+     * @throws IllegalStateException if {@link FhirDataSource#DEMO} is requested when
+     *     {@code spine.demo.enabled=false}
+     * @throws FhirDataUnavailableException on non-{@code 401} FHIR failures, timeout, or
+     *     interruption
+     */
+    public FhirUpcomingVisitResolution enrichUpcomingVisitsAndReferral(
+            String fhirPatientId,
+            FhirCallContext callContext,
+            List<FhirAppointmentSummary> preMatchedUpcomingAppointments,
+            PractitionerDirectory practitioners,
+            FhirVisitClassifier classifier,
+            String fallbackTeamName) {
+        Map<String, FhirLocationDetails> locations = Map.of();
+        List<FhirAppointmentSummary> matchedVisits = preMatchedUpcomingAppointments;
+        if (!preMatchedUpcomingAppointments.isEmpty()) {
+            locations = fetchLocations(preMatchedUpcomingAppointments, callContext);
+            Map<String, FhirLocationDetails> resolvedLocations = locations;
+            matchedVisits = preMatchedUpcomingAppointments.stream()
+                    .filter(appt -> classifier.matchesAppointment(
+                            appt,
+                            practitioners.practitionerFor(appt),
+                            practitioners.rolesFor(appt),
+                            FhirAppointments.locationFor(appt, resolvedLocations)))
+                    .toList();
+        }
+
+        FhirResolvedActiveReferral activeReferral = null;
+        if (matchedVisits.isEmpty()) {
+            FhirReferralSummary referral = FhirAppointments.selectNewestActiveReferral(
+                    fetchActiveReferrals(fhirPatientId, callContext), classifier::matchesReferral);
+            if (referral != null) {
+                activeReferral = FhirAppointments.toResolvedActiveReferral(referral);
+            }
+        }
+
+        Map<String, FhirLocationDetails> resolvedLocations = locations;
+        List<FhirResolvedUpcomingVisit> resolvedVisits = matchedVisits.stream()
+                .sorted(Comparator.comparing(FhirAppointments::requireStart))
+                .map(appt -> FhirAppointments.toResolvedUpcomingVisit(
+                        appt,
+                        practitioners.practitionerFor(appt),
+                        practitioners.rolesFor(appt),
+                        FhirAppointments.locationFor(appt, resolvedLocations),
+                        classifier,
+                        fallbackTeamName))
+                .toList();
+
+        return new FhirUpcomingVisitResolution(resolvedVisits, activeReferral);
     }
 
     /**

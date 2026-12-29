@@ -25,7 +25,7 @@ Runtime environment profiles (`prod` default vs. `dev`) are kept separate from d
 |---|---|---|---|---|
 | Default (`prod`, `SPINE_DEMO_ENABLED=true`) | Epic OAuth2 **and** `/demo/login` (`Elena Vance`, `Jordan Ellis`, `Robert Chen`) | `/demo/login` (`Dr. Thorne`, `Navigator`) | ON (`365d` cache) | `15m` (HIPAA) |
 | `dev` (`SPINE_DEMO_ENABLED=true`) | Epic OAuth2 **and** `/demo/login` (`Elena Vance`, `Jordan Ellis`, `Robert Chen`) | `/demo/login` (`Dr. Thorne`, `Navigator`) | OFF (`0` cache) | `30m` |
-| `prod` + `SPINE_DEMO_ENABLED=false` | Epic OAuth2 only (`/demo/login`, `DemoFhirSeeder`, & demo routing disabled) | Disabled until Entra / Backend Services | ON (`365d` cache) | `15m` (HIPAA) |
+| `prod` + `SPINE_DEMO_ENABLED=false` | Epic OAuth2 only (`/demo/login`, `DemoFhirSeeder`, & demo routing disabled) | Not configured | ON (`365d` cache) | `15m` (HIPAA) |
 
 ### Starting the Loopback HAPI FHIR R4 Demo Sidecar
 
@@ -35,7 +35,7 @@ Runtime environment profiles (`prod` default vs. `dev`) are kept separate from d
 docker compose up -d hapi-fhir
 ```
 
-When a user first visits `/demo/login` (or submits a demo patient persona), `DemoFhirSeeder` lazily seeds the sidecar with an idempotent FHIR R4 transaction bundle covering all 10 Phase 1 read-only resource types (`Patient`, `Appointment`, `Practitioner`, `PractitionerRole`, `Location`, `ServiceRequest`, `MedicationRequest`, `DiagnosticReport`, `Procedure`, `Observation`) including deliberate non-spine/excluded noise for live `SpineVisitClassifier` filtering. If HAPI is still starting or temporarily unreachable, `/demo/login` renders a calm waiting notice while clinician demos and live MyChart sign-in remain unaffected.
+When a user first visits `/demo/login` (or submits a demo patient persona), `DemoFhirSeeder` lazily seeds the sidecar with an idempotent FHIR R4 transaction bundle covering all 10 read-only resource types (`Patient`, `Appointment`, `Practitioner`, `PractitionerRole`, `Location`, `ServiceRequest`, `MedicationRequest`, `DiagnosticReport`, `Procedure`, `Observation`) including deliberate non-spine/excluded noise for live `SpineVisitClassifier` filtering. If HAPI is still starting or temporarily unreachable, `/demo/login` renders a calm waiting notice while clinician demos and live MyChart sign-in remain unaffected.
 
 > **Hosted demo deployments:** Because the demo HAPI FHIR R4 sidecar is unauthenticated, always keep it on a private loopback or internal container network — never publish port `8088` (or `8080`) on `0.0.0.0` or the public internet.
 
@@ -69,7 +69,7 @@ Shareable run configurations are committed under `.run/`:
 1. Register a **Patients** (Standalone Launch) app at `https://fhir.epic.com`.
 2. **SMART Version / OAuth:** R4, **PKCE `S256`** (Confidential with `client_secret_basic` or Public PKCE-only).
 3. **Redirect URI:** `http://localhost:8085/login/oauth2/code/epic-patient`
-4. **Incoming R4 APIs (Phase 1 Read-Only — do NOT request `offline_access`):**
+4. **Incoming R4 APIs (Read-Only — do NOT request `offline_access`):**
    `Patient.Read`, `Appointment.Search`, `Location.Read`, `Practitioner.Read`, `PractitionerRole.Search`, `ServiceRequest.Search`, `DiagnosticReport.Search`, `Procedure.Search`, `MedicationRequest.Search`, `Observation.Search`
    *(Note: `patient/Condition.read` intentionally remains excluded from runtime OAuth2 scopes until a feature reads `Condition`, following HIPAA least-privilege.)*
 5. Export runtime environment variables (never commit secrets):
@@ -102,7 +102,7 @@ Shareable run configurations are committed under `.run/`:
 | `SPINE_OUTPATIENT_CLASSIFICATION_EXCLUSIONS` | Optional | `Physical Therapy,PT,Occupational Therapy,Pain Management,Pain Center,Anesthesiology` | Higher-precedence exclusion list (tokens of length `<= 3` match on word boundaries) |
 | `SPINE_OUTPATIENT_CLASSIFICATION_TELEHEALTH_KEYWORDS` | Optional | `Telehealth,Video,Virtual,Telemedicine` | Keywords identifying video/telehealth visits |
 
-> **Why Backend Services (`private_key_jwt`) is deferred:** Live clinician-side FHIR reads require a second Epic Backend Services app registration (RSA keypair + JWKS). With `spine.demo.enabled=true` (default), both `dev` and `prod` serve real Epic Patient Standalone OAuth2 side-by-side with `/demo/login` personas (`Elena Vance`, `Jordan Ellis`, `Robert Chen`, `Dr. Marcus Thorne`, `Spine Care Coordinator`) so every role screen can be tested immediately on the same instance. Set `SPINE_DEMO_ENABLED=false` for strict Epic-only deployments.
+> **Clinician-side Epic auth:** Live clinician-side FHIR reads require a separate Epic Backend Services (`private_key_jwt`) app registration (RSA keypair + JWKS), which is not configured here. With `spine.demo.enabled=true` (default), both `dev` and `prod` serve real Epic Patient Standalone OAuth2 side-by-side with `/demo/login` personas (`Elena Vance`, `Jordan Ellis`, `Robert Chen`, `Dr. Marcus Thorne`, `Spine Care Coordinator`) so every role screen can be tested immediately on the same instance. Set `SPINE_DEMO_ENABLED=false` for strict Epic-only deployments.
 
 For a detailed step-by-step walkthrough of the Epic SMART on FHIR OAuth 2.0 / OIDC login flow and the Spring Security filter chains, see [docs/authentication-workflow.md](docs/authentication-workflow.md).
 

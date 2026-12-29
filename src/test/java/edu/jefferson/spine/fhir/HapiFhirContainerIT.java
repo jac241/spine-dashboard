@@ -207,7 +207,7 @@ class HapiFhirContainerIT {
         assertThat(mayaPt.firstCompletedPage().totalCompletedCount()).isEqualTo(0);
         assertThat(mayaPt.activeReferral()).isNull();
 
-        // Verify remaining Phase 1 clinical resource categories are searchable by patient on real HAPI JPA
+        // Verify remaining clinical resource categories are searchable by patient on real HAPI JPA
         IGenericClient demoClient = clientFactory.newClient(FhirCallContext.demo());
         assertThat(countByPatient(demoClient, MedicationRequest.class, DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID))
                 .isEqualTo(3);

@@ -60,21 +60,11 @@ public class HapiFhirOutpatientGateway implements FhirOutpatientGateway {
     private final FhirClientFactory clientFactory;
     private final FhirContext fhirContext;
 
-    /**
-     * Creates the HAPI FHIR R4 outpatient gateway.
-     *
-     * @param clientFactory factory constructing per-call clients routed by {@link FhirCallContext}
-     * @param fhirContext shared thread-safe HAPI FHIR R4 context used for {@link BundleUtil}
-     *     extraction
-     */
     public HapiFhirOutpatientGateway(FhirClientFactory clientFactory, FhirContext fhirContext) {
         this.clientFactory = clientFactory;
         this.fhirContext = fhirContext;
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public List<FhirAppointmentSummary> fetchAppointments(
             String fhirPatientId,
@@ -130,18 +120,12 @@ public class HapiFhirOutpatientGateway implements FhirOutpatientGateway {
         return resources.stream().map(HapiFhirOutpatientGateway::mapAppointment).toList();
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public List<FhirAppointmentSummary> fetchAppointments(
             String fhirPatientId, FhirCallContext callContext, String serviceCategory, LocalDate fromDate) {
         return fetchAppointments(fhirPatientId, callContext, serviceCategory, ACTIVE_APPOINTMENT_STATUSES, fromDate);
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public Optional<FhirPractitionerDetails> fetchPractitioner(String practitionerId, FhirCallContext callContext) {
         long startNanos = System.nanoTime();
@@ -180,9 +164,6 @@ public class HapiFhirOutpatientGateway implements FhirOutpatientGateway {
         return Optional.of(mapPractitioner(practitionerId, practitioner));
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public List<FhirPractitionerRoleDetails> fetchPractitionerRoles(
             String practitionerId, FhirCallContext callContext) {
@@ -222,9 +203,6 @@ public class HapiFhirOutpatientGateway implements FhirOutpatientGateway {
                 .toList();
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public Optional<FhirLocationDetails> fetchLocation(String locationId, FhirCallContext callContext) {
         long startNanos = System.nanoTime();
@@ -260,9 +238,6 @@ public class HapiFhirOutpatientGateway implements FhirOutpatientGateway {
         return Optional.of(mapLocation(locationId, location));
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public List<FhirReferralSummary> fetchActiveReferrals(String fhirPatientId, FhirCallContext callContext) {
         long startNanos = System.nanoTime();
@@ -346,22 +321,21 @@ public class HapiFhirOutpatientGateway implements FhirOutpatientGateway {
         }
 
         boolean virtualIndicator = isVirtualAppointment(appointment);
-        return new FhirAppointmentSummary(
-                id,
-                status,
-                start,
-                end,
-                description,
-                appointmentType,
-                serviceCategories,
-                serviceTypes,
-                specialties,
-                reasons,
-                practitionerId,
-                practitionerDisplay,
-                locationId,
-                locationDisplay,
-                virtualIndicator);
+        return FhirAppointmentSummary.builder(id, status)
+                .start(start)
+                .end(end)
+                .description(description)
+                .appointmentType(appointmentType)
+                .serviceCategories(serviceCategories)
+                .serviceTypes(serviceTypes)
+                .specialties(specialties)
+                .reasons(reasons)
+                .practitionerId(practitionerId)
+                .practitionerDisplay(practitionerDisplay)
+                .locationId(locationId)
+                .locationDisplay(locationDisplay)
+                .virtualIndicator(virtualIndicator)
+                .build();
     }
 
     private static boolean isVirtualAppointment(Appointment appointment) {
@@ -422,7 +396,13 @@ public class HapiFhirOutpatientGateway implements FhirOutpatientGateway {
                 locationDisplays.add(display);
             }
         }
-        return new FhirPractitionerRoleDetails(id, practitionerId, roles, specialties, locationIds, locationDisplays);
+        return FhirPractitionerRoleDetails.builder(id)
+                .practitionerId(practitionerId)
+                .roles(roles)
+                .specialties(specialties)
+                .locationIds(locationIds)
+                .locationDisplays(locationDisplays)
+                .build();
     }
 
     private static FhirLocationDetails mapLocation(String fallbackId, Location location) {
@@ -485,7 +465,13 @@ public class HapiFhirOutpatientGateway implements FhirOutpatientGateway {
         }
 
         boolean virtualLocation = isVirtualLocation(location);
-        return new FhirLocationDetails(id, name, streetAddress, formattedAddress, phone, virtualLocation);
+        return FhirLocationDetails.builder(id)
+                .name(name)
+                .streetAddress(streetAddress)
+                .formattedAddress(formattedAddress)
+                .phone(phone)
+                .virtualLocation(virtualLocation)
+                .build();
     }
 
     private static boolean isVirtualLocation(Location location) {
@@ -520,8 +506,14 @@ public class HapiFhirOutpatientGateway implements FhirOutpatientGateway {
             }
         }
         String reasonText = firstNonBlank(extractConceptLabels(request.getReasonCode()));
-        return new FhirReferralSummary(
-                id, status, authoredOn, requesterDisplay, categories, codes, performerDisplays, reasonText);
+        return FhirReferralSummary.builder(id, status)
+                .authoredOn(authoredOn)
+                .requesterDisplay(requesterDisplay)
+                .categories(categories)
+                .codes(codes)
+                .performerDisplays(performerDisplays)
+                .reasonText(reasonText)
+                .build();
     }
 
     private static List<String> extractConceptLabels(List<CodeableConcept> concepts) {

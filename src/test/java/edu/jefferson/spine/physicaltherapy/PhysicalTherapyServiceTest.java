@@ -212,7 +212,7 @@ class PhysicalTherapyServiceTest {
         assertThat(gateway.locationCalls)
                 .containsExactlyInAnyOrder("loc-past-4", "loc-past-5", "loc-past-6", "loc-past-7", "loc-past-8");
 
-        // 4. Out-of-range page returns empty without Stage 3 calls; non-positive normalizes to page 1
+        // 4. Out-of-range page returns empty without location calls; non-positive normalizes to page 1
         gateway.locationCalls.clear();
         PhysicalTherapyCompletedPage beyond =
                 service.loadCompletedPage(PATIENT_UUID, "mock-elena-vance", FhirCallContext.demo(), 99);
@@ -474,7 +474,7 @@ class PhysicalTherapyServiceTest {
                         ACTOR))
                 .isInstanceOf(PhysicalTherapySessionNotFoundException.class);
 
-        // Stage 3 OT-excluded appointment rejected without writing rating
+        // OT-excluded appointment rejected without writing rating
         assertThatThrownBy(() -> service.rateEpicSession(
                         PATIENT_UUID,
                         "pat-1",
@@ -521,7 +521,7 @@ class PhysicalTherapyServiceTest {
                 .thenReturn(List.of());
         when(epicRatingRepo.findByPatientId(any())).thenReturn(List.of());
 
-        // Stage 3 Location.name exposes Occupational Therapy -> excluded
+        // Location.name exposes Occupational Therapy -> excluded
         StubGateway lateExclusionGw = new StubGateway();
         lateExclusionGw.appointments = List.of(
                 ptAppt("pt-disguised-ot", "booked", FIXED_NOW.plus(Duration.ofDays(4)), "loc-ot", "Building A"));
@@ -535,7 +535,7 @@ class PhysicalTherapyServiceTest {
         assertThat(summary.status()).isEqualTo(PhysicalTherapyStatus.NO_RECORDS);
         assertThat(summary.upcomingCount()).isEqualTo(0);
 
-        // Fail-fast 401 cancellation in Stage 2
+        // Fail-fast 401 cancellation during practitioner enrichment
         CountDownLatch slowStarted = new CountDownLatch(1);
         AtomicBoolean slowInterrupted = new AtomicBoolean(false);
         StubGateway stage2AuthFail = new StubGateway() {

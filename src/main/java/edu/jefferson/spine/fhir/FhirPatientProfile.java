@@ -6,9 +6,9 @@ import org.jspecify.annotations.Nullable;
  * Lightweight projection of an Epic FHIR R4 {@code Patient} resource used during identity linking.
  *
  * <p><strong>Data Provenance:</strong> Sourced live from the Epic FHIR R4 API
- * ({@code GET /Patient/{id}}) under the {@code epic} profile, or from seeded synthetic records
- * under {@code dev,mock}. Persisted locally in PostgreSQL table {@code patients} to cache display
- * names and link MRNs across visits and future HL7 v2 feeds.
+ * ({@code GET /Patient/{id}}) or from the loopback demo HAPI FHIR R4 server when
+ * {@code spine.demo.enabled=true}. Persisted locally in PostgreSQL table {@code patients} to cache
+ * display names and link MRNs across visits.
  *
  * @param fhirId Epic FHIR {@code Patient.id}
  * @param mrnSystem MRN OID system URI, or {@code null} when absent in the FHIR resource

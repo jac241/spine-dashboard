@@ -3,9 +3,9 @@ package edu.jefferson.spine.outpatient;
 /**
  * Pure scheduling status rendered on the patient outpatient banner.
  *
- * <p><strong>Data Provenance:</strong> Derived strictly from live FHIR R4 (or {@code dev,mock})
- * {@code Appointment} and {@code ServiceRequest} classifications — never from {@code Condition}
- * or diagnosis text.
+ * <p><strong>Data Provenance:</strong> Derived strictly from live Epic FHIR R4 (or the loopback
+ * demo HAPI FHIR R4 server when {@code spine.demo.enabled=true}) {@code Appointment} and
+ * {@code ServiceRequest} classifications — never from {@code Condition} or diagnosis text.
  */
 public enum OutpatientStatus {
     /** An upcoming {@code service-category=surgery} appointment matches spine rules. */

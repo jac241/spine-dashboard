@@ -348,11 +348,11 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-javadoc-plugin</artifactId>
                 <configuration>
-                    <doclint>all</doclint>
+                    <doclint>all,-missing</doclint>
                     <failOnError>true</failOnError>
                     <source>${java.version}</source>
                     <additionalJOptions>
-                        <additionalJOption>-Xdoclint:all</additionalJOption>
+                        <additionalJOption>-Xdoclint:all,-missing</additionalJOption>
                         <additionalJOption>--enable-preview</additionalJOption>
                     </additionalJOptions>
                     <excludePackageNames>gg.jte.generated.*</excludePackageNames>

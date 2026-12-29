@@ -28,6 +28,8 @@ Every public service, FHIR gateway, entity, repository method with non-trivial c
 2. **Thrown Exceptions (`@throws`)** — Document every checked and meaningful runtime exception along with the exact condition that triggers it (for example: `FhirUnauthorizedException` on upstream Epic HTTP `401`, `OAuth2AuthenticationException` on missing top-level `"patient"` claim, or domain/constraint failures).
 3. **Method Preconditions** — Explicitly document preconditions that cannot be enforced cleanly by Java's type system (for example: required authenticated role or session principal, required Spring profile, transaction propagation expectations such as `REQUIRES_NEW`, or numeric/format invariants such as non-empty MRN pairs).
 
+Simple, self-describing members that add no provenance, precondition, or `@throws` detail beyond their enclosing type may omit Javadoc: builder `builder()`/setters/`build()`, standard Spring DI constructors, pure defensive-copy record compact constructors (`List.copyOf(...)`), simple factories/converters/getters/predicates (e.g., `defaults()`, `empty()`, `toRules()`), bare `{@inheritDoc}` overrides, and thin forwarding delegates. Doclint runs with `-Xdoclint:all,-missing` so written Javadoc remains strictly validated without requiring boilerplate comments.
+
 ## Null-Safety (JSpecify + NullAway)
 
 - Every package under `edu.jefferson.spine` MUST contain a `package-info.java` annotated with `@org.jspecify.annotations.NullMarked` (JSpecify `@NullMarked` does **not** cascade to subpackages).

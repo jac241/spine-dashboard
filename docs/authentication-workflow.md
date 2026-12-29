@@ -48,7 +48,7 @@ sequenceDiagram
 * **Code:** `src/main/java/edu/jefferson/spine/config/EpicOAuth2Config.java`, `src/main/java/edu/jefferson/spine/config/EpicOAuth2Properties.java`, `src/main/resources/application.properties`, `src/main/resources/application-epic.properties`
 * `EpicOAuth2Config` (`@Profile("!mock")`) builds the `epic-patient` `ClientRegistration` programmatically:
   * Uses `ClientAuthenticationMethod.CLIENT_SECRET_BASIC` when `EPIC_CLIENT_SECRET` is configured, or falls back to `ClientAuthenticationMethod.NONE` (public PKCE-only) when blank.
-  * Requests SMART v1 Phase 1 read-only scopes (`openid`, `fhirUser`, `launch/patient`, `patient/Patient.read`, `patient/Appointment.read`, `patient/ServiceRequest.read`, `patient/DiagnosticReport.read`, `patient/Procedure.read`, `patient/MedicationRequest.read`, `patient/Observation.read`) and omits `offline_access`.
+  * Requests SMART v1 read-only scopes (`openid`, `fhirUser`, `launch/patient`, `patient/Patient.read`, `patient/Appointment.read`, `patient/ServiceRequest.read`, `patient/DiagnosticReport.read`, `patient/Procedure.read`, `patient/MedicationRequest.read`, `patient/Observation.read`) and omits `offline_access`.
   * Stores issued OAuth2 tokens strictly on the server side in `InMemoryOAuth2AuthorizedClientService` (never exposed in HTML, JavaScript, or client-readable cookies).
 
 #### Step 2 — Authorization Request (`GET /oauth2/authorization/epic-patient`)
@@ -166,7 +166,7 @@ Environment profiles (`prod` vs. `dev`) are orthogonal to auth/FHIR backend prof
 
 | Active Profiles | Patient Auth | Clinician (`Surgeon` / `Navigator`) Auth | `/dev/**` Chain |
 |---|---|---|---|
-| Default (`prod`) | Epic SMART OAuth 2.0 / OIDC | Deferred (Entra / Epic Backend Services) | Inactive |
+| Default (`prod`) | Epic SMART OAuth 2.0 / OIDC | Not configured | Inactive |
 | `dev,epic` | Epic SMART OAuth 2.0 / OIDC | Mock personas via `/dev/login` | Active (`@Order(1)`) |
 | `dev,mock` | Mock persona (`Elena Vance`) via `/dev/login` | Mock personas via `/dev/login` | Active (`@Order(1)`) |
 | `mock` without `dev` | **Blocked — fails fast on startup** | **Blocked** | — |

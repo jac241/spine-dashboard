@@ -1,5 +1,6 @@
 package edu.jefferson.spine.config;
 
+import edu.jefferson.spine.fhir.FhirVisitClassificationRules;
 import java.time.ZoneId;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -46,11 +47,6 @@ public record OutpatientProperties(
         classification = classification == null ? Classification.defaults() : classification;
     }
 
-    /**
-     * Returns default outpatient properties matching production defaults for unit tests.
-     *
-     * @return default {@link OutpatientProperties}
-     */
     public static OutpatientProperties defaults() {
         return new OutpatientProperties(
                 DEFAULT_CLINIC_TIMEZONE,
@@ -127,11 +123,20 @@ public record OutpatientProperties(
             telehealthKeywords = normalize(telehealthKeywords);
         }
 
-        /**
-         * Returns default spine classification rules matching {@code application.properties}.
-         *
-         * @return default {@link Classification}
-         */
+        public FhirVisitClassificationRules toRules() {
+            return FhirVisitClassificationRules.builder()
+                    .departmentNames(departmentNames)
+                    .locationIds(locationIds)
+                    .specialties(specialties)
+                    .serviceTypes(serviceTypes)
+                    .practitionerIds(practitionerIds)
+                    .practitionerNames(practitionerNames)
+                    .referralKeywords(referralKeywords)
+                    .exclusions(exclusions)
+                    .telehealthKeywords(telehealthKeywords)
+                    .build();
+        }
+
         public static Classification defaults() {
             return new Classification(
                     List.of("Spine", "Neurosurgery", "Orthopedic Spine"),

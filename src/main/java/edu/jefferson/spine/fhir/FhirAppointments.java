@@ -229,6 +229,80 @@ public final class FhirAppointments {
     }
 
     /**
+     * Maps a matched FHIR appointment and its enriched practitioner/location details into a
+     * domain-neutral {@link FhirResolvedUpcomingVisit}.
+     *
+     * <p><strong>Data Provenance:</strong> Pure transformation over in-memory FHIR R4 DTOs
+     * retrieved via {@link FhirOutpatientGateway}. Performs zero I/O or UI formatting.
+     *
+     * <p><strong>Preconditions:</strong> Call only on appointments guaranteed to have a non-null
+     * {@link FhirAppointmentSummary#start()} (such as results of
+     * {@link #filterAndSortUpcoming(List, Instant)}).
+     *
+     * @param appointment matched upcoming appointment summary
+     * @param practitioner fetched {@code Practitioner} details, or {@code null}
+     * @param roles fetched {@code PractitionerRole} records for the appointment's practitioner
+     * @param location fetched {@code Location} details, or {@code null}
+     * @param classifier domain classifier used for specialty-label preference and telehealth
+     *     detection
+     * @param fallbackTeamName fallback care-team name when both practitioner and actor display are
+     *     blank
+     * @return resolved upcoming visit DTO
+     * @throws IllegalStateException if {@code appointment.start()} is {@code null}
+     */
+    public static FhirResolvedUpcomingVisit toResolvedUpcomingVisit(
+            FhirAppointmentSummary appointment,
+            @Nullable FhirPractitionerDetails practitioner,
+            List<FhirPractitionerRoleDetails> roles,
+            @Nullable FhirLocationDetails location,
+            FhirVisitClassifier classifier,
+            String fallbackTeamName) {
+        String clinicianName = resolveClinicianName(appointment, practitioner, fallbackTeamName);
+        String roleOrSpecialty = resolveRoleOrSpecialty(appointment, roles, classifier::matchesSpecialtyLabel);
+        String clinicName = resolveClinicName(appointment, location);
+        boolean telehealth = classifier.isTelehealthVisit(appointment, location);
+        String streetAddress = location != null ? blankToNull(location.streetAddress()) : null;
+        String formattedAddress = location != null ? blankToNull(location.formattedAddress()) : null;
+        String clinicPhone = location != null ? blankToNull(location.phone()) : null;
+        String visitSummary = firstNonBlank(appointment.appointmentType(), appointment.description());
+
+        return new FhirResolvedUpcomingVisit(
+                appointment.fhirId(),
+                appointment.status(),
+                requireStart(appointment),
+                appointment.end(),
+                clinicianName,
+                roleOrSpecialty,
+                clinicName,
+                streetAddress,
+                formattedAddress,
+                clinicPhone,
+                visitSummary,
+                telehealth);
+    }
+
+    /**
+     * Maps a matched active FHIR {@code ServiceRequest} summary into a domain-neutral
+     * {@link FhirResolvedActiveReferral}.
+     *
+     * <p><strong>Data Provenance:</strong> Pure transformation over an in-memory
+     * {@link FhirReferralSummary} retrieved from FHIR R4 {@code ServiceRequest} via
+     * {@link FhirOutpatientGateway}. Performs zero I/O or UI formatting.
+     *
+     * @param referral matched active referral summary
+     * @return resolved active referral DTO
+     */
+    public static FhirResolvedActiveReferral toResolvedActiveReferral(FhirReferralSummary referral) {
+        String targetDisplay = referral.performerDisplays().isEmpty()
+                ? null
+                : referral.performerDisplays().getFirst();
+        String codeText = referral.codes().isEmpty() ? null : referral.codes().getFirst();
+        String description = firstNonBlank(codeText, referral.reasonText());
+        return new FhirResolvedActiveReferral(
+                referral.fhirId(), referral.requesterDisplay(), targetDisplay, description, referral.authoredOn());
+    }
+
+    /**
      * Returns {@code first} when non-null and non-blank, otherwise {@code second} when non-null and
      * non-blank, or {@code null} if both are empty.
      *

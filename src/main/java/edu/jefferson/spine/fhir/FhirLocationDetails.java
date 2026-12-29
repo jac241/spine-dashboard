@@ -6,8 +6,8 @@ import org.jspecify.annotations.Nullable;
  * Immutable summary of a FHIR R4 {@code Location} resource.
  *
  * <p><strong>Data Provenance:</strong> Mapped live from Epic FHIR R4
- * ({@code GET /Location/{id}}) in {@code !mock} profiles, or from synthetic local fixtures under
- * {@code dev,mock}. Not persisted in PostgreSQL.
+ * ({@code GET /Location/{id}}) or from the loopback demo HAPI FHIR R4 server when
+ * {@code spine.demo.enabled=true}. Not persisted in PostgreSQL.
  *
  * @param fhirId FHIR {@code Location.id}
  * @param name clinic/department name, or {@code null} if omitted
@@ -24,4 +24,52 @@ public record FhirLocationDetails(
         @Nullable String streetAddress,
         @Nullable String formattedAddress,
         @Nullable String phone,
-        boolean virtualLocation) {}
+        boolean virtualLocation) {
+
+    static Builder builder(String fhirId) {
+        return new Builder(fhirId);
+    }
+
+    static final class Builder {
+
+        private final String fhirId;
+        private @Nullable String name;
+        private @Nullable String streetAddress;
+        private @Nullable String formattedAddress;
+        private @Nullable String phone;
+        private boolean virtualLocation;
+
+        private Builder(String fhirId) {
+            this.fhirId = fhirId;
+        }
+
+        Builder name(@Nullable String name) {
+            this.name = name;
+            return this;
+        }
+
+        Builder streetAddress(@Nullable String streetAddress) {
+            this.streetAddress = streetAddress;
+            return this;
+        }
+
+        Builder formattedAddress(@Nullable String formattedAddress) {
+            this.formattedAddress = formattedAddress;
+            return this;
+        }
+
+        Builder phone(@Nullable String phone) {
+            this.phone = phone;
+            return this;
+        }
+
+        Builder virtualLocation(boolean virtualLocation) {
+            this.virtualLocation = virtualLocation;
+            return this;
+        }
+
+        FhirLocationDetails build() {
+            return new FhirLocationDetails(fhirId, name, streetAddress, formattedAddress, phone, virtualLocation);
+        }
+    }
+}

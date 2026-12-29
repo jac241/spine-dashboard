@@ -8,8 +8,8 @@ import org.jspecify.annotations.Nullable;
  * Immutable summary of a FHIR R4 {@code Appointment} resource.
  *
  * <p><strong>Data Provenance:</strong> Mapped live from Epic FHIR R4
- * ({@code GET /Appointment?patient={id}&service-category=...}) in {@code !mock} profiles, or from
- * synthetic local fixtures under {@code dev,mock}. Not persisted in PostgreSQL.
+ * ({@code GET /Appointment?patient={id}&service-category=...}) or from the loopback demo HAPI FHIR
+ * R4 server when {@code spine.demo.enabled=true}. Not persisted in PostgreSQL.
  *
  * @param fhirId FHIR {@code Appointment.id}
  * @param status lowercase/normalized FHIR {@code Appointment.status} (e.g., {@code booked})
@@ -44,13 +44,122 @@ public record FhirAppointmentSummary(
         @Nullable String locationDisplay,
         boolean virtualIndicator) {
 
-    /**
-     * Defensive copy constructor ensuring all collection components are immutable.
-     */
     public FhirAppointmentSummary {
         serviceCategories = List.copyOf(serviceCategories);
         serviceTypes = List.copyOf(serviceTypes);
         specialties = List.copyOf(specialties);
         reasons = List.copyOf(reasons);
+    }
+
+    static Builder builder(String fhirId, String status) {
+        return new Builder(fhirId, status);
+    }
+
+    static final class Builder {
+
+        private final String fhirId;
+        private final String status;
+        private @Nullable Instant start;
+        private @Nullable Instant end;
+        private @Nullable String description;
+        private @Nullable String appointmentType;
+        private List<String> serviceCategories = List.of();
+        private List<String> serviceTypes = List.of();
+        private List<String> specialties = List.of();
+        private List<String> reasons = List.of();
+        private @Nullable String practitionerId;
+        private @Nullable String practitionerDisplay;
+        private @Nullable String locationId;
+        private @Nullable String locationDisplay;
+        private boolean virtualIndicator;
+
+        private Builder(String fhirId, String status) {
+            this.fhirId = fhirId;
+            this.status = status;
+        }
+
+        Builder start(@Nullable Instant start) {
+            this.start = start;
+            return this;
+        }
+
+        Builder end(@Nullable Instant end) {
+            this.end = end;
+            return this;
+        }
+
+        Builder description(@Nullable String description) {
+            this.description = description;
+            return this;
+        }
+
+        Builder appointmentType(@Nullable String appointmentType) {
+            this.appointmentType = appointmentType;
+            return this;
+        }
+
+        Builder serviceCategories(List<String> serviceCategories) {
+            this.serviceCategories = serviceCategories;
+            return this;
+        }
+
+        Builder serviceTypes(List<String> serviceTypes) {
+            this.serviceTypes = serviceTypes;
+            return this;
+        }
+
+        Builder specialties(List<String> specialties) {
+            this.specialties = specialties;
+            return this;
+        }
+
+        Builder reasons(List<String> reasons) {
+            this.reasons = reasons;
+            return this;
+        }
+
+        Builder practitionerId(@Nullable String practitionerId) {
+            this.practitionerId = practitionerId;
+            return this;
+        }
+
+        Builder practitionerDisplay(@Nullable String practitionerDisplay) {
+            this.practitionerDisplay = practitionerDisplay;
+            return this;
+        }
+
+        Builder locationId(@Nullable String locationId) {
+            this.locationId = locationId;
+            return this;
+        }
+
+        Builder locationDisplay(@Nullable String locationDisplay) {
+            this.locationDisplay = locationDisplay;
+            return this;
+        }
+
+        Builder virtualIndicator(boolean virtualIndicator) {
+            this.virtualIndicator = virtualIndicator;
+            return this;
+        }
+
+        FhirAppointmentSummary build() {
+            return new FhirAppointmentSummary(
+                    fhirId,
+                    status,
+                    start,
+                    end,
+                    description,
+                    appointmentType,
+                    serviceCategories,
+                    serviceTypes,
+                    specialties,
+                    reasons,
+                    practitionerId,
+                    practitionerDisplay,
+                    locationId,
+                    locationDisplay,
+                    virtualIndicator);
+        }
     }
 }

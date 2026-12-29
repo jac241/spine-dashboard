@@ -201,76 +201,20 @@
         @endif
     </article>
 @else
-    <article class="bg-light-surface border border-light-outline-variant rounded-md p-4 flex flex-col gap-3" data-pt-upcoming-card>
-        <header class="flex items-start justify-between gap-2">
-            <div class="flex flex-col gap-0.5 min-w-0">
-                @if(session.clinicianName() != null)
-                    <p class="font-label text-label-lg text-light-primary">${session.clinicianName()}</p>
-                @endif
-                @if(session.clinicianRoleOrSpecialty() != null)
-                    <p class="font-body text-body-md text-light-on-surface-variant">${session.clinicianRoleOrSpecialty()}</p>
-                @endif
-            </div>
-            <span class="font-label text-label-sm tabular-nums text-light-secondary shrink-0 text-right">${session.formattedDateTime()}</span>
-        </header>
-
-        <div class="flex flex-col gap-1.5">
-            @if(session.telehealth())
-                <span class="inline-flex self-start items-center gap-1 px-2 py-0.5 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm">
-                    <span class="material-symbols-outlined text-body-md" aria-hidden="true">videocam</span>
-                    <span>${page.i18n().lookup("patient.outpatient.telehealth")}</span>
-                </span>
-            @endif
-            @if(session.clinicName() != null)
-                <p class="font-label text-label-md text-light-on-surface">${session.clinicName()}</p>
-            @endif
-            @if(session.streetAddress() != null)
-                <p class="font-body text-body-md text-light-on-surface-variant">${session.streetAddress()}</p>
-            @endif
-            @if(session.clinicPhone() != null)
-                <p class="font-label text-label-sm tabular-nums text-light-on-surface-variant">
-                    @if(session.clinicPhoneHref() != null)
-                        <a href="tel:${session.clinicPhoneHref()}" class="text-light-secondary hover:underline">${session.clinicPhone()}</a>
-                    @else
-                        <span>${session.clinicPhone()}</span>
-                    @endif
-                </p>
-            @endif
-            @if(session.visitSummary() != null)
-                <p class="font-body text-body-md text-light-on-surface-variant">${session.visitSummary()}</p>
-            @endif
-        </div>
-
-        @if(session.mapsUrl() != null || session.showPreCheckIn())
-            <footer class="pt-2 border-t border-light-outline-variant flex flex-wrap items-center justify-between gap-2">
-                @if(session.mapsUrl() != null)
-                    <a
-                        href="${session.mapsUrl()}"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-low text-light-primary font-label text-label-sm hover:bg-light-surface-container transition-colors duration-state-change"
-                    >
-                        <span class="material-symbols-outlined text-body-md" aria-hidden="true">location_on</span>
-                        <span>${page.i18n().lookup("patient.outpatient.maps")}</span>
-                    </a>
-                @endif
-
-                @if(session.showPreCheckIn())
-                    @if(session.preCheckInUrl() != null)
-                        <a
-                            href="${session.preCheckInUrl()}"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            class="inline-flex items-center gap-1 font-label text-label-sm text-light-success hover:underline ml-auto"
-                        >
-                            <span>${page.i18n().lookup("patient.outpatient.precheckin.link")}</span>
-                            <span class="material-symbols-outlined text-body-md" aria-hidden="true">open_in_new</span>
-                        </a>
-                    @else
-                        <span class="font-label text-label-sm text-light-success ml-auto">${page.i18n().lookup("patient.outpatient.precheckin.hint")}</span>
-                    @endif
-                @endif
-            </footer>
-        @endif
-    </article>
+    @template.patient.components.upcomingVisitCard(
+        page = page,
+        clinicianName = session.clinicianName(),
+        clinicianRoleOrSpecialty = session.clinicianRoleOrSpecialty(),
+        formattedDateTime = session.formattedDateTime(),
+        telehealth = session.telehealth(),
+        clinicName = session.clinicName(),
+        streetAddress = session.streetAddress(),
+        clinicPhone = session.clinicPhone(),
+        clinicPhoneHref = session.clinicPhoneHref(),
+        visitSummary = session.visitSummary(),
+        mapsUrl = session.mapsUrl(),
+        showPreCheckIn = session.showPreCheckIn(),
+        preCheckInUrl = session.preCheckInUrl(),
+        cardMarker = "pt-upcoming-card"
+    )
 @endif
