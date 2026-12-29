@@ -36,6 +36,7 @@ Simple, self-describing members that add no provenance, precondition, or `@throw
 - Use `org.jspecify.annotations.Nullable` **exclusively**. Never introduce `javax.annotation.Nullable`, `jakarta.annotation.Nullable`, or JetBrains `@Nullable`.
 - Prefer `Optional<T>` for normal absence on repository and service lookups. Use `@Nullable` where framework, JPA entity, or JTE template contracts require nullable values.
 - All production and test Java code MUST compile cleanly under **Error Prone + NullAway** (`JSpecifyMode=true`, `AnnotatedPackages=edu.jefferson.spine`, `HandleTestAssertionLibraries=true`).
+- **Inline null checks for NullAway**: NullAway does not narrow nullability through custom helper methods like `isBlank(@Nullable String)`. Check `value != null && !value.isBlank()` inline on local variables instead.
 
 ## Naming, Code Structure & Reuse
 
@@ -43,6 +44,7 @@ Simple, self-describing members that add no provenance, precondition, or `@throw
 - **Prefer explicit, self-describing names**: Name helper methods, internal records, and accessors for the exact entity or query they represent (e.g., `loadClassifiedCompletedAppointmentsWithPractitioners`, `matchedUpcomingAppointments`, `MergedCompletedPhysicalTherapySession`) rather than terse or generic labels (`loadClassifiedCompleted`, `matchedUpcoming`, `MergedCompletedEntry`).
 - **Keep visibility minimal without unrequested API churn**: Default new internal helpers and collaborators to `private` or package-private; only make methods `public` when callers outside the package need them, and do not change existing public method signatures/calling patterns unless explicitly asked.
 - **Reuse and separate pure logic**: Deduplicate shared service pipelines and validation constants, and extract pure merging/sorting/aggregation logic into focused package-private collaborators (e.g., `*Aggregator`) so services stay focused on orchestration.
+- **Spring constructor bindings & compatibility**: When adding an overloaded convenience constructor to a `@ConfigurationProperties` Java `record`, annotate the canonical constructor with `@org.springframework.boot.context.properties.bind.ConstructorBinding`. When expanding a Spring bean's DI constructor, keep existing public constructors (when used by callers/tests) and annotate the primary DI constructor with `@Autowired`.
 
 ## Formatting, Linting & Architecture Guardrails
 
@@ -62,6 +64,16 @@ Simple, self-describing members that add no provenance, precondition, or `@throw
 - **Clinical safety**: Never auto-compute anticoagulant/medication holds solely from FHIR `MedicationRequest` records; Pre-Op holds require a clinician-verified plan.
 - **Orthogonal runtime & demo mode**: Keep runtime environment profiles (`prod` default vs. `dev` for JTE precompilation, asset fingerprinting, `Secure` cookies, session timeout, Docker Compose, and logging) orthogonal to `spine.demo.enabled` (`SPINE_DEMO_ENABLED`, defaulting to `true` in both `dev` and `prod` for side-by-side demo personas + per-session mock FHIR routing, with `SPINE_DEMO_ENABLED=false` opt-out for strict Epic-only deployments).
 - **CSP & HTMX**: Maintain `Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'` and `X-Frame-Options: DENY`. Keep JavaScript in external `/js/*.js` files (no inline `<script>` or `onclick="..."` handlers in `.jte` templates).
+
+## Epic FHIR R4 Client & Mapping Conventions
+
+- **Trusted FHIR server boundary**: Treat the configured upstream FHIR server (Epic Interconnect R4 over HTTPS or loopback demo HAPI FHIR R4) as trusted. Do **not** add adversarial-server defenses against it (such as custom off-origin `next`-link URL rewriters, disabling HTTP redirects, or re-verifying server-side `?patient={id}` isolation on every returned resource). Enforce patient isolation at the app boundary (`SpineUserPrincipal` → server-side query parameters).
+- **Bundle pagination invariants**: Paginate FHIR `Bundle` searches using HAPI's built-in `client.loadPage().next(current).execute()` with a bounded page cap (e.g., 20 pages), a `next`-link cycle guard, `match`-only entry filtering (`search.mode` absent or `MATCH`, skipping `include`/`outcome`), resource-ID deduplication, and fail-closed `FhirDataUnavailableException` on `null` page responses (e.g., HTTP `204`) or blank `next.url`.
+- **Extension-only primitive null-safety**: In HAPI FHIR R4, `hasStatus()` (and similar `has*()` helpers) can return `true` for extension-only primitives (e.g., `_status` with `data-absent-reason`) even when `getStatus()` returns `null`. Always null-check the getter value rather than relying on `has*()`.
+- **Date & partial-date fidelity**: FHIR `DateTimeType` / `Period` values may carry `YEAR`, `MONTH`, or `DAY` precision. Never call `getValue()` blindly on `YEAR`/`MONTH` precision (which fabricates a calendar day); omit or handle partial precision explicitly. Anchor date-only (`DAY`) values at noon in `outpatientProperties.clinicTimezone()` (not UTC) to prevent day-shift across timezones.
+- **`CodeableConcept` display vs. classification**: Keep classification label extraction (`text` + coding displays/codes) separate from patient-facing display extraction (one preferred human-readable label per concept: `text`, else first non-blank `coding.display`, never raw numeric SNOMED/CPT/ICD codes).
+- **Reference enrichment & Care Everywhere safety**: Only enrich relative or same-server-base `Practitioner`/`Location` references via follow-up FHIR reads; skip external references (e.g., Care Everywhere) while keeping inline `display` text. When scanning multi-actor lists (e.g., `performer`), keep the first usable actor's reference and display paired together.
+- **Gateway `@throws` Javadoc**: Document all propagated HAPI exceptions on FHIR gateway contracts (`BaseServerResponseException`, `FhirClientConnectionException` including malformed JSON on HTTP 200, `NonFhirResponseException`, and `FhirDataUnavailableException`).
 
 ## Frontend & HTMX UX Conventions
 
