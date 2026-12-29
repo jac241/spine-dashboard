@@ -8,17 +8,23 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
  * Verifies production content-hash asset fingerprinting across HTML links, CSS {@code url(...)}
- * rewrites, and long-lived {@code Cache-Control} headers.
+ * rewrites, favicons, HTTP compression config, and long-lived {@code Cache-Control} headers.
  */
 class AssetFingerprintingTest extends AbstractWebIntegrationTest {
 
     private static final Pattern HASHED_CSS = Pattern.compile("^/css/app-[0-9a-f]{32}\\.css$");
     private static final Pattern HASHED_JS = Pattern.compile("^/js/app-[0-9a-f]{32}\\.js$");
     private static final Pattern HASHED_FONT = Pattern.compile("/fonts/[^\"')]+-[0-9a-f]{32}\\.woff2");
+    private static final Pattern HASHED_SELECT_SVG = Pattern.compile("(?:/css/)?select-chevron-[0-9a-f]{32}\\.svg");
+
+    @Autowired
+    private Environment environment;
 
     @Test
     void productionServesHashedAssetsAndLongLivedCacheHeaders() throws Exception {
@@ -37,9 +43,27 @@ class AssetFingerprintingTest extends AbstractWebIntegrationTest {
                 .contains("max-age=31536000")
                 .contains("public");
 
-        Matcher fontMatcher = HASHED_FONT.matcher(cssResult.getResponse().getContentAsString());
+        String cssBody = cssResult.getResponse().getContentAsString();
+        Matcher fontMatcher = HASHED_FONT.matcher(cssBody);
         assertThat(fontMatcher.find())
                 .as("CSS must rewrite relative font url(...) references to hashed /fonts/* paths")
                 .isTrue();
+
+        Matcher svgMatcher = HASHED_SELECT_SVG.matcher(cssBody);
+        assertThat(svgMatcher.find())
+                .as("CSS must rewrite select-chevron.svg to a fingerprinted path")
+                .isTrue();
+        String svgRef = svgMatcher.group();
+        String svgUri = svgRef.startsWith("/css/") ? svgRef : "/css/" + svgRef;
+        assertThat(mockMvc.get().uri(svgUri)).hasStatusOk();
+
+        assertThat(mockMvc.get().uri("/favicon.ico")).hasStatusOk();
+        assertThat(mockMvc.get().uri("/favicon.svg")).hasStatusOk();
+
+        assertThat(environment.getProperty("server.compression.enabled")).isEqualTo("true");
+        assertThat(environment.getProperty("server.compression.min-response-size"))
+                .isEqualTo("1KB");
+        assertThat(environment.getProperty("server.compression.additional-mime-types"))
+                .contains("image/svg+xml");
     }
 }

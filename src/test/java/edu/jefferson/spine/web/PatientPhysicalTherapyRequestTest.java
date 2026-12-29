@@ -139,6 +139,7 @@ class PatientPhysicalTherapyRequestTest extends AbstractWebIntegrationTest {
         assertThat(doc.select("#pt-sessions").attr("hx-get")).isEqualTo("/patient/physical-therapy/sessions");
         assertThat(doc.select("#pt-sessions").attr("hx-trigger")).isEqualTo("load");
         assertThat(doc.select("[data-pt-skeleton]")).hasSize(1);
+        assertThat(doc.select("#toast-region")).hasSize(1);
         assertThat(doc.select("script[src*=/js/pt-logging]").attr("src"))
                 .matches("^/js/pt-logging(-[0-9a-f]{32})?\\.js$");
         assertNoInlineScriptsOrHandlers(doc);
@@ -274,7 +275,8 @@ class PatientPhysicalTherapyRequestTest extends AbstractWebIntegrationTest {
         assertThat(initialRes.getResponse().getContentAsString())
                 .contains("NO_RECORDS")
                 .contains("No Epic PT Records Found")
-                .doesNotContain("coming soon");
+                .doesNotContain("coming soon")
+                .doesNotContain("data-toast");
 
         // 2. Validation failures return 422 with HX-Retarget: #new-pt-form
         assertCreateValidation422(
@@ -316,6 +318,7 @@ class PatientPhysicalTherapyRequestTest extends AbstractWebIntegrationTest {
         assertNoInlineScriptsOrHandlers(createdDoc);
         assertThat(createdDoc.select("[data-pt-overview]").attr("data-pt-status"))
                 .isEqualTo("COMPLETED_ONLY");
+        assertToastOob(createdDoc, "PT visit saved to your chart.");
         assertThat(createdHtml)
                 .contains("Manual")
                 .contains("Ivy Rehab — South Philly")
@@ -398,7 +401,9 @@ class PatientPhysicalTherapyRequestTest extends AbstractWebIntegrationTest {
                 .param("reliefPercent", "0")
                 .exchange();
         assertThat(updatedRes).hasStatusOk();
-        assertThat(updatedRes.getResponse().getContentAsString()).contains("0%").contains("Dana Kim, PT");
+        String updatedHtml = updatedRes.getResponse().getContentAsString();
+        assertThat(updatedHtml).contains("0%").contains("Dana Kim, PT");
+        assertToastOob(JsoupAssertions.parseHtml(updatedHtml), "PT visit updated.");
 
         // 7. Manual rating PUT returns single card + hx-swap-oob WORSE readout
         MvcTestResult ratingRes = mockMvc.put()
@@ -413,6 +418,7 @@ class PatientPhysicalTherapyRequestTest extends AbstractWebIntegrationTest {
         Document ratingDoc = JsoupAssertions.parseHtml(ratingRes.getResponse().getContentAsString());
         assertThat(ratingDoc.select("#pt-overview-relief").attr("hx-swap-oob")).isEqualTo("outerHTML");
         assertThat(ratingDoc.select("#pt-overview-relief").text()).contains("Worse");
+        assertToastOob(ratingDoc, "Symptom relief saved.");
 
         // 8. Hard DELETE removes row and restores NO_RECORDS
         MvcTestResult deletedRes = mockMvc.delete()
@@ -422,9 +428,9 @@ class PatientPhysicalTherapyRequestTest extends AbstractWebIntegrationTest {
                 .cookie(mayaSession.cookie())
                 .exchange();
         assertThat(deletedRes).hasStatusOk();
-        assertThat(deletedRes.getResponse().getContentAsString())
-                .contains("NO_RECORDS")
-                .contains("No Epic PT Records Found");
+        String deletedHtml = deletedRes.getResponse().getContentAsString();
+        assertThat(deletedHtml).contains("NO_RECORDS").contains("No Epic PT Records Found");
+        assertToastOob(JsoupAssertions.parseHtml(deletedHtml), "PT visit deleted.");
         assertThat(manualSessionRepository.findById(sessionId)).isEmpty();
 
         // 9. Verify non-PHI audit trail across create/update/rate/delete
@@ -565,6 +571,7 @@ class PatientPhysicalTherapyRequestTest extends AbstractWebIntegrationTest {
                 .contains("65% better")
                 .contains("hx-swap-oob=\"outerHTML\"")
                 .contains("+40%"); // Latest rated is still manual Visit #14 (newer than past-01)
+        assertToastOob(JsoupAssertions.parseHtml(epicRateHtml), "Symptom relief saved.");
         assertThat(epicSessionRatingRepository.findByPatientIdAndFhirAppointmentId(
                         elenaUuid, "mock-appt-elena-pt-past-01"))
                 .isPresent();
@@ -772,6 +779,15 @@ class PatientPhysicalTherapyRequestTest extends AbstractWebIntegrationTest {
                   }
                 }
                 """.formatted(id, status, description, start, locId, locDisplay);
+    }
+
+    private static void assertToastOob(Document doc, String expectedMessage) {
+        Element toastRegion = doc.selectFirst("#toast-region");
+        assertThat(toastRegion).isNotNull();
+        assertThat(toastRegion.attr("hx-swap-oob")).isEqualTo("innerHTML");
+        Element toast = toastRegion.selectFirst("[data-toast]");
+        assertThat(toast).isNotNull();
+        assertThat(toast.text()).contains(expectedMessage);
     }
 
     private static void assertNoInlineScriptsOrHandlers(Document doc) {

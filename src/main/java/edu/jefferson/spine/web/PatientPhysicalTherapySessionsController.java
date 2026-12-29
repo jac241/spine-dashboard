@@ -191,6 +191,7 @@ public class PatientPhysicalTherapySessionsController {
                 return null;
             }
             populateFragment(sessions, principal.displayName(), model);
+            model.addAttribute("toastMessageKey", "patient.pt.toast.created");
             return "patient/physicalTherapy/fragment";
         } catch (PhysicalTherapySessionValidationException ex) {
             bindingResult.rejectValue(ex.field(), "invalid", ex.userMessage());
@@ -298,6 +299,7 @@ public class PatientPhysicalTherapySessionsController {
                     input,
                     actorFrom(principal, request));
             populateFragment(sessions, principal.displayName(), model);
+            model.addAttribute("toastMessageKey", "patient.pt.toast.updated");
             return "patient/physicalTherapy/fragment";
         } catch (PhysicalTherapySessionValidationException ex) {
             bindingResult.rejectValue(ex.field(), "invalid", ex.userMessage());
@@ -343,6 +345,7 @@ public class PatientPhysicalTherapySessionsController {
                     sessionId,
                     actorFrom(principal, request));
             populateFragment(sessions, principal.displayName(), model);
+            model.addAttribute("toastMessageKey", "patient.pt.toast.deleted");
             return "patient/physicalTherapy/fragment";
         } catch (FhirDataUnavailableException ex) {
             model.addAttribute("loadError", true);

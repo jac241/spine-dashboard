@@ -115,6 +115,7 @@ public class PatientPhysicalTherapySessionRatingsController {
                     rating,
                     actorFrom(principal, request));
             populateCardWithReliefOob(result, model);
+            model.addAttribute("toastMessageKey", "patient.pt.toast.relief_saved");
             return "patient/physicalTherapy/cardWithReliefOob";
         } catch (FhirDataUnavailableException ex) {
             return renderFullFragmentError(response, model);
@@ -176,6 +177,7 @@ public class PatientPhysicalTherapySessionRatingsController {
                     rating,
                     actorFrom(principal, request));
             populateCardWithReliefOob(result, model);
+            model.addAttribute("toastMessageKey", "patient.pt.toast.relief_saved");
             return "patient/physicalTherapy/cardWithReliefOob";
         } catch (FhirDataUnavailableException ex) {
             return renderFullFragmentError(response, model);

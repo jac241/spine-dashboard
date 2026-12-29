@@ -17,6 +17,7 @@
 @param String minVisitDateIso = ""
 @param String maxVisitDateIso = ""
 @param List<PhysicalTherapyModality> modalities = null
+@param String toastMessageKey = null
 
 @if(loadError || sessions == null)
     <section role="alert" class="bg-light-error-container/50 border border-light-error/30 rounded-md p-4 flex flex-col gap-3" data-pt-sessions-error>
@@ -212,4 +213,6 @@
             )
         </section>
     @endif
+
+    @template.components.toastOob(page = page, messageKey = toastMessageKey)
 @endif

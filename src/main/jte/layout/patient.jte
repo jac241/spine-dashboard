@@ -19,12 +19,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>${title} — ${page.i18n().lookup("app.name")}</title>
+    <link rel="stylesheet" href="${page.assets().url("/css/app.css")}">
+    <link rel="icon" type="image/svg+xml" href="${page.assets().url("/favicon.svg")}">
     <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false}'>
     @if(page.csrf() != null)
         <meta name="_csrf" content="${page.csrf().getToken()}">
         <meta name="_csrf_header" content="${page.csrf().getHeaderName()}">
     @endif
-    <link rel="stylesheet" href="${page.assets().url("/css/app.css")}">
     <script src="${page.assets().url("/js/htmx.min.js")}" defer></script>
     <script src="${page.assets().url("/js/app.js")}" defer></script>
     @if(extraScript != null && !extraScript.isBlank())
@@ -125,5 +126,6 @@
             ${content}
         </main>
     </div>
+    <div id="toast-region" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-sm pointer-events-none flex flex-col gap-2" aria-live="polite" aria-atomic="true"></div>
 </body>
 </html>

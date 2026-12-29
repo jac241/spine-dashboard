@@ -48,7 +48,16 @@ public class SecurityConfig {
             HtmxAccessDeniedHandler htmxAccessDeniedHandler)
             throws Exception {
         http.authorizeHttpRequests(auth -> {
-                    auth.requestMatchers("/", "/login", "/error", "/css/**", "/js/**", "/fonts/**", "/actuator/health")
+                    auth.requestMatchers(
+                                    "/",
+                                    "/login",
+                                    "/error",
+                                    "/favicon.ico",
+                                    "/favicon.svg",
+                                    "/css/**",
+                                    "/js/**",
+                                    "/fonts/**",
+                                    "/actuator/health")
                             .permitAll();
                     auth.requestMatchers("/patient/**")
                             .hasAuthority(SpineUserPrincipal.ROLE_PATIENT)
