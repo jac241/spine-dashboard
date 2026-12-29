@@ -19,11 +19,15 @@ import com.github.tomakehurst.wiremock.WireMockServer;
 import edu.jefferson.spine.config.DemoProperties;
 import edu.jefferson.spine.config.FhirConfig;
 import edu.jefferson.spine.config.FhirProperties;
+import edu.jefferson.spine.config.MyChartProperties;
+import edu.jefferson.spine.config.OutpatientProperties;
+import edu.jefferson.spine.web.presenter.ClinicalDisplayFormatter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -34,13 +38,14 @@ import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;
 
 /**
- * WireMock contract tests covering all five operations of {@link HapiFhirOutpatientGateway} across
+ * WireMock contract tests covering all six operations of {@link HapiFhirOutpatientGateway} across
  * both {@link FhirCallContext#epic(String)} and {@link FhirCallContext#demo()}.
  */
 class HapiFhirOutpatientGatewayTest {
 
     private WireMockServer wireMock;
     private FhirContext fhirContext;
+    private FhirClientFactory clientFactory;
     private HapiFhirOutpatientGateway gateway;
 
     @BeforeEach
@@ -52,8 +57,8 @@ class HapiFhirOutpatientGatewayTest {
         DemoProperties demoProperties =
                 new DemoProperties(true, wireMock.baseUrl() + "/demo/FHIR/R4", false, Duration.ofSeconds(2));
         fhirContext = new FhirConfig().fhirContextR4(properties);
-        gateway = new HapiFhirOutpatientGateway(
-                new FhirClientFactory(fhirContext, properties, demoProperties), fhirContext);
+        clientFactory = new FhirClientFactory(fhirContext, properties, demoProperties);
+        gateway = new HapiFhirOutpatientGateway(clientFactory, fhirContext);
     }
 
     @AfterEach
@@ -333,6 +338,646 @@ class HapiFhirOutpatientGatewayTest {
     }
 
     @Test
+    void fetchProceduresParsesDatePeriodStringFieldsIgnoresOperationOutcomeAndRoutesDemoAnd401() {
+        String proceduresBundle = """
+                {
+                  "resourceType": "Bundle",
+                  "type": "searchset",
+                  "entry": [
+                    {
+                      "resource": {
+                        "resourceType": "OperationOutcome",
+                        "issue": [{"severity": "information", "code": "informational", "diagnostics": "partial"}]
+                      }
+                    },
+                    {
+                      "resource": {
+                        "resourceType": "Procedure",
+                        "id": "proc-mbb-dt",
+                        "status": "completed",
+                        "code": {
+                          "text": "Diagnostic L4\\u2013L5 Medial Branch Block",
+                          "coding": [{"display": "Medial branch block"}]
+                        },
+                        "performedDateTime": "2026-11-15T15:30:00Z",
+                        "performer": [
+                          {"actor": {"reference": "Practitioner/prac-nair", "display": "Dr. Priya Nair, MD"}}
+                        ],
+                        "location": {"reference": "Location/loc-pain", "display": "Jefferson Pain Center"},
+                        "bodySite": [{"text": "Lumbar spine"}]
+                      }
+                    },
+                    {
+                      "resource": {
+                        "resourceType": "Procedure",
+                        "id": "proc-esi-day",
+                        "status": "completed",
+                        "code": {"coding": [{"display": "Lumbar Epidural Steroid Injection"}]},
+                        "performedDateTime": "2026-10-15",
+                        "performer": [{"actor": {"display": "Jefferson Pain Team"}}],
+                        "location": {"reference": "Location/loc-pain"}
+                      }
+                    },
+                    {
+                      "resource": {
+                        "resourceType": "Procedure",
+                        "id": "proc-rfa-period",
+                        "status": "completed",
+                        "code": {"text": "Lumbar RFA"},
+                        "performedPeriod": {"start": "2026-09-01T13:00:00Z"}
+                      }
+                    },
+                    {
+                      "resource": {
+                        "resourceType": "Procedure",
+                        "id": "proc-string-date",
+                        "status": "in-progress",
+                        "code": {"text": "Trigger Point Injection"},
+                        "performedString": "Prior year"
+                      }
+                    }
+                  ]
+                }
+                """;
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Procedure"))
+                .withQueryParam("patient", equalTo("pat-123"))
+                .willReturn(jsonOk(proceduresBundle)));
+
+        List<FhirProcedureSummary> procedures =
+                gateway.fetchProcedures("pat-123", FhirCallContext.epic("epic-bearer-token"));
+        assertThat(procedures).hasSize(4);
+
+        FhirProcedureSummary mbb = procedures.getFirst();
+        assertThat(mbb.fhirId()).isEqualTo("proc-mbb-dt");
+        assertThat(mbb.status()).isEqualTo("completed");
+        assertThat(mbb.codeText()).isEqualTo("Diagnostic L4\u2013L5 Medial Branch Block");
+        assertThat(mbb.codeLabels())
+                .containsExactly("Diagnostic L4\u2013L5 Medial Branch Block", "Medial branch block");
+        assertThat(mbb.performedAt()).isEqualTo(Instant.parse("2026-11-15T15:30:00Z"));
+        assertThat(mbb.performerPractitionerId()).isEqualTo("prac-nair");
+        assertThat(mbb.performerDisplay()).isEqualTo("Dr. Priya Nair, MD");
+        assertThat(mbb.locationId()).isEqualTo("loc-pain");
+        assertThat(mbb.locationDisplay()).isEqualTo("Jefferson Pain Center");
+        assertThat(mbb.bodySites()).containsExactly("Lumbar spine");
+
+        FhirProcedureSummary esiDay = procedures.get(1);
+        assertThat(esiDay.codeText()).isEqualTo("Lumbar Epidural Steroid Injection");
+        assertThat(esiDay.performedAt()).isEqualTo(Instant.parse("2026-10-15T16:00:00Z"));
+        assertThat(esiDay.performerPractitionerId()).isNull();
+        assertThat(esiDay.performerDisplay()).isEqualTo("Jefferson Pain Team");
+        assertThat(esiDay.locationId()).isEqualTo("loc-pain");
+        assertThat(esiDay.locationDisplay()).isNull();
+
+        FhirProcedureSummary rfaPeriod = procedures.get(2);
+        assertThat(rfaPeriod.performedAt()).isEqualTo(Instant.parse("2026-09-01T13:00:00Z"));
+
+        FhirProcedureSummary stringDate = procedures.get(3);
+        assertThat(stringDate.status()).isEqualTo("in-progress");
+        assertThat(stringDate.performedAt()).isNull();
+
+        wireMock.verify(getRequestedFor(urlPathEqualTo("/epic/FHIR/R4/Procedure"))
+                .withHeader("Authorization", equalTo("Bearer epic-bearer-token"))
+                .withQueryParam("patient", equalTo("pat-123")));
+
+        wireMock.stubFor(get(urlPathEqualTo("/demo/FHIR/R4/Procedure"))
+                .withQueryParam("patient", equalTo(DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID))
+                .willReturn(jsonOk(proceduresBundle)));
+        assertThat(gateway.fetchProcedures(DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID, FhirCallContext.demo()))
+                .hasSize(4);
+        wireMock.verify(getRequestedFor(urlPathEqualTo("/demo/FHIR/R4/Procedure"))
+                .withHeader("Authorization", absent())
+                .withQueryParam("patient", equalTo(DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID)));
+
+        wireMock.resetAll();
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Procedure"))
+                .willReturn(aResponse().withStatus(401).withHeader("Content-Type", "application/fhir+json")));
+        assertThatThrownBy(() -> gateway.fetchProcedures("pat-123", FhirCallContext.epic("expired-token")))
+                .isInstanceOf(FhirUnauthorizedException.class);
+    }
+
+    @Test
+    void followsPaginationNextLinksAcrossAllFourSearchesAndDeduplicatesEntries() {
+        String procPage1 = """
+                {
+                  "resourceType": "Bundle",
+                  "type": "searchset",
+                  "link": [{"relation": "next", "url": "%s/epic/FHIR/R4/Procedure?patient=pat-123&page=2"}],
+                  "entry": [
+                    {
+                      "resource": {
+                        "resourceType": "Procedure",
+                        "id": "proc-colonoscopy",
+                        "status": "completed",
+                        "code": {"text": "Screening Colonoscopy"}
+                      }
+                    }
+                  ]
+                }
+                """.formatted(wireMock.baseUrl());
+        String procPage2 = """
+                {
+                  "resourceType": "Bundle",
+                  "type": "searchset",
+                  "entry": [
+                    {
+                      "resource": {
+                        "resourceType": "OperationOutcome",
+                        "issue": [{"severity": "information", "code": "informational"}]
+                      }
+                    },
+                    {
+                      "resource": {
+                        "resourceType": "Procedure",
+                        "id": "proc-colonoscopy",
+                        "status": "completed",
+                        "code": {"text": "Screening Colonoscopy"}
+                      }
+                    },
+                    {
+                      "resource": {
+                        "resourceType": "Procedure",
+                        "id": "proc-esi-p2",
+                        "status": "completed",
+                        "code": {"text": "Lumbar Epidural Steroid Injection"},
+                        "performedDateTime": "2026-10-01T12:00:00Z"
+                      }
+                    }
+                  ]
+                }
+                """;
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Procedure"))
+                .withQueryParam("patient", equalTo("pat-123"))
+                .willReturn(jsonOk(procPage1)));
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Procedure"))
+                .withQueryParam("patient", equalTo("pat-123"))
+                .withQueryParam("page", equalTo("2"))
+                .willReturn(jsonOk(procPage2)));
+
+        List<FhirProcedureSummary> procedures =
+                gateway.fetchProcedures("pat-123", FhirCallContext.epic("page-bearer-tok"));
+        assertThat(procedures)
+                .extracting(FhirProcedureSummary::fhirId)
+                .containsExactly("proc-colonoscopy", "proc-esi-p2");
+        wireMock.verify(getRequestedFor(urlPathEqualTo("/epic/FHIR/R4/Procedure"))
+                .withQueryParam("page", equalTo("2"))
+                .withHeader("Authorization", equalTo("Bearer page-bearer-tok")));
+
+        // Standard absolute next links work for Appointment, PractitionerRole, and ServiceRequest too
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Appointment"))
+                .withQueryParam("patient", equalTo("pat-123"))
+                .willReturn(jsonOk("""
+                        {
+                          "resourceType": "Bundle",
+                          "type": "searchset",
+                          "link": [{"relation": "next", "url": "%s/epic/FHIR/R4/Appointment?patient=pat-123&page=2"}],
+                          "entry": [{"resource": {"resourceType": "Appointment", "id": "appt-p1", "status": "booked"}}]
+                        }
+                        """.formatted(wireMock.baseUrl()))));
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Appointment"))
+                .withQueryParam("page", equalTo("2"))
+                .willReturn(jsonOk("""
+                        {
+                          "resourceType": "Bundle",
+                          "type": "searchset",
+                          "entry": [{"resource": {"resourceType": "Appointment", "id": "appt-p2", "status": "fulfilled"}}]
+                        }
+                        """)));
+        assertThat(gateway.fetchAppointments(
+                        "pat-123", FhirCallContext.epic("page-bearer-tok"), "appointment", LocalDate.of(2027, 1, 1)))
+                .extracting(FhirAppointmentSummary::fhirId)
+                .containsExactly("appt-p1", "appt-p2");
+
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/PractitionerRole"))
+                .withQueryParam("practitioner", equalTo("prac-1"))
+                .willReturn(jsonOk("""
+                        {
+                          "resourceType": "Bundle",
+                          "type": "searchset",
+                          "link": [{"relation": "next", "url": "%s/epic/FHIR/R4?_getpages=role-p2"}],
+                          "entry": [{"resource": {"resourceType": "PractitionerRole", "id": "role-p1"}}]
+                        }
+                        """.formatted(wireMock.baseUrl()))));
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4"))
+                .withQueryParam("_getpages", equalTo("role-p2"))
+                .willReturn(jsonOk("""
+                        {
+                          "resourceType": "Bundle",
+                          "type": "searchset",
+                          "entry": [{"resource": {"resourceType": "PractitionerRole", "id": "role-p2"}}]
+                        }
+                        """)));
+        assertThat(gateway.fetchPractitionerRoles("prac-1", FhirCallContext.epic("page-bearer-tok")))
+                .extracting(FhirPractitionerRoleDetails::fhirId)
+                .containsExactly("role-p1", "role-p2");
+
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/ServiceRequest"))
+                .withQueryParam("patient", equalTo("pat-123"))
+                .willReturn(jsonOk("""
+                        {
+                          "resourceType": "Bundle",
+                          "type": "searchset",
+                          "link": [{"relation": "next", "url": "%s/epic/FHIR/R4/ServiceRequest?patient=pat-123&page=2"}],
+                          "entry": [{"resource": {"resourceType": "ServiceRequest", "id": "ref-p1", "status": "active", "intent": "order"}}]
+                        }
+                        """.formatted(wireMock.baseUrl()))));
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/ServiceRequest"))
+                .withQueryParam("page", equalTo("2"))
+                .willReturn(jsonOk("""
+                        {
+                          "resourceType": "Bundle",
+                          "type": "searchset",
+                          "entry": [{"resource": {"resourceType": "ServiceRequest", "id": "ref-p2", "status": "active", "intent": "order"}}]
+                        }
+                        """)));
+        assertThat(gateway.fetchActiveReferrals("pat-123", FhirCallContext.epic("page-bearer-tok")))
+                .extracting(FhirReferralSummary::fhirId)
+                .containsExactly("ref-p1", "ref-p2");
+    }
+
+    @Test
+    void paginationEnforces401BlankNextUrlCycleDetectionPageCapAndHttp204FailClosed() {
+        // 401 on page 2 propagates FhirUnauthorizedException
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Procedure"))
+                .withQueryParam("patient", equalTo("pat-401"))
+                .willReturn(jsonOk("""
+                        {
+                          "resourceType": "Bundle",
+                          "type": "searchset",
+                          "link": [{"relation": "next", "url": "%s/epic/FHIR/R4/Procedure?patient=pat-401&page=2"}],
+                          "entry": []
+                        }
+                        """.formatted(wireMock.baseUrl()))));
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Procedure"))
+                .withQueryParam("patient", equalTo("pat-401"))
+                .withQueryParam("page", equalTo("2"))
+                .willReturn(aResponse().withStatus(401)));
+        assertThatThrownBy(() -> gateway.fetchProcedures("pat-401", FhirCallContext.epic("tok")))
+                .isInstanceOf(FhirUnauthorizedException.class);
+
+        // Declared next link with blank URL fails closed instead of silently ending pagination
+        wireMock.resetAll();
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Procedure")).willReturn(jsonOk("""
+                        {
+                          "resourceType": "Bundle",
+                          "type": "searchset",
+                          "link": [{"relation": "next", "url": "   "}],
+                          "entry": []
+                        }
+                        """)));
+        assertThatThrownBy(() -> gateway.fetchProcedures("pat-blank-next", FhirCallContext.epic("tok")))
+                .isInstanceOf(FhirDataUnavailableException.class)
+                .hasMessageContaining("missing a URL");
+
+        // Cyclic next link fails cleanly
+        wireMock.resetAll();
+        wireMock.stubFor(
+                get(urlPathEqualTo("/epic/FHIR/R4/Procedure")).willReturn(jsonOk("""
+                        {
+                          "resourceType": "Bundle",
+                          "type": "searchset",
+                          "link": [{"relation": "next", "url": "%s/epic/FHIR/R4/Procedure?page=loop"}],
+                          "entry": []
+                        }
+                        """.formatted(wireMock.baseUrl()))));
+        assertThatThrownBy(() -> gateway.fetchProcedures("pat-loop", FhirCallContext.epic("tok")))
+                .isInstanceOf(FhirDataUnavailableException.class)
+                .hasMessageContaining("cyclic");
+
+        // Exceeding 20 pages fails cleanly instead of silently truncating
+        wireMock.resetAll();
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Procedure"))
+                .withQueryParam("patient", equalTo("pat-cap"))
+                .willReturn(jsonOk("""
+                        {
+                          "resourceType": "Bundle",
+                          "type": "searchset",
+                          "link": [{"relation": "next", "url": "%s/epic/FHIR/R4/Procedure?patient=pat-cap&page=2"}],
+                          "entry": []
+                        }
+                        """.formatted(wireMock.baseUrl()))));
+        for (int page = 2; page <= 21; page++) {
+            wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Procedure"))
+                    .withQueryParam("patient", equalTo("pat-cap"))
+                    .withQueryParam("page", equalTo(String.valueOf(page)))
+                    .willReturn(jsonOk("""
+                            {
+                              "resourceType": "Bundle",
+                              "type": "searchset",
+                              "link": [{"relation": "next", "url": "%s/epic/FHIR/R4/Procedure?patient=pat-cap&page=%d"}],
+                              "entry": []
+                            }
+                            """.formatted(wireMock.baseUrl(), page + 1))));
+        }
+        assertThatThrownBy(() -> gateway.fetchProcedures("pat-cap", FhirCallContext.epic("tok")))
+                .isInstanceOf(FhirDataUnavailableException.class)
+                .hasMessageContaining("20");
+
+        // HTTP 204 on page 2 fails closed rather than silently returning partial page 1
+        wireMock.resetAll();
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Procedure"))
+                .withQueryParam("patient", equalTo("pat-204"))
+                .willReturn(jsonOk("""
+                        {
+                          "resourceType": "Bundle",
+                          "type": "searchset",
+                          "link": [{"relation": "next", "url": "%s/epic/FHIR/R4/Procedure?patient=pat-204&page=2"}],
+                          "entry": [{
+                            "resource": {
+                              "resourceType": "Procedure",
+                              "id": "proc-p1",
+                              "status": "completed",
+                              "code": {"text": "Screening Colonoscopy"}
+                            }
+                          }]
+                        }
+                        """.formatted(wireMock.baseUrl()))));
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Procedure"))
+                .withQueryParam("patient", equalTo("pat-204"))
+                .withQueryParam("page", equalTo("2"))
+                .willReturn(aResponse().withStatus(204)));
+        assertThatThrownBy(() -> gateway.fetchProcedures("pat-204", FhirCallContext.epic("tok")))
+                .isInstanceOf(FhirDataUnavailableException.class)
+                .hasMessageContaining("empty bundle");
+
+        // HTTP 204 on initial search fails closed too
+        wireMock.resetAll();
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Procedure"))
+                .withQueryParam("patient", equalTo("pat-204-first"))
+                .willReturn(aResponse().withStatus(204)));
+        assertThatThrownBy(() -> gateway.fetchProcedures("pat-204-first", FhirCallContext.epic("tok")))
+                .isInstanceOf(FhirDataUnavailableException.class)
+                .hasMessageContaining("empty bundle");
+    }
+
+    @Test
+    void handlesPartialDatesExtensionOnlyStatusFirstPerformerExternalRefsAndBodySiteLabels() {
+        String edgeCasesBundle = """
+                {
+                  "resourceType": "Bundle",
+                  "type": "searchset",
+                  "entry": [
+                    {
+                      "resource": {
+                        "resourceType": "Procedure",
+                        "id": "proc-year-only",
+                        "status": "completed",
+                        "code": {"text": "Lumbar ESI"},
+                        "performedDateTime": "2024",
+                        "bodySite": [
+                          {
+                            "text": "Lumbar spine",
+                            "coding": [{"system": "http://snomed.info/sct", "code": "12345", "display": "Lumbar vertebral column"}]
+                          },
+                          {
+                            "coding": [{"system": "http://snomed.info/sct", "code": "67890", "display": "L4-L5"}]
+                          },
+                          {
+                            "coding": [{"system": "http://snomed.info/sct", "code": "99999"}]
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "resource": {
+                        "resourceType": "Procedure",
+                        "id": "proc-month-only",
+                        "status": "completed",
+                        "code": {"text": "Lumbar RFA"},
+                        "performedDateTime": "2024-03"
+                      }
+                    },
+                    {
+                      "resource": {
+                        "resourceType": "Procedure",
+                        "id": "proc-period-month",
+                        "status": "completed",
+                        "code": {"text": "Facet Block"},
+                        "performedPeriod": {"start": "2024-03"}
+                      }
+                    },
+                    {
+                      "resource": {
+                        "resourceType": "Procedure",
+                        "id": "proc-ext-status",
+                        "_status": {
+                          "extension": [{
+                            "url": "http://hl7.org/fhir/StructureDefinition/data-absent-reason",
+                            "valueCode": "unknown"
+                          }]
+                        },
+                        "code": {"text": "Unknown Status Procedure"}
+                      }
+                    },
+                    {
+                      "resource": {
+                        "resourceType": "Procedure",
+                        "id": "proc-first-role-performer",
+                        "status": "completed",
+                        "code": {"text": "Nerve Block"},
+                        "performer": [
+                          {"actor": {"reference": "PractitionerRole/role-1", "display": "Dr. First, MD"}},
+                          {"actor": {"reference": "Practitioner/prac-second", "display": "Dr. Second, MD"}}
+                        ]
+                      }
+                    },
+                    {
+                      "resource": {
+                        "resourceType": "Procedure",
+                        "id": "proc-first-display-performer",
+                        "status": "completed",
+                        "code": {"text": "Trigger Point Injection"},
+                        "performer": [
+                          {"actor": {"display": "Inline Pain Team"}},
+                          {"actor": {"reference": "Practitioner/prac-second", "display": "Dr. Second, MD"}}
+                        ]
+                      }
+                    },
+                    {
+                      "resource": {
+                        "resourceType": "Procedure",
+                        "id": "proc-external-refs",
+                        "status": "completed",
+                        "code": {"text": "Outside ESI"},
+                        "performer": [
+                          {"actor": {"reference": "https://external.example/fhir/Practitioner/ext-1", "display": "Dr. External, MD"}}
+                        ],
+                        "location": {
+                          "reference": "https://external.example/fhir/Location/ext-loc",
+                          "display": "External Pain Center"
+                        }
+                      }
+                    },
+                    {
+                      "resource": {
+                        "resourceType": "Procedure",
+                        "id": "proc-same-base-ref",
+                        "status": "completed",
+                        "code": {"text": "Local ESI"},
+                        "location": {
+                          "reference": "%s/epic/FHIR/R4/Location/loc-pain"
+                        }
+                      }
+                    }
+                  ]
+                }
+                """.formatted(wireMock.baseUrl());
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Procedure")).willReturn(jsonOk(edgeCasesBundle)));
+
+        List<FhirProcedureSummary> procedures = gateway.fetchProcedures("pat-edge", FhirCallContext.epic("tok"));
+        assertThat(procedures).hasSize(8);
+
+        FhirProcedureSummary yearOnly = procedures.get(0);
+        assertThat(yearOnly.performedAt()).isNull();
+        assertThat(yearOnly.bodySites()).containsExactly("Lumbar spine", "L4-L5");
+
+        assertThat(procedures.get(1).performedAt()).isNull();
+        assertThat(procedures.get(2).performedAt()).isNull();
+        assertThat(procedures.get(3).status()).isEmpty();
+
+        FhirProcedureSummary firstRole = procedures.get(4);
+        assertThat(firstRole.performerPractitionerId()).isNull();
+        assertThat(firstRole.performerDisplay()).isEqualTo("Dr. First, MD");
+
+        FhirProcedureSummary firstDisplay = procedures.get(5);
+        assertThat(firstDisplay.performerPractitionerId()).isNull();
+        assertThat(firstDisplay.performerDisplay()).isEqualTo("Inline Pain Team");
+
+        FhirProcedureSummary externalRefs = procedures.get(6);
+        assertThat(externalRefs.performerPractitionerId()).isNull();
+        assertThat(externalRefs.performerDisplay()).isEqualTo("Dr. External, MD");
+        assertThat(externalRefs.locationId()).isNull();
+        assertThat(externalRefs.locationDisplay()).isEqualTo("External Pain Center");
+
+        FhirProcedureSummary sameBaseRef = procedures.get(7);
+        assertThat(sameBaseRef.locationId()).isEqualTo("loc-pain");
+
+        // Extension-only _status is also safe on Appointment and ServiceRequest
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Appointment")).willReturn(jsonOk("""
+                {
+                  "resourceType": "Bundle",
+                  "type": "searchset",
+                  "entry": [{
+                    "resource": {
+                      "resourceType": "Appointment",
+                      "id": "appt-ext-status",
+                      "_status": {"extension": [{"url": "http://hl7.org/fhir/StructureDefinition/data-absent-reason", "valueCode": "unknown"}]}
+                    }
+                  }]
+                }
+                """)));
+        assertThat(gateway.fetchAppointments(
+                        "pat-edge", FhirCallContext.epic("tok"), "appointment", LocalDate.of(2027, 1, 1)))
+                .extracting(FhirAppointmentSummary::status)
+                .containsExactly("");
+
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/ServiceRequest")).willReturn(jsonOk("""
+                {
+                  "resourceType": "Bundle",
+                  "type": "searchset",
+                  "entry": [{
+                    "resource": {
+                      "resourceType": "ServiceRequest",
+                      "id": "ref-ext-status",
+                      "intent": "order",
+                      "_status": {"extension": [{"url": "http://hl7.org/fhir/StructureDefinition/data-absent-reason", "valueCode": "unknown"}]}
+                    }
+                  }]
+                }
+                """)));
+        assertThat(gateway.fetchActiveReferrals("pat-edge", FhirCallContext.epic("tok")))
+                .extracting(FhirReferralSummary::status)
+                .containsExactly("");
+    }
+
+    @Test
+    void excludesNonMatchBundleEntries() {
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Procedure"))
+                .withQueryParam("patient", equalTo("pat-elena"))
+                .willReturn(jsonOk("""
+                        {
+                          "resourceType": "Bundle",
+                          "type": "searchset",
+                          "entry": [
+                            {
+                              "search": {"mode": "match"},
+                              "resource": {
+                                "resourceType": "Procedure",
+                                "id": "proc-elena-match",
+                                "status": "completed",
+                                "subject": {"reference": "Patient/pat-elena"},
+                                "code": {"text": "Lumbar Epidural Steroid Injection"}
+                              }
+                            },
+                            {
+                              "search": {"mode": "include"},
+                              "resource": {
+                                "resourceType": "Procedure",
+                                "id": "proc-included-other",
+                                "status": "completed",
+                                "code": {"text": "Diagnostic L4\\u2013L5 Medial Branch Block"}
+                              }
+                            },
+                            {
+                              "search": {"mode": "outcome"},
+                              "resource": {
+                                "resourceType": "OperationOutcome",
+                                "issue": [{"severity": "information", "code": "informational"}]
+                              }
+                            }
+                          ]
+                        }
+                        """)));
+
+        assertThat(gateway.fetchProcedures("pat-elena", FhirCallContext.epic("tok")))
+                .extracting(FhirProcedureSummary::fhirId)
+                .containsExactly("proc-elena-match");
+    }
+
+    @Test
+    void anchorsDateOnlyProceduresInConfiguredClinicTimezone() {
+        ZoneId aucklandZone = ZoneId.of("Pacific/Auckland");
+        OutpatientProperties aucklandProps = new OutpatientProperties(
+                aucklandZone, "1-800-JEFF-NOW", "18005333669", OutpatientProperties.Classification.defaults());
+        HapiFhirOutpatientGateway aucklandGateway = new HapiFhirOutpatientGateway(clientFactory, aucklandProps);
+        ClinicalDisplayFormatter aucklandFormatter =
+                new ClinicalDisplayFormatter(aucklandProps, new MyChartProperties(null));
+        ClinicalDisplayFormatter nyFormatter =
+                new ClinicalDisplayFormatter(OutpatientProperties.defaults(), new MyChartProperties(null));
+
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Procedure"))
+                .withQueryParam("patient", equalTo("pat-tz"))
+                .willReturn(jsonOk("""
+                        {
+                          "resourceType": "Bundle",
+                          "type": "searchset",
+                          "entry": [{
+                            "resource": {
+                              "resourceType": "Procedure",
+                              "id": "proc-tz",
+                              "status": "completed",
+                              "subject": {"reference": "Patient/pat-tz"},
+                              "code": {"text": "Lumbar ESI"},
+                              "performedDateTime": "2026-10-15"
+                            }
+                          }]
+                        }
+                        """)));
+
+        Instant aucklandPerformed = aucklandGateway
+                .fetchProcedures("pat-tz", FhirCallContext.epic("tok"))
+                .getFirst()
+                .performedAt();
+        assertThat(aucklandPerformed).isNotNull();
+        assertThat(aucklandFormatter.formatDate(aucklandPerformed)).isEqualTo("Oct 15, 2026");
+
+        Instant nyPerformed = gateway.fetchProcedures("pat-tz", FhirCallContext.epic("tok"))
+                .getFirst()
+                .performedAt();
+        assertThat(nyPerformed).isNotNull();
+        assertThat(nyFormatter.formatDate(nyPerformed)).isEqualTo("Oct 15, 2026");
+    }
+
+    @Test
     void logsPhiSafeTimingForSuccessNotFoundAndUnauthorizedOutcomes() throws IOException {
         Logger logger = (Logger) LoggerFactory.getLogger(HapiFhirOutpatientGateway.class);
         @Nullable Level previousLevel = logger.getLevel();
@@ -348,9 +993,12 @@ class HapiFhirOutpatientGatewayTest {
                     .willReturn(aResponse().withStatus(404).withHeader("Content-Type", "application/fhir+json")));
             wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Location/loc-unauth-secret"))
                     .willReturn(aResponse().withStatus(401).withHeader("Content-Type", "application/fhir+json")));
+            wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Procedure"))
+                    .willReturn(jsonOk("{\"resourceType\":\"Bundle\",\"type\":\"searchset\",\"entry\":[]}")));
 
             FhirCallContext ctx = FhirCallContext.epic("super-secret-bearer");
             gateway.fetchAppointments("pat-secret-id", ctx, "appointment", LocalDate.of(2027, 1, 1));
+            gateway.fetchProcedures("pat-secret-id", ctx);
             assertThat(gateway.fetchPractitioner("prac-missing-secret", ctx)).isEmpty();
             assertThatThrownBy(() -> gateway.fetchLocation("loc-unauth-secret", ctx))
                     .isInstanceOf(FhirUnauthorizedException.class);
@@ -360,6 +1008,10 @@ class HapiFhirOutpatientGatewayTest {
                     .toList();
             assertThat(messages)
                     .anyMatch(m -> m.contains("FHIR Appointment search completed:")
+                            && m.contains("source=EPIC")
+                            && m.contains("status=200")
+                            && m.contains("durationMs="))
+                    .anyMatch(m -> m.contains("FHIR Procedure search completed:")
                             && m.contains("source=EPIC")
                             && m.contains("status=200")
                             && m.contains("durationMs="))

@@ -211,8 +211,38 @@ class DemoFhirSeedBundleBuilderTest {
                 .allSatisfy(r -> assertThat(r.getSubject().getReference()).startsWith("Patient/"));
         assertThat(resourcesOfType(bundle, Observation.class))
                 .allSatisfy(r -> assertThat(r.getSubject().getReference()).startsWith("Patient/"));
-        assertThat(resourcesOfType(bundle, Procedure.class))
+        List<Procedure> procedures = resourcesOfType(bundle, Procedure.class);
+        assertThat(procedures)
                 .allSatisfy(r -> assertThat(r.getSubject().getReference()).startsWith("Patient/"));
+
+        List<Procedure> elenaProcedures = procedures.stream()
+                .filter(p -> ("Patient/" + DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID)
+                        .equals(p.getSubject().getReference()))
+                .toList();
+        assertThat(elenaProcedures)
+                .extracting(p -> p.getIdElement().getIdPart())
+                .containsExactlyInAnyOrder("mock-proc-elena-mbb", "mock-proc-elena-esi", "mock-proc-elena-colonoscopy");
+
+        Procedure mbb = elenaProcedures.stream()
+                .filter(p -> "mock-proc-elena-mbb".equals(p.getIdElement().getIdPart()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(mbb.getStatus()).isEqualTo(Procedure.ProcedureStatus.COMPLETED);
+        assertThat(mbb.getCode().getText()).isEqualTo("Diagnostic L4\u2013L5 Medial Branch Block");
+        assertThat(mbb.getPerformerFirstRep().getActor().getReference())
+                .isEqualTo("Practitioner/" + DemoPersonaFixtures.PRAC_NAIR_ID);
+        assertThat(mbb.getPerformerFirstRep().getActor().getDisplay()).isEqualTo("Dr. Priya Nair, MD");
+        assertThat(mbb.getLocation().getReference()).isEqualTo("Location/" + DemoPersonaFixtures.LOC_PAIN_ID);
+        assertThat(mbb.getLocation().getDisplay()).isEqualTo("Jefferson Pain Center");
+
+        assertThat(procedures)
+                .extracting(p -> p.getIdElement().getIdPart())
+                .contains(
+                        "mock-proc-elena-colonoscopy",
+                        "mock-proc-jordan-pt-eval",
+                        "mock-proc-robert-discogram",
+                        "mock-proc-robert-appendectomy",
+                        "mock-proc-maya-ecg");
     }
 
     private static boolean hasPatient(Appointment appt, String patientId) {

@@ -848,6 +848,17 @@ public class DemoFhirSeedBundleBuilder {
         put(
                 bundle,
                 procedure(
+                        "mock-proc-elena-mbb",
+                        elenaId,
+                        "Diagnostic L4\u2013L5 Medial Branch Block",
+                        at(baseDate, -45, 10, 30, zone),
+                        DemoPersonaFixtures.PRAC_NAIR_ID,
+                        "Dr. Priya Nair, MD",
+                        DemoPersonaFixtures.LOC_PAIN_ID,
+                        "Jefferson Pain Center"));
+        put(
+                bundle,
+                procedure(
                         "mock-proc-elena-esi",
                         elenaId,
                         "Lumbar Epidural Steroid Injection",
@@ -1242,12 +1253,31 @@ public class DemoFhirSeedBundleBuilder {
     }
 
     private static Procedure procedure(String id, String patientId, String codeText, Instant performed) {
+        return procedure(id, patientId, codeText, performed, null, null, null, null);
+    }
+
+    private static Procedure procedure(
+            String id,
+            String patientId,
+            String codeText,
+            Instant performed,
+            @Nullable String practitionerId,
+            @Nullable String practitionerDisplay,
+            @Nullable String locationId,
+            @Nullable String locationDisplay) {
         Procedure proc = new Procedure();
         proc.setId(id);
         proc.setStatus(Procedure.ProcedureStatus.COMPLETED);
         proc.setCode(concept(codeText));
         proc.setSubject(ref("Patient", patientId, null));
         proc.setPerformed(new org.hl7.fhir.r4.model.DateTimeType(Date.from(performed)));
+        if (practitionerId != null) {
+            proc.addPerformer(new Procedure.ProcedurePerformerComponent()
+                    .setActor(ref("Practitioner", practitionerId, practitionerDisplay)));
+        }
+        if (locationId != null) {
+            proc.setLocation(ref("Location", locationId, locationDisplay));
+        }
         return proc;
     }
 }

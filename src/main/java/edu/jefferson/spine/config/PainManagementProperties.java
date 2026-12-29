@@ -4,11 +4,13 @@ import edu.jefferson.spine.fhir.FhirVisitClassificationRules;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
- * Configuration properties governing read-only Pain Management scheduling fallback contact and
- * configurable Pain Management / PM&amp;R classification rules with higher-precedence exclusions.
+ * Configuration properties governing read-only Pain Management scheduling fallback contact,
+ * configurable Pain Management / PM&amp;R visit classification rules, and spine pain procedure
+ * classification rules with higher-precedence exclusions.
  *
  * <p><strong>Data Provenance:</strong> Bound from application configuration
  * ({@code spine.outpatient.pain.*}) and environment variables. Contains clinic configuration only
@@ -20,12 +22,15 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *     (defaults to {@code 18005333669})
  * @param classification OR-match inclusion lists, higher-precedence exclusions, and telehealth
  *     keywords used to classify FHIR Pain Management and PM&amp;R appointments and active referrals
+ * @param procedures OR-match inclusion keywords and higher-precedence exclusion keywords used to
+ *     classify FHIR {@code Procedure} records as spine pain injections or nerve blocks
  */
 @ConfigurationProperties(prefix = "spine.outpatient.pain")
 public record PainManagementProperties(
         @DefaultValue("1-800-JEFF-NOW") String schedulingPhone,
         @DefaultValue("18005333669") String schedulingPhoneHref,
-        @DefaultValue Classification classification) {
+        @DefaultValue Classification classification,
+        @DefaultValue Procedures procedures) {
 
     public static final String DEFAULT_SCHEDULING_PHONE = "1-800-JEFF-NOW";
     public static final String DEFAULT_SCHEDULING_PHONE_HREF = "18005333669";
@@ -37,15 +42,31 @@ public record PainManagementProperties(
      * {@code schedulingPhoneHref} fall back to {@value #DEFAULT_SCHEDULING_PHONE} and
      * {@value #DEFAULT_SCHEDULING_PHONE_HREF} respectively.
      */
+    @ConstructorBinding
     public PainManagementProperties {
         schedulingPhone = isBlank(schedulingPhone) ? DEFAULT_SCHEDULING_PHONE : schedulingPhone.trim();
         schedulingPhoneHref = isBlank(schedulingPhoneHref) ? DEFAULT_SCHEDULING_PHONE_HREF : schedulingPhoneHref.trim();
         classification = classification == null ? Classification.defaults() : classification;
+        procedures = procedures == null ? Procedures.defaults() : procedures;
+    }
+
+    /**
+     * Convenience constructor defaulting {@code procedures} to {@link Procedures#defaults()}.
+     *
+     * @param schedulingPhone human-readable scheduling phone label fallback
+     * @param schedulingPhoneHref dialable {@code tel:} digits matching {@code schedulingPhone}
+     * @param classification visit and referral classification rules
+     */
+    public PainManagementProperties(String schedulingPhone, String schedulingPhoneHref, Classification classification) {
+        this(schedulingPhone, schedulingPhoneHref, classification, Procedures.defaults());
     }
 
     public static PainManagementProperties defaults() {
         return new PainManagementProperties(
-                DEFAULT_SCHEDULING_PHONE, DEFAULT_SCHEDULING_PHONE_HREF, Classification.defaults());
+                DEFAULT_SCHEDULING_PHONE,
+                DEFAULT_SCHEDULING_PHONE_HREF,
+                Classification.defaults(),
+                Procedures.defaults());
     }
 
     /**
@@ -236,6 +257,89 @@ public record PainManagementProperties(
                             "Hospice",
                             "Obstetric"),
                     List.of("Telehealth", "Video", "Virtual", "Telemedicine"));
+        }
+    }
+
+    /**
+     * Configurable OR-match inclusion keywords and higher-precedence exclusions for classifying
+     * FHIR R4 {@code Procedure} resources as spine pain procedures (epidural injections, nerve
+     * blocks, ablations, discograms, and related interventions).
+     *
+     * <p><strong>Data Provenance:</strong> Bound from {@code spine.outpatient.pain.procedures.*}.
+     * Contains clinic classification rules only — no patient PHI is stored here. Exclusions always
+     * take precedence over inclusions; short tokens of length {@code <= 3} match on word
+     * boundaries via {@code FhirTermMatcher}.
+     *
+     * @param keywords OR-match inclusion keywords evaluated against {@code Procedure.code} labels
+     * @param exclusions higher-precedence exclusion keywords suppressing non-spine or non-pain
+     *     procedures
+     */
+    public record Procedures(
+            @DefaultValue({
+                "Epidural",
+                "ESI",
+                "TFESI",
+                "Medial Branch Block",
+                "Radiofrequency Ablation",
+                "RFA",
+                "Facet",
+                "Trigger Point",
+                "Discogram",
+                "Nerve Block",
+                "Spine Injection",
+                "Caudal",
+                "Sacroiliac Injection",
+                "SI Joint Injection"
+            })
+            List<String> keywords,
+
+            @DefaultValue({
+                "Colonoscopy",
+                "Appendectomy",
+                "Electrocardiogram",
+                "ECG",
+                "EKG",
+                "Physical Therapy",
+                "PT",
+                "Cataract"
+            })
+            List<String> exclusions) {
+
+        /**
+         * Compact constructor trimming each entry, discarding blanks, and producing immutable
+         * lists safe for concurrent read access.
+         */
+        public Procedures {
+            keywords = normalize(keywords);
+            exclusions = normalize(exclusions);
+        }
+
+        public static Procedures defaults() {
+            return new Procedures(
+                    List.of(
+                            "Epidural",
+                            "ESI",
+                            "TFESI",
+                            "Medial Branch Block",
+                            "Radiofrequency Ablation",
+                            "RFA",
+                            "Facet",
+                            "Trigger Point",
+                            "Discogram",
+                            "Nerve Block",
+                            "Spine Injection",
+                            "Caudal",
+                            "Sacroiliac Injection",
+                            "SI Joint Injection"),
+                    List.of(
+                            "Colonoscopy",
+                            "Appendectomy",
+                            "Electrocardiogram",
+                            "ECG",
+                            "EKG",
+                            "Physical Therapy",
+                            "PT",
+                            "Cataract"));
         }
     }
 

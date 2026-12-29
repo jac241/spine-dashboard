@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import edu.jefferson.spine.config.MyChartProperties;
 import edu.jefferson.spine.config.OutpatientProperties;
 import edu.jefferson.spine.config.PainManagementProperties;
+import edu.jefferson.spine.painmanagement.PainProcedure;
 import edu.jefferson.spine.painmanagement.PainReferral;
 import edu.jefferson.spine.painmanagement.PainVisit;
 import edu.jefferson.spine.painmanagement.PainVisitStatus;
@@ -155,6 +156,50 @@ class PainManagementPresenterTest {
                 .noneMatch(name -> name.toLowerCase(Locale.ROOT).contains("procedure"));
         assertThat(summaryComponents)
                 .noneMatch(name -> name.toLowerCase(Locale.ROOT).contains("medication"));
+    }
+
+    @Test
+    void formatsProceduresAndExcludesFabricatedReliefOrDurationFields() {
+        PainManagementPresenter p = presenter(null);
+        List<PainProcedure> procedures = List.of(
+                new PainProcedure(
+                        "proc-mbb",
+                        "Diagnostic L4\u2013L5 Medial Branch Block",
+                        Instant.parse("2026-11-15T15:30:00Z"),
+                        "Dr. Priya Nair, MD",
+                        "Jefferson Pain Center",
+                        "Lumbar spine"),
+                new PainProcedure("proc-no-meta", "Lumbar ESI", null, null, null, null));
+
+        PainProceduresView view = p.presentProcedures(procedures);
+        assertThat(view.isEmpty()).isFalse();
+        assertThat(view.procedureCount()).isEqualTo(2);
+
+        PainProcedureCardView first = view.procedures().getFirst();
+        assertThat(first.fhirProcedureId()).isEqualTo("proc-mbb");
+        assertThat(first.title()).isEqualTo("Diagnostic L4\u2013L5 Medial Branch Block");
+        assertThat(first.performedDateFormatted()).isEqualTo("Nov 15, 2026");
+        assertThat(first.performerName()).isEqualTo("Dr. Priya Nair, MD");
+        assertThat(first.locationName()).isEqualTo("Jefferson Pain Center");
+        assertThat(first.bodySite()).isEqualTo("Lumbar spine");
+
+        PainProcedureCardView second = view.procedures().get(1);
+        assertThat(second.performedDateFormatted()).isNull();
+        assertThat(second.performerName()).isNull();
+        assertThat(second.locationName()).isNull();
+        assertThat(second.bodySite()).isNull();
+
+        PainProceduresView empty = p.presentProcedures(List.of());
+        assertThat(empty.isEmpty()).isTrue();
+        assertThat(empty.procedureCount()).isZero();
+
+        List<String> cardComponents = Arrays.stream(PainProcedureCardView.class.getRecordComponents())
+                .map(RecordComponent::getName)
+                .toList();
+        assertThat(cardComponents).noneMatch(name -> {
+            String lower = name.toLowerCase(Locale.ROOT);
+            return lower.contains("relief") || lower.contains("duration") || lower.contains("delta");
+        });
     }
 
     private static PainManagementPresenter presenter(@Nullable String portalUrl) {

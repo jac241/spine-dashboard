@@ -23,6 +23,7 @@ import edu.jefferson.spine.fhir.FhirLocationDetails;
 import edu.jefferson.spine.fhir.FhirOutpatientGateway;
 import edu.jefferson.spine.fhir.FhirPractitionerDetails;
 import edu.jefferson.spine.fhir.FhirPractitionerRoleDetails;
+import edu.jefferson.spine.fhir.FhirProcedureSummary;
 import edu.jefferson.spine.fhir.FhirReferralSummary;
 import edu.jefferson.spine.fhir.FhirUnauthorizedException;
 import java.time.Clock;
@@ -737,6 +738,11 @@ class PhysicalTherapyServiceTest {
         public List<FhirReferralSummary> fetchActiveReferrals(String fhirPatientId, FhirCallContext callContext) {
             referralCalls.incrementAndGet();
             return referrals;
+        }
+
+        @Override
+        public List<FhirProcedureSummary> fetchProcedures(String fhirPatientId, FhirCallContext callContext) {
+            return List.of();
         }
     }
 }

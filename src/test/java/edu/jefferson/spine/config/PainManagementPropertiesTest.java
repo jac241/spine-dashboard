@@ -88,6 +88,33 @@ class PainManagementPropertiesTest {
             assertThat(props.classification().specialties()).doesNotContain("Anesthesiology");
             assertThat(props.classification().serviceTypes()).doesNotContain("Anesthesiology");
             assertThat(props.classification().referralKeywords()).doesNotContain("Anesthesiology");
+
+            assertThat(props.procedures().keywords())
+                    .containsExactly(
+                            "Epidural",
+                            "ESI",
+                            "TFESI",
+                            "Medial Branch Block",
+                            "Radiofrequency Ablation",
+                            "RFA",
+                            "Facet",
+                            "Trigger Point",
+                            "Discogram",
+                            "Nerve Block",
+                            "Spine Injection",
+                            "Caudal",
+                            "Sacroiliac Injection",
+                            "SI Joint Injection");
+            assertThat(props.procedures().exclusions())
+                    .containsExactly(
+                            "Colonoscopy",
+                            "Appendectomy",
+                            "Electrocardiogram",
+                            "ECG",
+                            "EKG",
+                            "Physical Therapy",
+                            "PT",
+                            "Cataract");
         });
     }
 
@@ -98,13 +125,17 @@ class PainManagementPropertiesTest {
                         "spine.outpatient.pain.scheduling-phone=215-555-0188",
                         "spine.outpatient.pain.scheduling-phone-href=2155550188",
                         "spine.outpatient.pain.classification.location-ids=loc-pain-1, loc-pain-2",
-                        "spine.outpatient.pain.classification.exclusions=PT,OT,PAT,Cardiology")
+                        "spine.outpatient.pain.classification.exclusions=PT,OT,PAT,Cardiology",
+                        "spine.outpatient.pain.procedures.keywords=Epidural, Nerve Block",
+                        "spine.outpatient.pain.procedures.exclusions=Colonoscopy, ECG")
                 .run(context -> {
                     PainManagementProperties props = context.getBean(PainManagementProperties.class);
                     assertThat(props.schedulingPhone()).isEqualTo("215-555-0188");
                     assertThat(props.schedulingPhoneHref()).isEqualTo("2155550188");
                     assertThat(props.classification().locationIds()).containsExactly("loc-pain-1", "loc-pain-2");
                     assertThat(props.classification().exclusions()).containsExactly("PT", "OT", "PAT", "Cardiology");
+                    assertThat(props.procedures().keywords()).containsExactly("Epidural", "Nerve Block");
+                    assertThat(props.procedures().exclusions()).containsExactly("Colonoscopy", "ECG");
                 });
 
         PainManagementProperties normalized = new PainManagementProperties(
@@ -119,11 +150,18 @@ class PainManagementPropertiesTest {
                         List.of(),
                         List.of(),
                         List.of("PAT", " "),
-                        List.of()));
+                        List.of()),
+                new PainManagementProperties.Procedures(List.of("  RFA  ", " "), List.of("  ECG ", "")));
         assertThat(normalized.schedulingPhone()).isEqualTo("1-800-JEFF-NOW");
         assertThat(normalized.schedulingPhoneHref()).isEqualTo("18005333669");
         assertThat(normalized.classification().departmentNames()).containsExactly("Pain Center");
         assertThat(normalized.classification().exclusions()).containsExactly("PAT");
+        assertThat(normalized.procedures().keywords()).containsExactly("RFA");
+        assertThat(normalized.procedures().exclusions()).containsExactly("ECG");
+
+        PainManagementProperties convenience = new PainManagementProperties(
+                "215-555-0199", "2155550199", PainManagementProperties.Classification.defaults());
+        assertThat(convenience.procedures()).isEqualTo(PainManagementProperties.Procedures.defaults());
     }
 
     @Configuration

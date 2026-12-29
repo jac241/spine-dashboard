@@ -21,6 +21,9 @@ import edu.jefferson.spine.outpatient.OutpatientStatus;
 import edu.jefferson.spine.outpatient.SpineVisit;
 import edu.jefferson.spine.outpatient.SpineVisitClassifier;
 import edu.jefferson.spine.painmanagement.PainManagementVisitClassifier;
+import edu.jefferson.spine.painmanagement.PainProcedure;
+import edu.jefferson.spine.painmanagement.PainProcedureClassifier;
+import edu.jefferson.spine.painmanagement.PainProcedureService;
 import edu.jefferson.spine.painmanagement.PainVisitService;
 import edu.jefferson.spine.painmanagement.PainVisitStatus;
 import edu.jefferson.spine.painmanagement.PainVisitsOverview;
@@ -130,8 +133,11 @@ class HapiFhirContainerIT {
                 epicRatingRepo,
                 mock(AuditService.class));
         PainManagementProperties painProperties = PainManagementProperties.defaults();
+        FhirCallScope callScope = new FhirCallScope(fhirProperties);
         PainVisitService painService = new PainVisitService(
                 appointmentLoader, new PainManagementVisitClassifier(painProperties), outpatientProperties, clock);
+        PainProcedureService painProcedureService =
+                new PainProcedureService(outpatientGateway, callScope, new PainProcedureClassifier(painProperties));
         UUID elenaUuid = UUID.randomUUID();
         UUID jordanUuid = UUID.randomUUID();
         UUID robertUuid = UUID.randomUUID();
@@ -242,6 +248,27 @@ class HapiFhirContainerIT {
         assertThat(mayaPain.upcomingVisits()).isEmpty();
         assertThat(mayaPain.activeReferral()).isNull();
 
+        // Pain Management procedures across all four demo personas
+        List<PainProcedure> elenaProcedures =
+                painProcedureService.loadProcedures(DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID, FhirCallContext.demo());
+        assertThat(elenaProcedures)
+                .extracting(PainProcedure::title)
+                .containsExactly("Diagnostic L4\u2013L5 Medial Branch Block", "Lumbar Epidural Steroid Injection");
+        assertThat(elenaProcedures.getFirst().performerName()).isEqualTo("Dr. Priya Nair, MD");
+        assertThat(elenaProcedures.getFirst().locationName()).isEqualTo("Jefferson Pain Center");
+
+        assertThat(painProcedureService.loadProcedures(
+                        DemoPersonaFixtures.MOCK_UNSCHEDULED_PATIENT_FHIR_ID, FhirCallContext.demo()))
+                .isEmpty();
+
+        List<PainProcedure> robertProcedures = painProcedureService.loadProcedures(
+                DemoPersonaFixtures.MOCK_SURGERY_PATIENT_FHIR_ID, FhirCallContext.demo());
+        assertThat(robertProcedures).extracting(PainProcedure::title).containsExactly("Diagnostic Lumbar Discogram");
+
+        assertThat(painProcedureService.loadProcedures(
+                        DemoPersonaFixtures.MOCK_NO_PT_PATIENT_FHIR_ID, FhirCallContext.demo()))
+                .isEmpty();
+
         // Verify remaining clinical resource categories are searchable by patient on real HAPI JPA
         IGenericClient demoClient = clientFactory.newClient(FhirCallContext.demo());
         assertThat(countByPatient(demoClient, MedicationRequest.class, DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID))
@@ -251,7 +278,7 @@ class HapiFhirContainerIT {
         assertThat(countByPatient(demoClient, Observation.class, DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID))
                 .isEqualTo(3);
         assertThat(countByPatient(demoClient, Procedure.class, DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID))
-                .isEqualTo(2);
+                .isEqualTo(3);
     }
 
     private static int countByPatient(

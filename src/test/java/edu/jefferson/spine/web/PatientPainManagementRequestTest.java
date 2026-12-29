@@ -46,7 +46,8 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
  * End-to-end request and WireMock integration tests for read-only Pain Management endpoints:
- * {@code GET /patient/pain-management}, {@code GET /patient/pain-management/visits}, and
+ * {@code GET /patient/pain-management}, {@code GET /patient/pain-management/visits},
+ * {@code GET /patient/pain-management/procedures}, and
  * {@code GET /patient/pain-management/summary}.
  */
 class PatientPainManagementRequestTest extends AbstractWebIntegrationTest {
@@ -74,6 +75,10 @@ class PatientPainManagementRequestTest extends AbstractWebIntegrationTest {
                 .hasStatus(401)
                 .headers()
                 .hasValue("HX-Redirect", "/login");
+        assertThat(mockMvc.get().uri("/patient/pain-management/procedures").header("HX-Request", "true"))
+                .hasStatus(401)
+                .headers()
+                .hasValue("HX-Redirect", "/login");
         assertThat(mockMvc.get().uri("/patient/pain-management/summary").header("HX-Request", "true"))
                 .hasStatus(401)
                 .headers()
@@ -84,6 +89,9 @@ class PatientPainManagementRequestTest extends AbstractWebIntegrationTest {
                 persistEpicSession(patient, "pain-redirect-tok", Instant.now().plusSeconds(600));
 
         assertThat(mockMvc.get().uri("/patient/pain-management/visits").cookie(session.cookie()))
+                .hasStatus3xxRedirection()
+                .hasRedirectedUrl("/patient/pain-management");
+        assertThat(mockMvc.get().uri("/patient/pain-management/procedures").cookie(session.cookie()))
                 .hasStatus3xxRedirection()
                 .hasRedirectedUrl("/patient/pain-management");
         assertThat(mockMvc.get().uri("/patient/pain-management/summary").cookie(session.cookie()))
@@ -125,11 +133,13 @@ class PatientPainManagementRequestTest extends AbstractWebIntegrationTest {
 
         assertThat(doc.select("#pain-visits").attr("hx-get")).isEqualTo("/patient/pain-management/visits");
         assertThat(doc.select("#pain-visits").attr("hx-trigger")).isEqualTo("load");
-        assertThat(doc.select("#pain-visits noscript a[href=/patient]")).hasSize(1);
-        assertThat(doc.select("[data-pain-coming-soon-card]")).hasSize(2);
-        assertThat(doc.select("[data-pain-coming-soon-card=procedures]").text())
-                .contains("Procedures & Injections")
-                .contains("Coming Soon");
+        assertThat(doc.select("#pain-procedures").attr("hx-get")).isEqualTo("/patient/pain-management/procedures");
+        assertThat(doc.select("#pain-procedures").attr("hx-trigger")).isEqualTo("load");
+        assertThat(doc.select("[data-pain-procedures-skeleton]")).hasSize(1);
+        assertThat(doc.select("noscript")).hasSize(1);
+        assertThat(doc.select("noscript a[href=/patient]")).hasSize(1);
+        assertThat(doc.select("[data-pain-coming-soon-card]")).hasSize(1);
+        assertThat(doc.select("[data-pain-coming-soon-card=procedures]")).isEmpty();
         assertThat(doc.select("[data-pain-coming-soon-card=medications]").text())
                 .contains("Medications Tried")
                 .contains("Coming Soon");
@@ -514,6 +524,212 @@ class PatientPainManagementRequestTest extends AbstractWebIntegrationTest {
                 .hasSize(1);
     }
 
+    @Test
+    void proceduresEndpointIgnoresClientPatientIdRendersReadOnlyCardsNewestFirstAndExcludesNoise() throws Exception {
+        SpineUserPrincipal patient = persistedEpicPatient("Elena Vance");
+        PersistedEpicSession session =
+                persistEpicSession(patient, "pain-proc-tok", Instant.now().plusSeconds(600));
+
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Procedure"))
+                .withQueryParam("patient", equalTo(patient.fhirPatientId()))
+                .willReturn(jsonOk(procedureBundle(
+                        procedureJson(
+                                "proc-esi",
+                                "completed",
+                                "Lumbar Epidural Steroid Injection",
+                                "2026-10-01T14:00:00Z",
+                                null,
+                                null,
+                                null,
+                                null),
+                        procedureJson(
+                                "proc-mbb",
+                                "completed",
+                                "Diagnostic L4\u2013L5 Medial Branch Block",
+                                "2026-11-15T15:30:00Z",
+                                "prac-nair",
+                                "Dr. Priya Nair, MD",
+                                "loc-pain",
+                                "Jefferson Pain Center"),
+                        procedureJson(
+                                "proc-colonoscopy",
+                                "completed",
+                                "Screening Colonoscopy",
+                                "2026-12-01T14:00:00Z",
+                                null,
+                                null,
+                                null,
+                                null),
+                        procedureJson(
+                                "proc-appendectomy",
+                                "completed",
+                                "Appendectomy",
+                                "2026-12-02T14:00:00Z",
+                                null,
+                                null,
+                                null,
+                                null),
+                        procedureJson(
+                                "proc-ecg",
+                                "completed",
+                                "Screening Electrocardiogram",
+                                "2026-12-03T14:00:00Z",
+                                null,
+                                null,
+                                null,
+                                null),
+                        procedureJson(
+                                "proc-pt-eval",
+                                "completed",
+                                "Physical Therapy Evaluation",
+                                "2026-12-04T14:00:00Z",
+                                null,
+                                null,
+                                null,
+                                null)))));
+
+        MvcTestResult result = mockMvc.get()
+                .uri("/patient/pain-management/procedures")
+                .param("patientId", "attacker-other-patient")
+                .header("HX-Request", "true")
+                .cookie(session.cookie())
+                .exchange();
+        assertThat(result).hasStatusOk();
+
+        WIRE_MOCK.verify(
+                1,
+                getRequestedFor(urlPathEqualTo("/epic/FHIR/R4/Procedure"))
+                        .withQueryParam("patient", equalTo(patient.fhirPatientId())));
+        WIRE_MOCK.verify(
+                0,
+                getRequestedFor(urlPathEqualTo("/epic/FHIR/R4/Procedure"))
+                        .withQueryParam("patient", equalTo("attacker-other-patient")));
+
+        String html = result.getResponse().getContentAsString();
+        Document doc = JsoupAssertions.parseHtml(html);
+        assertThat(doc.select("[data-pain-procedures-count]").text()).isEqualTo("2");
+        assertThat(doc.select("[data-pain-procedure-card]")).hasSize(2);
+        assertThat(doc.select("[data-pain-procedure-card]").get(0).text())
+                .contains("Diagnostic L4\u2013L5 Medial Branch Block")
+                .contains("Nov 15, 2026")
+                .contains("Dr. Priya Nair, MD")
+                .contains("Jefferson Pain Center")
+                .contains("Epic Synced");
+        assertThat(doc.select("[data-pain-procedure-card]").get(0).select("[data-pain-procedure-date]"))
+                .allMatch(el -> el.hasClass("font-label") && el.hasClass("tabular-nums"));
+        assertThat(doc.select("[data-pain-procedure-card]").get(1).text())
+                .contains("Lumbar Epidural Steroid Injection")
+                .contains("Oct 1, 2026")
+                .contains("Epic Synced");
+        assertThat(doc.select("button[disabled]")).isEmpty();
+        assertThat(doc.select("script:not([src])")).isEmpty();
+        assertThat(doc.select("[onclick], [oninput], [onfocus], [onmousedown], [onchange]"))
+                .isEmpty();
+        assertThat(html)
+                .doesNotContain("Screening Colonoscopy")
+                .doesNotContain("Appendectomy")
+                .doesNotContain("Screening Electrocardiogram")
+                .doesNotContain("Physical Therapy Evaluation")
+                .doesNotContain("60% Relief")
+                .doesNotContain("3 Weeks")
+                .doesNotContain("8/10 -> 3/10")
+                .doesNotContain("attacker-other-patient")
+                .doesNotContainIgnoringCase("surgery");
+    }
+
+    @Test
+    void proceduresEmptyStateAndErrorIsolationAnd401SessionInvalidation() throws Exception {
+        SpineUserPrincipal emptyPatient = persistedEpicPatient("Maya Brooks");
+        PersistedEpicSession emptySession = persistEpicSession(
+                emptyPatient, "pain-proc-empty-tok", Instant.now().plusSeconds(600));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Procedure")).willReturn(jsonOk(emptyBundle())));
+
+        MvcTestResult emptyResult = mockMvc.get()
+                .uri("/patient/pain-management/procedures")
+                .header("HX-Request", "true")
+                .cookie(emptySession.cookie())
+                .exchange();
+        assertThat(emptyResult).hasStatusOk();
+        String emptyHtml = emptyResult.getResponse().getContentAsString();
+        Document emptyDoc = JsoupAssertions.parseHtml(emptyHtml);
+        assertThat(emptyDoc.select("[data-pain-procedures-empty]")).hasSize(1);
+        assertThat(emptyDoc.select("[data-pain-procedure-card]")).isEmpty();
+        assertThat(emptyDoc.select("button[disabled]")).isEmpty();
+        assertThat(emptyHtml)
+                .contains("No epidural injections or nerve blocks recorded yet")
+                .doesNotContainIgnoringCase("surgery");
+
+        ClientRegistration reg = registration();
+        assertThat(mockMvc.get()
+                        .uri("/patient/pain-management/procedures")
+                        .header("HX-Request", "true")
+                        .with(oidcLogin().oidcUser(emptyPatient).clientRegistration(reg)))
+                .hasStatus(401)
+                .headers()
+                .hasValue("HX-Redirect", "/login?error=session_expired");
+
+        PersistedEpicSession expiredSession = persistEpicSession(
+                emptyPatient, "expired-pain-proc-tok", Instant.now().minusSeconds(60));
+        assertThat(mockMvc.get()
+                        .uri("/patient/pain-management/procedures")
+                        .header("HX-Request", "true")
+                        .cookie(expiredSession.cookie()))
+                .hasStatus(401)
+                .headers()
+                .hasValue("HX-Redirect", "/login?error=session_expired");
+        assertThat(sessionRepository.findById(expiredSession.sessionId())).isNull();
+
+        WIRE_MOCK.resetAll();
+        PersistedEpicSession session401 = persistEpicSession(
+                emptyPatient, "pain-proc-401-tok", Instant.now().plusSeconds(600));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Procedure"))
+                .willReturn(aResponse().withStatus(401)));
+        assertThat(mockMvc.get()
+                        .uri("/patient/pain-management/procedures")
+                        .header("HX-Request", "true")
+                        .cookie(session401.cookie()))
+                .hasStatus(401)
+                .headers()
+                .hasValue("HX-Redirect", "/login?error=session_expired");
+        assertThat(sessionRepository.findById(session401.sessionId())).isNull();
+
+        // Procedure 500 renders calm retry banner without failing /visits
+        WIRE_MOCK.resetAll();
+        PersistedEpicSession session500 = persistEpicSession(
+                emptyPatient, "secret-proc-tok-500", Instant.now().plusSeconds(600));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Procedure"))
+                .willReturn(aResponse().withStatus(500).withBody("RAW_PROC_FAILURE")));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Appointment")).willReturn(jsonOk(emptyBundle())));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/ServiceRequest")).willReturn(jsonOk(emptyBundle())));
+
+        MvcTestResult errProc = mockMvc.get()
+                .uri("/patient/pain-management/procedures")
+                .header("HX-Request", "true")
+                .cookie(session500.cookie())
+                .exchange();
+        assertThat(errProc).hasStatusOk();
+        String errProcHtml = errProc.getResponse().getContentAsString();
+        Document errProcDoc = JsoupAssertions.parseHtml(errProcHtml);
+        assertThat(errProcDoc.select("[data-pain-procedures-error]")).hasSize(1);
+        assertThat(errProcDoc.select("button[hx-get=/patient/pain-management/procedures][hx-disabled-elt=this]"))
+                .hasSize(1);
+        assertThat(errProcDoc.select("button[hx-get=/patient/pain-management/procedures] .btn-spinner"))
+                .hasSize(1);
+        assertThat(errProcHtml)
+                .contains("We could not load your pain procedures right now")
+                .doesNotContain("RAW_PROC_FAILURE")
+                .doesNotContain("secret-proc-tok-500");
+
+        MvcTestResult visitsStillOk = mockMvc.get()
+                .uri("/patient/pain-management/visits")
+                .header("HX-Request", "true")
+                .cookie(session500.cookie())
+                .exchange();
+        assertThat(visitsStillOk).hasStatusOk();
+        assertThat(visitsStillOk.getResponse().getContentAsString())
+                .contains("No upcoming pain management visits scheduled");
+    }
+
     private SpineUserPrincipal persistedEpicPatient(String name) {
         String fhirId = "fhir-pain-" + UUID.randomUUID();
         PatientEntity entity = patientRepository.saveAndFlush(
@@ -667,6 +883,51 @@ class PatientPainManagementRequestTest extends AbstractWebIntegrationTest {
 
     private static String referralBundle(String... entries) {
         return "{\"resourceType\":\"Bundle\",\"type\":\"searchset\",\"entry\":[" + String.join(",", entries) + "]}";
+    }
+
+    private static String procedureBundle(String... entries) {
+        return "{\"resourceType\":\"Bundle\",\"type\":\"searchset\",\"entry\":[" + String.join(",", entries) + "]}";
+    }
+
+    private static String procedureJson(
+            String id,
+            String status,
+            String codeText,
+            String performedDateTime,
+            @org.jspecify.annotations.Nullable String practitionerId,
+            @org.jspecify.annotations.Nullable String practitionerDisplay,
+            @org.jspecify.annotations.Nullable String locationId,
+            @org.jspecify.annotations.Nullable String locationDisplay) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("{\"resource\":{\"resourceType\":\"Procedure\",\"id\":\"")
+                .append(id)
+                .append("\",\"status\":\"")
+                .append(status)
+                .append("\",\"code\":{\"text\":\"")
+                .append(codeText)
+                .append("\"},\"performedDateTime\":\"")
+                .append(performedDateTime)
+                .append("\"");
+        if (practitionerId != null) {
+            sb.append(",\"performer\":[{\"actor\":{\"reference\":\"Practitioner/")
+                    .append(practitionerId)
+                    .append("\"");
+            if (practitionerDisplay != null) {
+                sb.append(",\"display\":\"").append(practitionerDisplay).append("\"");
+            }
+            sb.append("}}]");
+        }
+        if (locationId != null) {
+            sb.append(",\"location\":{\"reference\":\"Location/")
+                    .append(locationId)
+                    .append("\"");
+            if (locationDisplay != null) {
+                sb.append(",\"display\":\"").append(locationDisplay).append("\"");
+            }
+            sb.append("}");
+        }
+        sb.append("}}");
+        return sb.toString();
     }
 
     private static String referralJson(

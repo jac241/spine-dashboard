@@ -1,6 +1,7 @@
 package edu.jefferson.spine.web.presenter;
 
 import edu.jefferson.spine.config.PainManagementProperties;
+import edu.jefferson.spine.painmanagement.PainProcedure;
 import edu.jefferson.spine.painmanagement.PainReferral;
 import edu.jefferson.spine.painmanagement.PainVisit;
 import edu.jefferson.spine.painmanagement.PainVisitStatus;
@@ -10,14 +11,15 @@ import java.util.List;
 import org.springframework.stereotype.Component;
 
 /**
- * Web-layer presenter translating pure domain Pain Management visit models into immutable
- * JTE-ready view models.
+ * Web-layer presenter translating pure domain Pain Management visit and procedure models into
+ * immutable JTE-ready view models.
  *
  * <p><strong>Data Provenance:</strong> Formats transient domain records returned by
- * {@code PainVisitService} (live Epic FHIR R4 or loopback demo HAPI FHIR R4) using
- * {@link ClinicalDisplayFormatter} and {@link PainManagementProperties} scheduling phone fallbacks.
- * Stores no state, performs no network or database calls, and emits zero placeholder procedure or
- * medication counts.
+ * {@code PainVisitService} and {@code PainProcedureService} (live Epic FHIR R4 or loopback demo
+ * HAPI FHIR R4) using {@link ClinicalDisplayFormatter} and {@link PainManagementProperties}
+ * scheduling phone fallbacks. Stores no state, performs no network or database calls, and emits
+ * zero placeholder procedure counts on {@link PainManagementSummaryView} or fabricated medication
+ * or relief data.
  */
 @Component
 public class PainManagementPresenter {
@@ -77,6 +79,32 @@ public class PainManagementPresenter {
                 referralView,
                 painManagementProperties.schedulingPhone(),
                 painManagementProperties.schedulingPhoneHref());
+    }
+
+    /**
+     * Formats completed {@link PainProcedure} records into an immutable {@link PainProceduresView}
+     * for the read-only {@code #pain-procedures} fragment without altering
+     * {@link PainManagementSummaryView}.
+     *
+     * @param procedures pure domain completed spine pain procedures ordered newest-first
+     * @return immutable {@link PainProceduresView} ready for JTE rendering
+     */
+    public PainProceduresView presentProcedures(List<PainProcedure> procedures) {
+        List<PainProcedureCardView> cards =
+                procedures.stream().map(this::presentProcedureCard).toList();
+        return new PainProceduresView(cards.size(), cards);
+    }
+
+    private PainProcedureCardView presentProcedureCard(PainProcedure procedure) {
+        String performedFormatted =
+                procedure.performedAt() != null ? formatter.formatDate(procedure.performedAt()) : null;
+        return new PainProcedureCardView(
+                procedure.fhirProcedureId(),
+                procedure.title(),
+                performedFormatted,
+                procedure.performerName(),
+                procedure.locationName(),
+                procedure.bodySite());
     }
 
     private PainVisitCardView presentVisitCard(PainVisit visit) {

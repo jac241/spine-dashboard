@@ -17,9 +17,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
  * <p><strong>Data Provenance:</strong> Resolves and validates patient identity and Epic token
  * presence strictly from server-side session state via {@link PatientFhirCallContextResolver}
  * (never from client-supplied query or path parameters). Renders only the cached local display
- * name, an accessible {@code #pain-visits} HTMX loading skeleton, and muted {@code Coming Soon}
- * roadmap cards for Procedures &amp; Injections and Medications Tried — zero outbound FHIR calls
- * or PostgreSQL queries are executed here.
+ * name, accessible {@code #pain-visits} and {@code #pain-procedures} HTMX loading skeletons, and
+ * a muted {@code Coming Soon} roadmap card for Medications Tried — zero outbound FHIR calls or
+ * PostgreSQL queries are executed here.
  */
 @Controller
 @RequestMapping("/patient/pain-management")
