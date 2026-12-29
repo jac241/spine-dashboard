@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MyJeffersonHealth Spine — Pain Management (No Records)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Wix+Madefor+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased">
+  <div class="min-h-screen flex flex-col max-w-md mx-auto bg-light-background">
+
+    <!-- Contextual Detail Header -->
+    <header class="bg-light-primary text-light-on-primary border-b border-light-tertiary sticky top-0 z-30">
+      <div class="px-4 py-3 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <a
+            href="../patient-outpatient/OutpatientSpineView.html"
+            aria-label="Back to Outpatient Spine Health"
+            class="w-8 h-8 rounded bg-light-tertiary/70 hover:bg-light-tertiary flex items-center justify-center text-light-on-primary transition-colors duration-state-change"
+          >
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span>
+          </a>
+          <div class="flex flex-col">
+            <h1 data-design-text-token="title-md" class="font-headline text-title-md text-light-on-primary leading-tight">Pain Management</h1>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-inverse-primary">Pre-Rooming · Manual Entry</span>
+          </div>
+        </div>
+        <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-light-tertiary text-light-on-tertiary">
+          <span class="w-2 h-2 rounded-full bg-light-warning"></span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">No Epic Meds</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 px-4 py-4 flex flex-col gap-4">
+
+      <!-- 1. No Next Pain Visit -->
+      <article id="next-visit-card" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-light-surface border border-light-outline-variant rounded-md p-4 flex flex-col gap-3">
+        <header class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span id="next-visit-icon" class="material-symbols-outlined text-light-primary text-title-md" aria-hidden="true">event_busy</span>
+            <h2 data-design-text-token="title-md" class="font-headline text-title-md text-light-primary">Next Pain Visit</h2>
+          </div>
+          <span id="next-visit-badge" class="px-2.5 py-0.5 rounded-full bg-light-warning-container text-light-on-warning-container font-label text-label-sm">Not Scheduled</span>
+        </header>
+
+        <div id="next-visit-empty" class="flex flex-col gap-3">
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">
+            No upcoming Pain Management appointment found. If you were referred or see an outside pain specialist, you can schedule or log it here.
+          </p>
+          <div id="outside-visit-past-banner" class="hidden p-2.5 rounded bg-light-tertiary-container border border-light-outline-variant flex items-start gap-2">
+            <span class="material-symbols-outlined text-light-secondary text-title-md mt-0.5 shrink-0" aria-hidden="true">check_circle</span>
+            <span id="outside-visit-past-text" data-design-text-token="body-md" class="font-body text-body-md text-light-on-tertiary-container"></span>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <a href="tel:18005333669" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded bg-light-secondary text-light-on-secondary font-label text-label-sm">
+              <span class="material-symbols-outlined text-body-md" aria-hidden="true">call</span>
+              <span>Call to Schedule</span>
+            </a>
+            <button type="button" onclick="openOutsideVisitForm()" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-low text-light-primary font-label text-label-sm hover:bg-light-surface-container transition-colors duration-state-change">
+              <span>+ Outside Visit</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Saved Upcoming Outside Visit State -->
+        <div id="outside-visit-saved" class="hidden flex-col gap-2">
+          <div class="flex flex-col gap-0.5">
+            <span id="saved-visit-datetime" data-design-text-token="label-md" class="font-label text-label-md tabular-nums text-light-secondary"></span>
+            <span id="saved-visit-clinic" data-design-text-token="title-md" class="font-headline text-title-md text-light-primary"></span>
+            <span id="saved-visit-meta" data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant"></span>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1 border-t border-light-outline-variant">
+            <button type="button" onclick="openOutsideVisitForm()" class="px-2.5 py-1 rounded border border-light-outline-variant bg-light-surface-container-low text-light-primary font-label text-label-sm">
+              Edit Visit
+            </button>
+            <button type="button" onclick="clearOutsideVisit()" class="px-2.5 py-1 rounded text-light-on-surface-variant font-label text-label-sm">
+              Remove
+            </button>
+          </div>
+        </div>
+
+        <!-- Inline Log Outside Pain Visit Form -->
+        <div id="outside-visit-form" class="hidden flex-col gap-3 pt-2 border-t border-light-outline-variant">
+          <div class="flex flex-col gap-1">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Visit Timing</span>
+            <div class="grid grid-cols-2 gap-1.5" role="group" aria-label="Visit Timing">
+              <button type="button" id="visit-btn-upcoming" onclick="setOutsideVisitTiming('upcoming')" class="py-1.5 px-3 rounded border border-light-secondary bg-light-secondary text-light-on-secondary font-label text-label-sm">Upcoming</button>
+              <button type="button" id="visit-btn-past" onclick="setOutsideVisitTiming('past')" class="py-1.5 px-3 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm">Past Visit</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <label class="flex flex-col gap-1">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Visit Date</span>
+              <input id="outside-visit-date" type="date" value="2027-01-14" class="w-full rounded border-light-outline-variant bg-light-surface-container-low font-label text-label-sm tabular-nums text-light-on-surface" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span id="outside-visit-time-label" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Time (Optional)</span>
+              <input id="outside-visit-time" type="time" value="10:30" class="w-full rounded border-light-outline-variant bg-light-surface-container-low font-label text-label-sm tabular-nums text-light-on-surface" />
+            </label>
+          </div>
+
+          <div class="flex flex-col gap-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <label for="outside-visit-clinic" data-design-text-token="label-sm" class="font-label text-label-sm text-light-secondary">Pain Clinic / Location</label>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Or type any clinic</span>
+            </div>
+            <div class="relative">
+              <input
+                id="outside-visit-clinic"
+                type="text"
+                placeholder="Search clinic or type name..."
+                onfocus="showClinicSuggestions()"
+                oninput="filterClinicSuggestions(this.value)"
+                class="w-full rounded border-light-outline-variant focus:border-light-secondary bg-light-surface-container-low font-body text-body-md text-light-on-surface pr-8"
+              />
+              <span class="material-symbols-outlined text-light-secondary text-title-md absolute right-2.5 top-2.5 pointer-events-none" aria-hidden="true">search</span>
+            </div>
+
+            <div id="outside-clinic-suggestions" class="hidden rounded border border-light-secondary bg-light-surface overflow-hidden">
+              <div class="px-3 py-1.5 bg-light-tertiary-container border-b border-light-outline-variant flex items-center justify-between gap-2">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-primary">Suggested Clinics</span>
+                <span id="outside-clinic-match-count" data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums text-light-secondary">3 matches</span>
+              </div>
+              <button type="button" data-clinic-option data-clinic-name="Rothman Orthopaedics — Pain Mgmt" onclick="selectOutsideClinic('Rothman Orthopaedics — Pain Mgmt')" class="w-full text-left px-3 py-2 hover:bg-light-primary-container/40 border-b border-light-outline-variant flex items-center justify-between gap-2">
+                <div class="flex flex-col">
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-light-primary">Rothman Orthopaedics — Pain Mgmt</span>
+                  <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">925 Chestnut St · NPI Verified</span>
+                </div>
+                <span class="px-2 py-0.5 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm shrink-0">NPI</span>
+              </button>
+              <button type="button" data-clinic-option data-clinic-name="Jefferson Pain Center — Center City" onclick="selectOutsideClinic('Jefferson Pain Center — Center City')" class="w-full text-left px-3 py-2 hover:bg-light-surface-container-low border-b border-light-outline-variant flex items-center justify-between gap-2">
+                <div class="flex flex-col">
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-light-primary">Jefferson Pain Center — Center City</span>
+                  <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">833 Chestnut St · Prior Referral</span>
+                </div>
+                <span class="px-2 py-0.5 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm shrink-0">Epic</span>
+              </button>
+              <button type="button" data-clinic-option data-clinic-name="Penn Pain Medicine — Tuttleman" onclick="selectOutsideClinic('Penn Pain Medicine — Tuttleman')" class="w-full text-left px-3 py-2 hover:bg-light-surface-container-low flex items-center justify-between gap-2">
+                <div class="flex flex-col">
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-light-primary">Penn Pain Medicine — Tuttleman</span>
+                  <span data-design-text-token="body-md" class="font-body text-body-md tabular-nums text-light-on-surface-variant">1840 South St · 1.2 mi away</span>
+                </div>
+                <span class="px-2 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm shrink-0">Nearby</span>
+              </button>
+            </div>
+          </div>
+
+          <label class="flex flex-col gap-1">
+            <div class="flex items-center justify-between gap-2">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Specialist / Provider</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Optional</span>
+            </div>
+            <input id="outside-visit-provider" type="text" placeholder="e.g., Dr. J. Morales, MD" class="w-full rounded border-light-outline-variant bg-light-surface-container-low font-body text-body-md text-light-on-surface" />
+          </label>
+
+          <label class="flex flex-col gap-1">
+            <div class="flex items-center justify-between gap-2">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Visit Focus / Notes</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Optional</span>
+            </div>
+            <input id="outside-visit-notes" type="text" placeholder="e.g., Initial pain consult, TFESI evaluation" class="w-full rounded border-light-outline-variant bg-light-surface-container-low font-body text-body-md text-light-on-surface" />
+          </label>
+
+          <div class="grid grid-cols-3 gap-2 pt-1">
+            <button type="button" onclick="saveOutsideVisit()" class="col-span-2 py-2 px-4 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-tertiary transition-colors duration-state-change">
+              Save Visit to Log
+            </button>
+            <button type="button" onclick="closeOutsideVisitForm()" class="col-span-1 py-2 px-3 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-md">
+              Cancel
+            </button>
+          </div>
+        </div>
+      </article>
+
+      <!-- 2. No Procedures Recorded -->
+      <section class="bg-light-surface border border-light-outline-variant rounded-md p-4 flex flex-col gap-3">
+        <header class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-light-primary text-title-md" aria-hidden="true">vaccines</span>
+            <h2 data-design-text-token="title-md" class="font-headline text-title-md text-light-primary">Procedures &amp; Injections</h2>
+          </div>
+          <span id="proc-count-label" data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums text-light-on-surface-variant">0 Recorded</span>
+        </header>
+
+        <div id="proc-logged-list" class="hidden flex-col gap-2"></div>
+
+        <div id="proc-empty-box" class="p-3 rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-2">
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">
+            No epidural injections or nerve blocks recorded yet. Had an injection at an outside clinic?
+          </p>
+          <button type="button" onclick="openOutsideProcForm()" class="self-start px-3 py-1.5 rounded border border-light-outline-variant bg-light-surface text-light-primary font-label text-label-sm hover:bg-light-surface-container transition-colors duration-state-change">
+            + Log Outside Procedure
+          </button>
+        </div>
+
+        <button id="proc-add-another-btn" type="button" onclick="openOutsideProcForm()" class="hidden self-start px-3 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-low text-light-primary font-label text-label-sm">
+          + Log Another Procedure
+        </button>
+
+        <!-- Inline Log Outside Procedure Form -->
+        <div id="outside-proc-form" class="hidden flex-col gap-3 pt-2 border-t border-light-outline-variant">
+          <label class="flex flex-col gap-1">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Procedure Type</span>
+            <select id="proc-type-select" class="w-full rounded border-light-outline-variant bg-light-surface-container-low font-body text-body-md text-light-on-surface">
+              <option selected>Epidural Steroid Injection (ESI / TFESI)</option>
+              <option>Medial Branch Block</option>
+              <option>Radiofrequency Ablation (RFA)</option>
+              <option>Facet Joint Injection</option>
+              <option>Trigger Point / Other Injection</option>
+            </select>
+          </label>
+
+          <div class="grid grid-cols-2 gap-2">
+            <label class="flex flex-col gap-1">
+              <div class="flex items-center justify-between gap-1">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Spinal Level(s)</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Optional</span>
+              </div>
+              <input id="proc-level-input" type="text" placeholder="e.g., L4–L5" class="w-full rounded border-light-outline-variant bg-light-surface-container-low font-body text-body-md text-light-on-surface" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <div class="flex items-center justify-between gap-1">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Side</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Optional</span>
+              </div>
+              <select id="proc-side-select" class="w-full rounded border-light-outline-variant bg-light-surface-container-low font-body text-body-md text-light-on-surface">
+                <option value="">Not specified</option>
+                <option value="Left">Left</option>
+                <option value="Right">Right</option>
+                <option value="Bilateral">Bilateral</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <label class="flex flex-col gap-1">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Procedure Date</span>
+              <input id="proc-date-input" type="date" value="2026-11-18" class="w-full rounded border-light-outline-variant bg-light-surface-container-low font-label text-label-sm tabular-nums text-light-on-surface" />
+            </label>
+            <label class="flex flex-col gap-1">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Duration of Relief</span>
+              <select id="proc-duration-select" class="w-full rounded border-light-outline-variant bg-light-surface-container-low font-label text-label-sm text-light-on-surface">
+                <option>Still Active</option>
+                <option>1–2 Weeks</option>
+                <option selected>3–4 Weeks</option>
+                <option>1–3 Months</option>
+                <option>Wore Off / Days</option>
+              </select>
+            </label>
+          </div>
+
+          <label class="flex flex-col gap-1">
+            <div class="flex items-center justify-between gap-2">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Clinic / Facility</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Optional</span>
+            </div>
+            <input id="proc-clinic-input" type="text" placeholder="e.g., Rothman Orthopaedics — Pain Mgmt" class="w-full rounded border-light-outline-variant bg-light-surface-container-low font-body text-body-md text-light-on-surface" />
+          </label>
+
+          <div class="flex flex-col gap-1.5">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">How much relief did it provide?</span>
+            <div class="grid grid-cols-2 gap-1.5" role="group" aria-label="Procedure Relief">
+              <button type="button" onclick="selectInlineProcRelief(this, 'Significant (60%+)')" class="inline-proc-relief-btn py-1.5 px-2 rounded border border-light-secondary bg-light-secondary text-light-on-secondary font-label text-label-sm">Significant (60%+)</button>
+              <button type="button" onclick="selectInlineProcRelief(this, 'Partial Relief')" class="inline-proc-relief-btn py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm">Partial Relief</button>
+              <button type="button" onclick="selectInlineProcRelief(this, 'Minimal')" class="inline-proc-relief-btn py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm">Minimal</button>
+              <button type="button" onclick="selectInlineProcRelief(this, 'No Relief')" class="inline-proc-relief-btn py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm">No Relief</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 pt-1">
+            <button type="button" onclick="saveOutsideProcedure()" class="col-span-2 py-2 px-4 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-tertiary transition-colors duration-state-change">
+              Save Procedure
+            </button>
+            <button type="button" onclick="closeOutsideProcForm()" class="col-span-1 py-2 px-3 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-md">
+              Cancel
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. No Medications in Epic Yet — Option A Quick-Pick Medication Form -->
+      <section class="bg-light-surface border border-light-secondary rounded-md p-4 flex flex-col gap-3">
+        <header class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-light-secondary text-title-md" aria-hidden="true">medication</span>
+            <h2 data-design-text-token="title-md" class="font-headline text-title-md text-light-primary">Medications Tried</h2>
+          </div>
+          <span id="empty-med-badge" class="px-2 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm">Pre-Rooming</span>
+        </header>
+
+        <div class="p-2.5 rounded bg-light-tertiary-container border border-light-outline-variant flex items-start gap-2">
+          <span class="material-symbols-outlined text-light-secondary text-title-md mt-0.5 shrink-0" aria-hidden="true">info</span>
+          <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-tertiary-container">No daily meds synced from Epic yet. Enter pain medications you have tried so Dr. Thorne can review them.</span>
+        </div>
+
+        <div id="empty-meds-logged-list" class="hidden flex-col gap-2"></div>
+
+        <!-- Medication Name with Focus Autocomplete -->
+        <div class="flex flex-col gap-1.5">
+          <label for="empty-med-search" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Medication Name</label>
+          <div class="relative">
+            <input
+              id="empty-med-search"
+              type="text"
+              placeholder="Search common meds or type any name..."
+              onfocus="showEmptyMedSuggestions()"
+              oninput="filterEmptyMedSuggestions(this.value)"
+              class="w-full rounded border-light-outline-variant focus:border-light-secondary bg-light-surface-container-low font-body text-body-md text-light-on-surface pr-8"
+            />
+            <span class="material-symbols-outlined text-light-secondary text-title-md absolute right-2.5 top-2.5 pointer-events-none" aria-hidden="true">search</span>
+          </div>
+
+          <div id="empty-med-suggestions" class="hidden rounded border border-light-secondary bg-light-surface overflow-hidden">
+            <div class="px-3 py-1.5 bg-light-tertiary-container border-b border-light-outline-variant flex items-center justify-between gap-2">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-primary">Common Spine Medications</span>
+              <span id="empty-med-match-count" data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums text-light-secondary">3 matches</span>
+            </div>
+            <button type="button" data-med-option onclick="selectEmptyMed('Gabapentin', ['100 mg', '300 mg', '600 mg'])" class="w-full text-left px-3 py-2 hover:bg-light-primary-container/40 border-b border-light-outline-variant flex items-center justify-between gap-2">
+              <div class="flex flex-col">
+                <span data-design-text-token="label-md" class="font-label text-label-md text-light-primary">Gabapentin (Neurontin)</span>
+                <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Nerve pain · Common: 100–600 mg</span>
+              </div>
+              <span class="px-2 py-0.5 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm shrink-0">Rx</span>
+            </button>
+            <button type="button" data-med-option onclick="selectEmptyMed('Ibuprofen', ['400 mg', '600 mg', '800 mg'])" class="w-full text-left px-3 py-2 hover:bg-light-surface-container-low border-b border-light-outline-variant flex items-center justify-between gap-2">
+              <div class="flex flex-col">
+                <span data-design-text-token="label-md" class="font-label text-label-md text-light-primary">Ibuprofen (Advil / Motrin)</span>
+                <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">NSAID · Common: 400–800 mg</span>
+              </div>
+              <span class="px-2 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm shrink-0">OTC</span>
+            </button>
+            <button type="button" data-med-option onclick="selectEmptyMed('Meloxicam', ['7.5 mg', '15 mg', '30 mg'])" class="w-full text-left px-3 py-2 hover:bg-light-surface-container-low flex items-center justify-between gap-2">
+              <div class="flex flex-col">
+                <span data-design-text-token="label-md" class="font-label text-label-md text-light-primary">Meloxicam (Mobic)</span>
+                <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">NSAID · Common: 7.5–15 mg</span>
+              </div>
+              <span class="px-2 py-0.5 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm shrink-0">Rx</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Quick-Tap Dose Chips -->
+        <div class="flex flex-col gap-1.5">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Dose</span>
+          <div class="grid grid-cols-4 gap-1.5" id="empty-dose-chips">
+            <button type="button" onclick="selectEmptyDose(this, '100 mg')" class="empty-dose-btn py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm tabular-nums">100 mg</button>
+            <button type="button" onclick="selectEmptyDose(this, '300 mg')" class="empty-dose-btn py-1.5 px-2 rounded border border-light-secondary bg-light-secondary text-light-on-secondary font-label text-label-sm tabular-nums">300 mg</button>
+            <button type="button" onclick="selectEmptyDose(this, '600 mg')" class="empty-dose-btn py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm tabular-nums">600 mg</button>
+            <button type="button" onclick="selectEmptyDose(this, 'custom')" class="empty-dose-btn py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm">Custom</button>
+          </div>
+          <input id="empty-med-custom-dose" type="text" placeholder="Enter custom dose (e.g., 5 mg QHS)" class="hidden w-full rounded border-light-outline-variant bg-light-surface-container-low font-body text-body-md text-light-on-surface" />
+        </div>
+
+        <!-- Current Status Toggle -->
+        <div class="flex flex-col gap-1">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Current Status</span>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button type="button" onclick="selectEmptyMedStatus(this, 'Currently Taking')" class="empty-med-status-btn py-1.5 px-2 rounded border border-light-secondary bg-light-secondary text-light-on-secondary font-label text-label-sm">Currently Taking</button>
+            <button type="button" onclick="selectEmptyMedStatus(this, 'Tried in Past')" class="empty-med-status-btn py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm">Tried in Past</button>
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-1.5">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Did it provide relief?</span>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button type="button" onclick="selectEmptyMedRelief(this, 'Significant')" class="empty-med-relief-btn py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm">Significant</button>
+            <button type="button" onclick="selectEmptyMedRelief(this, 'Partial Relief')" class="empty-med-relief-btn py-1.5 px-2 rounded border border-light-secondary bg-light-secondary text-light-on-secondary font-label text-label-sm">Partial Relief</button>
+            <button type="button" onclick="selectEmptyMedRelief(this, 'Minimal')" class="empty-med-relief-btn py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm">Minimal</button>
+            <button type="button" onclick="selectEmptyMedRelief(this, 'No Relief')" class="empty-med-relief-btn py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm">No Relief</button>
+          </div>
+        </div>
+
+        <label class="flex flex-col gap-1">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Side Effects or Notes (Optional)</span>
+          <input id="empty-med-notes" type="text" placeholder="e.g., Helped for 4 hours, mild drowsiness" class="w-full rounded border-light-outline-variant bg-light-surface-container-low font-body text-body-md text-light-on-surface" />
+        </label>
+
+        <button type="button" onclick="saveEmptyMed()" class="w-full py-2 px-4 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-tertiary transition-colors duration-state-change">
+          Add Medication to Log
+        </button>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    let outsideVisitTiming = 'upcoming';
+
+    function openOutsideVisitForm() {
+      document.getElementById('outside-visit-form').classList.remove('hidden');
+      document.getElementById('outside-visit-form').classList.add('flex');
+      document.getElementById('next-visit-empty').classList.add('hidden');
+      document.getElementById('outside-visit-saved').classList.add('hidden');
+    }
+
+    function closeOutsideVisitForm() {
+      document.getElementById('outside-visit-form').classList.add('hidden');
+      document.getElementById('outside-visit-form').classList.remove('flex');
+      const hasSaved = document.getElementById('saved-visit-clinic').textContent.trim().length > 0;
+      if (hasSaved) {
+        document.getElementById('outside-visit-saved').classList.remove('hidden');
+        document.getElementById('outside-visit-saved').classList.add('flex');
+      } else {
+        document.getElementById('next-visit-empty').classList.remove('hidden');
+      }
+    }
+
+    function setOutsideVisitTiming(mode) {
+      outsideVisitTiming = mode;
+      const up = document.getElementById('visit-btn-upcoming');
+      const past = document.getElementById('visit-btn-past');
+      const timeLabel = document.getElementById('outside-visit-time-label');
+      if (mode === 'upcoming') {
+        up.className = 'py-1.5 px-3 rounded border border-light-secondary bg-light-secondary text-light-on-secondary font-label text-label-sm';
+        past.className = 'py-1.5 px-3 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm';
+        timeLabel.textContent = 'Time (Optional)';
+      } else {
+        past.className = 'py-1.5 px-3 rounded border border-light-secondary bg-light-secondary text-light-on-secondary font-label text-label-sm';
+        up.className = 'py-1.5 px-3 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm';
+        timeLabel.textContent = 'Time (If Known)';
+      }
+    }
+
+    function showClinicSuggestions() {
+      document.getElementById('outside-clinic-suggestions').classList.remove('hidden');
+    }
+
+    function filterClinicSuggestions(query) {
+      const box = document.getElementById('outside-clinic-suggestions');
+      box.classList.remove('hidden');
+      const q = query.trim().toLowerCase();
+      const options = box.querySelectorAll('[data-clinic-option]');
+      let visible = 0;
+      options.forEach((btn) => {
+        const text = btn.textContent.toLowerCase();
+        const show = !q || text.includes(q);
+        btn.classList.toggle('hidden', !show);
+        if (show) visible++;
+      });
+      document.getElementById('outside-clinic-match-count').textContent = visible + (visible === 1 ? ' match' : ' matches');
+      if (visible === 0) box.classList.add('hidden');
+    }
+
+    function selectOutsideClinic(name) {
+      document.getElementById('outside-visit-clinic').value = name;
+      document.getElementById('outside-clinic-suggestions').classList.add('hidden');
+    }
+
+    function formatVisitDateTime(dateStr, timeStr) {
+      if (!dateStr) return 'Date TBD';
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      let formatted = months[m - 1] + ' ' + d + ', ' + y;
+      if (timeStr) {
+        const [hh, mm] = timeStr.split(':').map(Number);
+        const ampm = hh >= 12 ? 'PM' : 'AM';
+        const h12 = hh % 12 || 12;
+        formatted += ' · ' + h12 + ':' + String(mm).padStart(2, '0') + ' ' + ampm;
+      }
+      return formatted;
+    }
+
+    function saveOutsideVisit() {
+      const clinic = document.getElementById('outside-visit-clinic').value.trim() || 'Outside Pain Clinic';
+      const provider = document.getElementById('outside-visit-provider').value.trim();
+      const notes = document.getElementById('outside-visit-notes').value.trim();
+      const dateStr = document.getElementById('outside-visit-date').value;
+      const timeStr = document.getElementById('outside-visit-time').value;
+      const when = formatVisitDateTime(dateStr, timeStr);
+
+      document.getElementById('outside-visit-form').classList.add('hidden');
+      document.getElementById('outside-visit-form').classList.remove('flex');
+
+      if (outsideVisitTiming === 'upcoming') {
+        document.getElementById('saved-visit-datetime').textContent = when;
+        document.getElementById('saved-visit-clinic').textContent = clinic;
+        const metaParts = [];
+        if (provider) metaParts.push(provider);
+        if (notes) metaParts.push(notes);
+        document.getElementById('saved-visit-meta').textContent = metaParts.join(' · ') || 'Outside pain specialist visit';
+
+        const badge = document.getElementById('next-visit-badge');
+        badge.textContent = 'Outside Log';
+        badge.className = 'px-2.5 py-0.5 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm';
+        document.getElementById('next-visit-icon').textContent = 'event_available';
+        document.getElementById('outside-visit-saved').classList.remove('hidden');
+        document.getElementById('outside-visit-saved').classList.add('flex');
+      } else {
+        document.getElementById('outside-visit-past-text').textContent =
+          'Logged past visit at ' + clinic + ' (' + when + ')' + (provider ? ' with ' + provider : '') + '.';
+        document.getElementById('outside-visit-past-banner').classList.remove('hidden');
+        document.getElementById('next-visit-empty').classList.remove('hidden');
+      }
+    }
+
+    function clearOutsideVisit() {
+      document.getElementById('saved-visit-clinic').textContent = '';
+      document.getElementById('outside-visit-saved').classList.add('hidden');
+      document.getElementById('outside-visit-saved').classList.remove('flex');
+      const badge = document.getElementById('next-visit-badge');
+      badge.textContent = 'Not Scheduled';
+      badge.className = 'px-2.5 py-0.5 rounded-full bg-light-warning-container text-light-on-warning-container font-label text-label-sm';
+      document.getElementById('next-visit-icon').textContent = 'event_busy';
+      document.getElementById('next-visit-empty').classList.remove('hidden');
+    }
+
+    let selectedInlineProcRelief = 'Significant (60%+)';
+    let loggedProcCount = 0;
+
+    function openOutsideProcForm() {
+      document.getElementById('outside-proc-form').classList.remove('hidden');
+      document.getElementById('outside-proc-form').classList.add('flex');
+      document.getElementById('proc-empty-box').classList.add('hidden');
+      document.getElementById('proc-add-another-btn').classList.add('hidden');
+    }
+
+    function closeOutsideProcForm() {
+      document.getElementById('outside-proc-form').classList.add('hidden');
+      document.getElementById('outside-proc-form').classList.remove('flex');
+      if (loggedProcCount > 0) {
+        document.getElementById('proc-add-another-btn').classList.remove('hidden');
+      } else {
+        document.getElementById('proc-empty-box').classList.remove('hidden');
+      }
+    }
+
+    function selectInlineProcRelief(btn, label) {
+      selectedInlineProcRelief = label;
+      document.querySelectorAll('.inline-proc-relief-btn').forEach((el) => {
+        el.className = 'inline-proc-relief-btn py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm';
+      });
+      btn.className = 'inline-proc-relief-btn py-1.5 px-2 rounded border border-light-secondary bg-light-secondary text-light-on-secondary font-label text-label-sm';
+    }
+
+    function saveOutsideProcedure() {
+      const procType = document.getElementById('proc-type-select').value;
+      const level = document.getElementById('proc-level-input').value.trim();
+      const side = document.getElementById('proc-side-select').value;
+      const dateStr = document.getElementById('proc-date-input').value;
+      const duration = document.getElementById('proc-duration-select').value;
+      const clinic = document.getElementById('proc-clinic-input').value.trim();
+      const when = formatVisitDateTime(dateStr, '');
+
+      const list = document.getElementById('proc-logged-list');
+      const item = document.createElement('div');
+      item.className = 'p-3 rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-1';
+
+      const top = document.createElement('div');
+      top.className = 'flex items-start justify-between gap-2';
+      const title = document.createElement('span');
+      title.className = 'font-label text-label-md text-light-primary';
+      const levelSide = [side, level].filter(Boolean).join(' ');
+      title.textContent = levelSide ? procType + ' (' + levelSide + ')' : procType;
+      const badge = document.createElement('span');
+      badge.className = 'px-2 py-0.5 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm shrink-0';
+      badge.textContent = selectedInlineProcRelief;
+      top.appendChild(title);
+      top.appendChild(badge);
+
+      const meta = document.createElement('span');
+      meta.className = 'font-body text-body-md text-light-on-surface-variant';
+      meta.textContent = when + ' · Duration: ' + duration + (clinic ? ' · ' + clinic : '');
+
+      item.appendChild(top);
+      item.appendChild(meta);
+      list.appendChild(item);
+
+      loggedProcCount += 1;
+      document.getElementById('proc-count-label').textContent = loggedProcCount + ' Recorded';
+      list.classList.remove('hidden');
+      list.classList.add('flex');
+      document.getElementById('outside-proc-form').classList.add('hidden');
+      document.getElementById('outside-proc-form').classList.remove('flex');
+      document.getElementById('proc-add-another-btn').classList.remove('hidden');
+      document.getElementById('proc-clinic-input').value = '';
+      document.getElementById('proc-level-input').value = '';
+      document.getElementById('proc-side-select').value = '';
+    }
+
+    let emptyMedDose = '300 mg';
+    let emptyMedStatus = 'Currently Taking';
+    let emptyMedRelief = 'Partial Relief';
+    let emptyMedCount = 0;
+
+    function showEmptyMedSuggestions() {
+      document.getElementById('empty-med-suggestions').classList.remove('hidden');
+    }
+
+    function filterEmptyMedSuggestions(query) {
+      const box = document.getElementById('empty-med-suggestions');
+      box.classList.remove('hidden');
+      const q = query.trim().toLowerCase();
+      let visible = 0;
+      box.querySelectorAll('[data-med-option]').forEach((btn) => {
+        const show = !q || btn.textContent.toLowerCase().includes(q);
+        btn.classList.toggle('hidden', !show);
+        if (show) visible++;
+      });
+      document.getElementById('empty-med-match-count').textContent = visible + (visible === 1 ? ' match' : ' matches');
+      if (visible === 0) box.classList.add('hidden');
+    }
+
+    function selectEmptyMed(name, doses) {
+      document.getElementById('empty-med-search').value = name;
+      document.getElementById('empty-med-suggestions').classList.add('hidden');
+      const btns = document.querySelectorAll('.empty-dose-btn');
+      doses.forEach((d, i) => {
+        if (btns[i]) {
+          btns[i].textContent = d;
+          btns[i].setAttribute('onclick', "selectEmptyDose(this, '" + d + "')");
+        }
+      });
+      if (btns[1]) selectEmptyDose(btns[1], doses[1]);
+    }
+
+    function selectEmptyDose(btn, dose) {
+      document.querySelectorAll('.empty-dose-btn').forEach((el) => {
+        el.className = 'empty-dose-btn py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm tabular-nums';
+      });
+      btn.className = 'empty-dose-btn py-1.5 px-2 rounded border border-light-secondary bg-light-secondary text-light-on-secondary font-label text-label-sm tabular-nums';
+      const customInput = document.getElementById('empty-med-custom-dose');
+      if (dose === 'custom') {
+        customInput.classList.remove('hidden');
+        emptyMedDose = '';
+      } else {
+        customInput.classList.add('hidden');
+        emptyMedDose = dose;
+      }
+    }
+
+    function selectEmptyMedStatus(btn, status) {
+      emptyMedStatus = status;
+      document.querySelectorAll('.empty-med-status-btn').forEach((el) => {
+        el.className = 'empty-med-status-btn py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm';
+      });
+      btn.className = 'empty-med-status-btn py-1.5 px-2 rounded border border-light-secondary bg-light-secondary text-light-on-secondary font-label text-label-sm';
+    }
+
+    function selectEmptyMedRelief(btn, relief) {
+      emptyMedRelief = relief;
+      document.querySelectorAll('.empty-med-relief-btn').forEach((el) => {
+        el.className = 'empty-med-relief-btn py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm';
+      });
+      btn.className = 'empty-med-relief-btn py-1.5 px-2 rounded border border-light-secondary bg-light-secondary text-light-on-secondary font-label text-label-sm';
+    }
+
+    function saveEmptyMed() {
+      const name = document.getElementById('empty-med-search').value.trim();
+      if (!name) return;
+      const customDose = document.getElementById('empty-med-custom-dose').value.trim();
+      const dose = emptyMedDose || customDose;
+      const notes = document.getElementById('empty-med-notes').value.trim();
+      const list = document.getElementById('empty-meds-logged-list');
+
+      const row = document.createElement('div');
+      row.className = 'p-3 rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-1';
+      const top = document.createElement('div');
+      top.className = 'flex items-center justify-between gap-2';
+      const title = document.createElement('span');
+      title.className = 'font-label text-label-md text-light-primary';
+      title.textContent = dose ? name + ' ' + dose : name;
+      const badge = document.createElement('span');
+      badge.className = 'px-2 py-0.5 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm shrink-0';
+      badge.textContent = emptyMedRelief;
+      top.appendChild(title);
+      top.appendChild(badge);
+
+      const meta = document.createElement('span');
+      meta.className = 'font-body text-body-md text-light-on-surface-variant';
+      meta.textContent = emptyMedStatus + (notes ? ' · ' + notes : '');
+
+      row.appendChild(top);
+      row.appendChild(meta);
+      list.appendChild(row);
+      list.classList.remove('hidden');
+      list.classList.add('flex');
+
+      emptyMedCount += 1;
+      document.getElementById('empty-med-badge').textContent = emptyMedCount + ' Logged';
+      document.getElementById('empty-med-search').value = '';
+      document.getElementById('empty-med-notes').value = '';
+      document.getElementById('empty-med-custom-dose').value = '';
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Add Medication — Option B (Guided Bottle Entry)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Wix+Madefor+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased p-2">
+  <article class="w-full bg-light-surface border border-light-outline-variant rounded-md p-4 flex flex-col gap-3">
+    <header class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span class="material-symbols-outlined text-light-primary text-title-md" aria-hidden="true">prescriptions</span>
+        <h2 data-design-text-token="title-md" class="font-headline text-title-md text-light-primary">Add Medication</h2>
+      </div>
+      <span class="px-2 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm shrink-0">Option B · Guided</span>
+    </header>
+
+    <div class="p-2.5 rounded bg-light-tertiary-container border border-light-outline-variant flex items-start gap-2">
+      <span class="material-symbols-outlined text-light-secondary text-title-md mt-0.5 shrink-0" aria-hidden="true">info</span>
+      <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-tertiary-container">Enter details from your prescription bottle or over-the-counter label.</span>
+    </div>
+
+    <label class="flex flex-col gap-1">
+      <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Medication Name</span>
+      <input type="text" value="Meloxicam" placeholder="e.g., Meloxicam or Ibuprofen" class="w-full rounded border-light-outline-variant bg-light-surface-container-low font-body text-body-md text-light-on-surface" />
+    </label>
+
+    <div class="grid grid-cols-2 gap-2">
+      <label class="flex flex-col gap-1">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Strength / Dose</span>
+        <input type="text" value="15 mg" placeholder="e.g., 15 mg" class="w-full rounded border-light-outline-variant bg-light-surface-container-low font-body text-body-md tabular-nums text-light-on-surface" />
+      </label>
+      <label class="flex flex-col gap-1">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">How Often</span>
+        <select class="w-full rounded border-light-outline-variant bg-light-surface-container-low font-body text-body-md text-light-on-surface">
+          <option selected>Once daily</option>
+          <option>Twice daily</option>
+          <option>3x daily</option>
+          <option>As needed (PRN)</option>
+          <option>At bedtime</option>
+        </select>
+      </label>
+    </div>
+
+    <label class="flex flex-col gap-1">
+      <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Medication Status</span>
+      <select class="w-full rounded border-light-outline-variant bg-light-surface-container-low font-body text-body-md text-light-on-surface">
+        <option>Currently taking</option>
+        <option selected>Stopped — side effects</option>
+        <option>Stopped — did not help</option>
+        <option>Finished short course</option>
+      </select>
+    </label>
+
+    <div class="flex flex-col gap-1.5">
+      <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Pain Relief</span>
+      <div class="grid grid-cols-2 gap-1.5">
+        <button type="button" class="py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm">Significant</button>
+        <button type="button" class="py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm">Partial Relief</button>
+        <button type="button" class="py-1.5 px-2 rounded border border-light-secondary bg-light-secondary text-light-on-secondary font-label text-label-sm">Minimal</button>
+        <button type="button" class="py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm">No Relief</button>
+      </div>
+    </div>
+
+    <label class="flex flex-col gap-1">
+      <div class="flex items-center justify-between gap-2">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Side Effects or Notes</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Optional</span>
+      </div>
+      <input type="text" value="Mild stomach upset after 14 days" placeholder="e.g., Stomach upset, drowsiness" class="w-full rounded border-light-outline-variant bg-light-surface-container-low font-body text-body-md text-light-on-surface" />
+    </label>
+
+    <div class="grid grid-cols-3 gap-2 pt-1">
+      <button type="button" class="col-span-2 py-2 px-4 rounded bg-light-primary text-light-on-primary font-label text-label-md">Add to Med Log</button>
+      <button type="button" class="col-span-1 py-2 px-3 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-md">Cancel</button>
+    </div>
+  </article>
+</body>
+</html>

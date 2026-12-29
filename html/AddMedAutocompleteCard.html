@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Add Medication — Option A (Quick-Pick &amp; Autocomplete)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Wix+Madefor+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased p-2">
+  <article class="w-full bg-light-surface border border-light-secondary rounded-md p-4 flex flex-col gap-3">
+    <header class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span class="material-symbols-outlined text-light-secondary text-title-md" aria-hidden="true">medication</span>
+        <h2 data-design-text-token="title-md" class="font-headline text-title-md text-light-primary">Add Medication</h2>
+      </div>
+      <span class="px-2 py-0.5 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm shrink-0">Option A · Quick-Pick</span>
+    </header>
+
+    <!-- Focused Medication Autocomplete -->
+    <div class="flex flex-col gap-1.5">
+      <label for="med-search-a" data-design-text-token="label-sm" class="font-label text-label-sm text-light-secondary">Medication Name (Focused)</label>
+      <div class="relative">
+        <input
+          id="med-search-a"
+          type="text"
+          value="Gaba"
+          class="w-full rounded border-2 border-light-secondary bg-light-surface font-body text-body-md text-light-primary pr-8"
+        />
+        <span class="material-symbols-outlined text-light-secondary text-title-md absolute right-2.5 top-2.5 pointer-events-none" aria-hidden="true">search</span>
+      </div>
+
+      <div class="rounded border border-light-secondary bg-light-surface overflow-hidden">
+        <div class="px-3 py-1.5 bg-light-tertiary-container border-b border-light-outline-variant flex items-center justify-between gap-2">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-primary">Common Spine Medications</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm tabular-nums text-light-secondary">3 matches</span>
+        </div>
+        <button type="button" class="w-full text-left px-3 py-2 bg-light-primary-container/40 border-b border-light-outline-variant flex items-center justify-between gap-2">
+          <div class="flex flex-col">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-primary">Gabapentin (Neurontin)</span>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Nerve pain · Common: 100–600 mg</span>
+          </div>
+          <span class="px-2 py-0.5 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm shrink-0">Rx</span>
+        </button>
+        <button type="button" class="w-full text-left px-3 py-2 hover:bg-light-surface-container-low border-b border-light-outline-variant flex items-center justify-between gap-2">
+          <div class="flex flex-col">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-primary">Pregabalin (Lyrica)</span>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Nerve pain · Common: 50–150 mg</span>
+          </div>
+          <span class="px-2 py-0.5 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm shrink-0">Rx</span>
+        </button>
+        <button type="button" class="w-full text-left px-3 py-2 hover:bg-light-surface-container-low flex items-center justify-between gap-2">
+          <div class="flex flex-col">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-primary">Ibuprofen (Advil / Motrin)</span>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">NSAID · Common: 400–800 mg</span>
+          </div>
+          <span class="px-2 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm shrink-0">OTC</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Quick-Tap Dose Chips -->
+    <div class="flex flex-col gap-1.5">
+      <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Dose</span>
+      <div class="grid grid-cols-4 gap-1.5">
+        <button type="button" class="py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm tabular-nums">100 mg</button>
+        <button type="button" class="py-1.5 px-2 rounded border border-light-secondary bg-light-secondary text-light-on-secondary font-label text-label-sm tabular-nums">300 mg</button>
+        <button type="button" class="py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm tabular-nums">600 mg</button>
+        <button type="button" class="py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm">Custom</button>
+      </div>
+    </div>
+
+    <!-- Status Toggle -->
+    <div class="flex flex-col gap-1">
+      <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Current Status</span>
+      <div class="grid grid-cols-2 gap-1.5">
+        <button type="button" class="py-1.5 px-2 rounded border border-light-secondary bg-light-secondary text-light-on-secondary font-label text-label-sm">Currently Taking</button>
+        <button type="button" class="py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm">Tried in Past</button>
+      </div>
+    </div>
+
+    <!-- Relief Grid -->
+    <div class="flex flex-col gap-1.5">
+      <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Did it provide relief?</span>
+      <div class="grid grid-cols-2 gap-1.5">
+        <button type="button" class="py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm">Significant</button>
+        <button type="button" class="py-1.5 px-2 rounded border border-light-secondary bg-light-secondary text-light-on-secondary font-label text-label-sm">Partial Relief</button>
+        <button type="button" class="py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm">Minimal</button>
+        <button type="button" class="py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm">No Relief</button>
+      </div>
+    </div>
+
+    <label class="flex flex-col gap-1">
+      <div class="flex items-center justify-between gap-2">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Side Effects or Notes</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Optional</span>
+      </div>
+      <input type="text" placeholder="e.g., Mild morning drowsiness" class="w-full rounded border-light-outline-variant bg-light-surface-container-low font-body text-body-md text-light-on-surface" />
+    </label>
+
+    <div class="grid grid-cols-3 gap-2 pt-1">
+      <button type="button" class="col-span-2 py-2 px-4 rounded bg-light-primary text-light-on-primary font-label text-label-md">Save Medication</button>
+      <button type="button" class="col-span-1 py-2 px-3 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-md">Cancel</button>
+    </div>
+  </article>
+</body>
+</html>

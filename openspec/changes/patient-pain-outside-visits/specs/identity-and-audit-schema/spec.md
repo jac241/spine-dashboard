@@ -1,0 +1,18 @@
+# Spec Delta
+
+## ADDED Requirements
+
+### Requirement: Manual Outside Pain Visits Schema (`pain_management_manual_visits`)
+Flyway migration `V5__create_pain_management_manual_visits.sql` (subject to explicit user approval prior to creation) SHALL create table `pain_management_manual_visits` with UUID primary key, patient foreign key, visit timing (`UPCOMING` or `PAST`), visit date, optional visit time, required clinic name, optional specialist name and notes, and row-audit columns (`created_at`, `updated_at`, `created_by`, `updated_by`), enforcing timing values via check constraint and indexing patient chronology.
+
+#### Scenario: V5 migration creates `pain_management_manual_visits` with expected constraints and index
+- **WHEN** Flyway applies `V5__create_pain_management_manual_visits.sql` after `V1`–`V4`
+- **THEN** `pain_management_manual_visits` exists with `id UUID PRIMARY KEY`, `patient_id UUID NOT NULL REFERENCES patients (id)`, `visit_timing VARCHAR(16) NOT NULL`, `visit_date DATE NOT NULL`, nullable `visit_time TIME`, `clinic_name VARCHAR(255) NOT NULL`, nullable `specialist_name VARCHAR(255)`, nullable `notes VARCHAR(500)`, and NOT NULL row-audit columns
+- **THEN** `CONSTRAINT chk_pain_management_manual_visit_timing` enforces `visit_timing IN ('UPCOMING', 'PAST')` and index `idx_pain_management_manual_visits_patient_date` covers `(patient_id, visit_date DESC, created_at DESC)`
+
+### Requirement: Pain Management Visit Workflow Audit Events
+The system SHALL record `PAIN_MANAGEMENT_VISIT_LOGGED`, `PAIN_MANAGEMENT_VISIT_UPDATED`, and `PAIN_MANAGEMENT_VISIT_DELETED` in the existing `audit_events` table without altering `audit_events` DDL, extending the non-PHI allowlist with `visitId`, `visitTiming`, and `visitSource` while dropping `clinicName`, `specialistName`, and `notes`.
+
+#### Scenario: Non-allowlisted PHI fields are stripped from visit audit details
+- **WHEN** a manual pain visit audit event supplies `clinicName`, `specialistName`, or `notes`
+- **THEN** those keys are dropped before persisting to `audit_events.details`

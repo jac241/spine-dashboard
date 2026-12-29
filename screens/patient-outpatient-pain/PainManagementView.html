@@ -125,10 +125,56 @@
             <span class="material-symbols-outlined text-light-primary text-title-md" aria-hidden="true">medication</span>
             <h2 data-design-text-token="title-md" class="font-headline text-title-md text-light-primary">Medications Tried</h2>
           </div>
-          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">4 Logged</span>
+          <button
+            type="button"
+            onclick="toggleAddMedForm()"
+            class="px-3 py-1 rounded bg-light-secondary text-light-on-secondary font-label text-label-sm hover:bg-light-secondary-container transition-colors duration-state-change shrink-0"
+          >
+            + Add Med
+          </button>
         </header>
 
-        <div class="flex flex-col gap-2.5">
+        <!-- Inline Add Medication Form (for pre-rooming / patient-entered meds) -->
+        <div id="add-med-form" class="hidden p-3 rounded bg-light-tertiary-container border border-light-secondary flex flex-col gap-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-primary">Add Medication Tried</span>
+            <button type="button" onclick="toggleAddMedForm()" class="font-label text-label-sm text-light-on-surface-variant">Cancel</button>
+          </div>
+          <div class="relative">
+            <input id="new-med-name" type="text" placeholder="Search med or type name (e.g., Gabapentin)" onfocus="document.getElementById('view-med-suggestions').classList.remove('hidden')" oninput="filterViewMedSuggestions(this.value)" class="w-full rounded border-light-outline-variant bg-light-surface font-body text-body-md text-light-on-surface pr-8" />
+            <span class="material-symbols-outlined text-light-secondary text-title-md absolute right-2.5 top-2.5 pointer-events-none" aria-hidden="true">search</span>
+          </div>
+          <div id="view-med-suggestions" class="hidden rounded border border-light-secondary bg-light-surface overflow-hidden">
+            <button type="button" data-view-med-opt onclick="pickViewMed('Gabapentin')" class="w-full text-left px-3 py-1.5 hover:bg-light-primary-container/40 border-b border-light-outline-variant flex items-center justify-between">
+              <span class="font-label text-label-sm text-light-primary">Gabapentin (Neurontin)</span>
+              <span class="font-label text-label-sm text-light-on-surface-variant">Rx</span>
+            </button>
+            <button type="button" data-view-med-opt onclick="pickViewMed('Ibuprofen')" class="w-full text-left px-3 py-1.5 hover:bg-light-surface-container-low border-b border-light-outline-variant flex items-center justify-between">
+              <span class="font-label text-label-sm text-light-primary">Ibuprofen (Advil / Motrin)</span>
+              <span class="font-label text-label-sm text-light-on-surface-variant">OTC</span>
+            </button>
+            <button type="button" data-view-med-opt onclick="pickViewMed('Meloxicam')" class="w-full text-left px-3 py-1.5 hover:bg-light-surface-container-low flex items-center justify-between">
+              <span class="font-label text-label-sm text-light-primary">Meloxicam (Mobic)</span>
+              <span class="font-label text-label-sm text-light-on-surface-variant">Rx</span>
+            </button>
+          </div>
+          <div class="grid grid-cols-4 gap-1.5">
+            <button type="button" onclick="pickViewDose(this, '100 mg')" class="view-dose-btn py-1 px-1.5 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm tabular-nums">100 mg</button>
+            <button type="button" onclick="pickViewDose(this, '300 mg')" class="view-dose-btn py-1 px-1.5 rounded border border-light-secondary bg-light-secondary text-light-on-secondary font-label text-label-sm tabular-nums">300 mg</button>
+            <button type="button" onclick="pickViewDose(this, '600 mg')" class="view-dose-btn py-1 px-1.5 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm tabular-nums">600 mg</button>
+            <button type="button" onclick="pickViewDose(this, 'Custom')" class="view-dose-btn py-1 px-1.5 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm">Custom</button>
+          </div>
+          <select id="new-med-relief" class="w-full rounded border-light-outline-variant bg-light-surface font-body text-body-md text-light-on-surface">
+            <option value="Significant">Significant Relief</option>
+            <option value="Partial Relief" selected>Partial Relief</option>
+            <option value="Minimal (10%)">Minimal Relief</option>
+            <option value="No Relief">No Relief</option>
+          </select>
+          <input id="new-med-note" type="text" placeholder="Notes (e.g., Helps for 4 hrs, upset stomach)" class="w-full rounded border-light-outline-variant bg-light-surface font-body text-body-md text-light-on-surface" />
+          <button type="button" onclick="saveNewMed()" class="w-full py-2 px-3 rounded bg-light-primary text-light-on-primary font-label text-label-sm">Save Medication</button>
+        </div>
+
+        <div class="flex flex-col gap-2.5" id="med-list">
           <!-- Med 1 -->
           <div class="p-3 rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-1.5">
             <div class="flex items-center justify-between gap-2">
@@ -171,6 +217,60 @@
   </div>
 
   <script>
+    function toggleAddMedForm() {
+      document.getElementById('add-med-form').classList.toggle('hidden');
+    }
+
+    let viewSelectedDose = '300 mg';
+
+    function filterViewMedSuggestions(query) {
+      const box = document.getElementById('view-med-suggestions');
+      box.classList.remove('hidden');
+      const q = query.trim().toLowerCase();
+      let visible = 0;
+      box.querySelectorAll('[data-view-med-opt]').forEach((btn) => {
+        const show = !q || btn.textContent.toLowerCase().includes(q);
+        btn.classList.toggle('hidden', !show);
+        if (show) visible++;
+      });
+      if (visible === 0) box.classList.add('hidden');
+    }
+
+    function pickViewMed(name) {
+      document.getElementById('new-med-name').value = name;
+      document.getElementById('view-med-suggestions').classList.add('hidden');
+    }
+
+    function pickViewDose(btn, dose) {
+      viewSelectedDose = dose === 'Custom' ? '' : dose;
+      document.querySelectorAll('.view-dose-btn').forEach((el) => {
+        el.className = 'view-dose-btn py-1 px-1.5 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm tabular-nums';
+      });
+      btn.className = 'view-dose-btn py-1 px-1.5 rounded border border-light-secondary bg-light-secondary text-light-on-secondary font-label text-label-sm tabular-nums';
+    }
+
+    function saveNewMed() {
+      const rawName = document.getElementById('new-med-name').value.trim();
+      if (!rawName) return;
+      const name = viewSelectedDose && !rawName.toLowerCase().includes('mg') ? rawName + ' ' + viewSelectedDose : rawName;
+      const relief = document.getElementById('new-med-relief').value;
+      const note = document.getElementById('new-med-note').value.trim() || 'Patient-entered prior to rooming';
+      const stateObj = medStates.find(s => s.text === relief) || medStates[1];
+      const row = document.createElement('div');
+      row.className = 'p-3 rounded bg-light-surface-container-low border border-light-secondary flex flex-col gap-1.5';
+      row.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-label text-label-lg text-light-primary">${name}</span>
+          <button type="button" onclick="cycleMedRelief(this)" class="${stateObj.cls}">${stateObj.text}</button>
+        </div>
+        <span class="font-body text-body-md text-light-on-surface-variant">${note}</span>
+      `;
+      document.getElementById('med-list').prepend(row);
+      document.getElementById('new-med-name').value = '';
+      document.getElementById('new-med-note').value = '';
+      toggleAddMedForm();
+    }
+
     function setProcStatus(btn, label) {
       const group = btn.parentElement;
       group.querySelectorAll('.proc-btn').forEach(b => {

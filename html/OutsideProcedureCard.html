@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Log Outside Procedure — Form Card</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Wix+Madefor+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased p-2">
+  <article class="w-full bg-light-surface border border-light-secondary rounded-md p-4 flex flex-col gap-3">
+    <header class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span class="material-symbols-outlined text-light-secondary text-title-md" aria-hidden="true">vaccines</span>
+        <h2 data-design-text-token="title-md" class="font-headline text-title-md text-light-primary">Log Outside Procedure</h2>
+      </div>
+      <span class="px-2 py-0.5 rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-sm shrink-0">Manual Entry</span>
+    </header>
+
+    <label class="flex flex-col gap-1">
+      <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Procedure Type</span>
+      <select class="w-full rounded border-light-outline-variant bg-light-surface-container-low font-body text-body-md text-light-on-surface">
+        <option selected>Epidural Steroid Injection (ESI / TFESI)</option>
+        <option>Medial Branch Block</option>
+        <option>Radiofrequency Ablation (RFA)</option>
+        <option>Facet Joint Injection</option>
+        <option>Trigger Point / Other Injection</option>
+      </select>
+    </label>
+
+    <div class="grid grid-cols-2 gap-2">
+      <label class="flex flex-col gap-1">
+        <div class="flex items-center justify-between gap-1">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Spinal Level(s)</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Optional</span>
+        </div>
+        <input
+          type="text"
+          value="L4–L5"
+          placeholder="e.g., L4–L5, C5–C6"
+          class="w-full rounded border-light-outline-variant bg-light-surface-container-low font-body text-body-md text-light-on-surface"
+        />
+      </label>
+      <label class="flex flex-col gap-1">
+        <div class="flex items-center justify-between gap-1">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Side</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Optional</span>
+        </div>
+        <select class="w-full rounded border-light-outline-variant bg-light-surface-container-low font-body text-body-md text-light-on-surface">
+          <option>Not specified</option>
+          <option selected>Left</option>
+          <option>Right</option>
+          <option>Bilateral</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="grid grid-cols-2 gap-2">
+      <label class="flex flex-col gap-1">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Procedure Date</span>
+        <input type="date" value="2026-11-18" class="w-full rounded border-light-outline-variant bg-light-surface-container-low font-label text-label-sm tabular-nums text-light-on-surface" />
+      </label>
+      <label class="flex flex-col gap-1">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Duration of Relief</span>
+        <select class="w-full rounded border-light-outline-variant bg-light-surface-container-low font-label text-label-sm text-light-on-surface">
+          <option>Still Active</option>
+          <option>1–2 Weeks</option>
+          <option selected>3–4 Weeks</option>
+          <option>1–3 Months</option>
+          <option>Wore Off / Days</option>
+        </select>
+      </label>
+    </div>
+
+    <label class="flex flex-col gap-1">
+      <div class="flex items-center justify-between gap-2">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Clinic / Facility</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Optional</span>
+      </div>
+      <input
+        type="text"
+        value="Rothman Orthopaedics — Pain Mgmt"
+        placeholder="e.g., Rothman Orthopaedics — Pain Mgmt"
+        class="w-full rounded border-light-outline-variant bg-light-surface-container-low font-body text-body-md text-light-on-surface"
+      />
+    </label>
+
+    <div class="flex flex-col gap-1.5">
+      <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">How much relief did it provide?</span>
+      <div class="grid grid-cols-2 gap-1.5" role="group" aria-label="Procedure Relief">
+        <button type="button" onclick="selectProcRelief(this)" class="proc-relief-btn py-1.5 px-2 rounded border border-light-secondary bg-light-secondary text-light-on-secondary font-label text-label-sm">Significant (60%+)</button>
+        <button type="button" onclick="selectProcRelief(this)" class="proc-relief-btn py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm">Partial Relief</button>
+        <button type="button" onclick="selectProcRelief(this)" class="proc-relief-btn py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm">Minimal</button>
+        <button type="button" onclick="selectProcRelief(this)" class="proc-relief-btn py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm">No Relief</button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-3 gap-2 pt-1">
+      <button type="button" class="col-span-2 py-2 px-4 rounded bg-light-primary text-light-on-primary font-label text-label-md">
+        Save Procedure
+      </button>
+      <button type="button" class="col-span-1 py-2 px-3 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-md">
+        Cancel
+      </button>
+    </div>
+  </article>
+
+  <script>
+    function selectProcRelief(btn) {
+      document.querySelectorAll('.proc-relief-btn').forEach((el) => {
+        el.className = 'proc-relief-btn py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm';
+      });
+      btn.className = 'proc-relief-btn py-1.5 px-2 rounded border border-light-secondary bg-light-secondary text-light-on-secondary font-label text-label-sm';
+    }
+  </script>
+</body>
+</html>
