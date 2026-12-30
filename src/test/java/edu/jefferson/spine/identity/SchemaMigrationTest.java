@@ -13,8 +13,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 /**
  * Verifies Flyway {@code V1__create_identity_and_audit.sql}, {@code V2__create_spring_session.sql},
  * {@code V3__create_physical_therapy_logging.sql}, and
- * {@code V4__rename_physical_therapy_tables.sql} schema tables, checksums, constraints, and indexes
- * against real Testcontainers PostgreSQL.
+ * {@code V4__rename_physical_therapy_tables.sql}, and
+ * {@code V5__create_pain_management_manual_visits.sql} schema tables, checksums, constraints, and
+ * indexes against real Testcontainers PostgreSQL.
  */
 class SchemaMigrationTest extends AbstractWebIntegrationTest {
 
@@ -31,12 +32,52 @@ class SchemaMigrationTest extends AbstractWebIntegrationTest {
                 .containsExactly(
                         "audit_events",
                         "flyway_schema_history",
+                        "pain_management_manual_visits",
                         "patients",
                         "physical_therapy_epic_session_ratings",
                         "physical_therapy_manual_sessions",
                         "spring_session",
                         "spring_session_attributes")
                 .doesNotContain("pt_manual_sessions", "pt_epic_session_ratings", "pt_locations", "pt_relief_checkins");
+
+        Boolean v5Applied = jdbcTemplate.queryForObject(
+                "SELECT success FROM flyway_schema_history WHERE version = '5'", Boolean.class);
+        assertThat(v5Applied).isTrue();
+
+        List<@Nullable String> painColumns = jdbcTemplate.queryForList("""
+                SELECT column_name
+                FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'pain_management_manual_visits'
+                ORDER BY ordinal_position
+                """, String.class);
+        assertThat(painColumns)
+                .containsExactly(
+                        "id",
+                        "patient_id",
+                        "visit_date",
+                        "visit_time",
+                        "clinic_name",
+                        "specialist_name",
+                        "notes",
+                        "created_at",
+                        "updated_at",
+                        "created_by",
+                        "updated_by")
+                .doesNotContain("visit_timing");
+
+        List<@Nullable String> painConstraints = jdbcTemplate.queryForList("""
+                SELECT constraint_name
+                FROM information_schema.table_constraints
+                WHERE table_schema = 'public' AND table_name = 'pain_management_manual_visits'
+                """, String.class);
+        assertThat(painConstraints).doesNotContain("chk_pain_management_manual_visit_timing");
+
+        List<@Nullable String> painIndexes = jdbcTemplate.queryForList("""
+                SELECT indexname
+                FROM pg_indexes
+                WHERE schemaname = 'public' AND tablename = 'pain_management_manual_visits'
+                """, String.class);
+        assertThat(painIndexes).contains("idx_pain_management_manual_visits_patient_date");
 
         Integer v3Checksum = jdbcTemplate.queryForObject(
                 "SELECT checksum FROM flyway_schema_history WHERE version = '3' AND success = true", Integer.class);

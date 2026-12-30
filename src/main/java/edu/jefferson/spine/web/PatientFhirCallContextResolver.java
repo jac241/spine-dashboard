@@ -1,5 +1,6 @@
 package edu.jefferson.spine.web;
 
+import edu.jefferson.spine.config.DemoProperties;
 import edu.jefferson.spine.config.EpicOAuth2Config;
 import edu.jefferson.spine.fhir.FhirCallContext;
 import edu.jefferson.spine.fhir.FhirUnauthorizedException;
@@ -30,17 +31,22 @@ import org.springframework.stereotype.Component;
 public class PatientFhirCallContextResolver {
 
     private final ObjectProvider<OAuth2AuthorizedClientRepository> authorizedClientRepositoryProvider;
+    private final DemoProperties demoProperties;
     private final Clock clock;
 
     /**
      * Creates the resolver.
      *
      * @param authorizedClientRepositoryProvider optional server-side OAuth2 token repository
+     * @param demoProperties demo-mode configuration gating whether demo principals remain valid
      * @param clock injectable UTC clock for validating access-token expiration
      */
     public PatientFhirCallContextResolver(
-            ObjectProvider<OAuth2AuthorizedClientRepository> authorizedClientRepositoryProvider, Clock clock) {
+            ObjectProvider<OAuth2AuthorizedClientRepository> authorizedClientRepositoryProvider,
+            DemoProperties demoProperties,
+            Clock clock) {
         this.authorizedClientRepositoryProvider = authorizedClientRepositoryProvider;
+        this.demoProperties = demoProperties;
         this.clock = clock;
     }
 
@@ -57,8 +63,9 @@ public class PatientFhirCallContextResolver {
      * @param request current HTTP request used to load the session-backed OAuth2 client
      * @return validated {@link ResolvedPatientContext}
      * @throws FhirUnauthorizedException if the principal lacks a local patient UUID or FHIR patient
-     *     ID, if the Epic token store or client is unavailable, or if the Epic access token is
-     *     missing or expired
+     *     ID, if a surviving demo session is used when {@code spine.demo.enabled=false}, if the
+     *     Epic token store or client is unavailable, or if the Epic access token is missing or
+     *     expired
      */
     public ResolvedPatientContext resolve(
             SpineUserPrincipal principal, Authentication authentication, HttpServletRequest request) {
@@ -71,9 +78,15 @@ public class PatientFhirCallContextResolver {
             throw new FhirUnauthorizedException("Authenticated patient session lacks patient identifier");
         }
 
-        FhirCallContext callContext = principal.isEpicAuthenticated()
-                ? FhirCallContext.epic(resolveEpicBearerToken(authentication, request))
-                : FhirCallContext.demo();
+        FhirCallContext callContext;
+        if (principal.isEpicAuthenticated()) {
+            callContext = FhirCallContext.epic(resolveEpicBearerToken(authentication, request));
+        } else {
+            if (!demoProperties.enabled()) {
+                throw new FhirUnauthorizedException("Demo mode is disabled");
+            }
+            callContext = FhirCallContext.demo();
+        }
         return new ResolvedPatientContext(patientUuid, fhirPatientId, callContext);
     }
 

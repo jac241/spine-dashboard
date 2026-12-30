@@ -32,7 +32,10 @@ public class AuditService {
             "sessionId",
             "fhirAppointmentId",
             "reliefOutcome",
-            "sessionSource");
+            "sessionSource",
+            "visitId",
+            "visitTiming",
+            "visitSource");
 
     private final AuditEventRepository auditEventRepository;
 
@@ -46,8 +49,8 @@ public class AuditService {
      * <p><strong>Preconditions:</strong> Keys outside the non-PHI allowlist ({@code registrationId},
      * {@code authMethod}, {@code reasonCode}, {@code requestMethod}, {@code requestPath},
      * {@code provisioned}, {@code persona}, {@code sessionId}, {@code fhirAppointmentId},
-     * {@code reliefOutcome}, {@code sessionSource}) are dropped automatically to prevent accidental
-     * token or PHI leakage.
+     * {@code reliefOutcome}, {@code sessionSource}, {@code visitId}, {@code visitTiming},
+     * {@code visitSource}) are dropped automatically to prevent accidental token or PHI leakage.
      *
      * @param eventType event category
      * @param actorIssuer authentication issuer URI, or {@code null}
@@ -61,6 +64,52 @@ public class AuditService {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public AuditEventEntity record(
+            AuditEventType eventType,
+            @Nullable String actorIssuer,
+            String actorSubject,
+            @Nullable String actorFhirUser,
+            @Nullable String actorRole,
+            @Nullable UUID patientId,
+            @Nullable String remoteIp,
+            @Nullable Map<String, Object> details) {
+        return saveFilteredEvent(
+                eventType, actorIssuer, actorSubject, actorFhirUser, actorRole, patientId, remoteIp, details);
+    }
+
+    /**
+     * Records an immutable audit event participating in the caller's active transaction
+     * ({@code Propagation.REQUIRED}) so domain row mutations and their non-PHI audit records commit
+     * or roll back atomically on a single database connection.
+     *
+     * <p><strong>Preconditions:</strong> Keys outside the non-PHI allowlist are dropped
+     * automatically. Use {@link #record} ({@code REQUIRES_NEW}) instead for security/failure events
+     * that must survive an outer transaction rollback.
+     *
+     * @param eventType event category
+     * @param actorIssuer authentication issuer URI, or {@code null}
+     * @param actorSubject non-null caller identifier (kept separate from {@code patientId})
+     * @param actorFhirUser optional OIDC {@code fhirUser} claim
+     * @param actorRole granted role name, or {@code null} if unauthenticated
+     * @param patientId optional local {@code patients.id} surrogate UUID
+     * @param remoteIp optional client IP address
+     * @param details optional metadata map filtered through the allowlist
+     * @return persisted {@link AuditEventEntity}
+     */
+    @Transactional(propagation = Propagation.REQUIRED)
+    public AuditEventEntity recordInCurrentTransaction(
+            AuditEventType eventType,
+            @Nullable String actorIssuer,
+            String actorSubject,
+            @Nullable String actorFhirUser,
+            @Nullable String actorRole,
+            @Nullable UUID patientId,
+            @Nullable String remoteIp,
+            @Nullable Map<String, Object> details) {
+        return saveFilteredEvent(
+                eventType, actorIssuer, actorSubject, actorFhirUser, actorRole, patientId, remoteIp, details);
+    }
+
+    private AuditEventEntity saveFilteredEvent(
             AuditEventType eventType,
             @Nullable String actorIssuer,
             String actorSubject,

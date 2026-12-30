@@ -20,6 +20,7 @@ import edu.jefferson.spine.outpatient.OutpatientSchedule;
 import edu.jefferson.spine.outpatient.OutpatientStatus;
 import edu.jefferson.spine.outpatient.SpineVisit;
 import edu.jefferson.spine.outpatient.SpineVisitClassifier;
+import edu.jefferson.spine.painmanagement.PainManagementManualVisitRepository;
 import edu.jefferson.spine.painmanagement.PainManagementVisitClassifier;
 import edu.jefferson.spine.painmanagement.PainMedication;
 import edu.jefferson.spine.painmanagement.PainMedicationClassifier;
@@ -137,8 +138,17 @@ class HapiFhirContainerIT {
                 mock(AuditService.class));
         PainManagementProperties painProperties = PainManagementProperties.defaults();
         FhirCallScope callScope = new FhirCallScope(fhirProperties);
+        PainManagementManualVisitRepository painManualRepo = mock(PainManagementManualVisitRepository.class);
+        when(painManualRepo.findByPatientIdOrderByVisitDateDescCreatedAtDesc(any()))
+                .thenReturn(List.of());
         PainVisitService painService = new PainVisitService(
-                appointmentLoader, new PainManagementVisitClassifier(painProperties), outpatientProperties, clock);
+                appointmentLoader,
+                new PainManagementVisitClassifier(painProperties),
+                outpatientProperties,
+                painProperties,
+                painManualRepo,
+                mock(AuditService.class),
+                clock);
         PainProcedureService painProcedureService =
                 new PainProcedureService(outpatientGateway, callScope, new PainProcedureClassifier(painProperties));
         PainMedicationService painMedicationService =
@@ -228,27 +238,27 @@ class HapiFhirContainerIT {
 
         // Pain Management states across all four demo personas
         PainVisitsOverview elenaPain =
-                painService.loadVisits(DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID, FhirCallContext.demo());
+                painService.loadVisits(elenaUuid, DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID, FhirCallContext.demo());
         assertThat(elenaPain.status()).isEqualTo(PainVisitStatus.VISIT_SCHEDULED);
         assertThat(elenaPain.upcomingVisits()).hasSize(1);
         assertThat(elenaPain.upcomingVisits().getFirst().clinicName()).isEqualTo("Jefferson Pain Center");
         assertThat(elenaPain.upcomingVisits().getFirst().clinicianName()).isEqualTo("Dr. Priya Nair, MD");
 
-        PainVisitsOverview jordanPain =
-                painService.loadVisits(DemoPersonaFixtures.MOCK_UNSCHEDULED_PATIENT_FHIR_ID, FhirCallContext.demo());
+        PainVisitsOverview jordanPain = painService.loadVisits(
+                jordanUuid, DemoPersonaFixtures.MOCK_UNSCHEDULED_PATIENT_FHIR_ID, FhirCallContext.demo());
         assertThat(jordanPain.status()).isEqualTo(PainVisitStatus.READY_TO_SCHEDULE);
         assertThat(jordanPain.upcomingVisits()).isEmpty();
         assertThat(jordanPain.activeReferral()).isNotNull();
         assertThat(jordanPain.activeReferral().fhirReferralId()).isEqualTo("mock-ref-jordan-pain-active");
 
-        PainVisitsOverview robertPain =
-                painService.loadVisits(DemoPersonaFixtures.MOCK_SURGERY_PATIENT_FHIR_ID, FhirCallContext.demo());
+        PainVisitsOverview robertPain = painService.loadVisits(
+                robertUuid, DemoPersonaFixtures.MOCK_SURGERY_PATIENT_FHIR_ID, FhirCallContext.demo());
         assertThat(robertPain.status()).isEqualTo(PainVisitStatus.NOT_SCHEDULED);
         assertThat(robertPain.upcomingVisits()).isEmpty();
         assertThat(robertPain.activeReferral()).isNull();
 
-        PainVisitsOverview mayaPain =
-                painService.loadVisits(DemoPersonaFixtures.MOCK_NO_PT_PATIENT_FHIR_ID, FhirCallContext.demo());
+        PainVisitsOverview mayaPain = painService.loadVisits(
+                mayaUuid, DemoPersonaFixtures.MOCK_NO_PT_PATIENT_FHIR_ID, FhirCallContext.demo());
         assertThat(mayaPain.status()).isEqualTo(PainVisitStatus.NOT_SCHEDULED);
         assertThat(mayaPain.upcomingVisits()).isEmpty();
         assertThat(mayaPain.activeReferral()).isNull();

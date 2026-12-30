@@ -10,6 +10,7 @@
     contextualHeader = true,
     backUrl = "/patient",
     headerSubtitle = displayName,
+    extraScript = "/js/pain-management.js",
     content = @`
         <div
             id="pain-visits"

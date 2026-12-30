@@ -1,14 +1,17 @@
 package edu.jefferson.spine.web.presenter;
 
 import edu.jefferson.spine.config.PainManagementProperties;
+import edu.jefferson.spine.painmanagement.PainClinicSuggestion;
 import edu.jefferson.spine.painmanagement.PainMedication;
 import edu.jefferson.spine.painmanagement.PainProcedure;
 import edu.jefferson.spine.painmanagement.PainReferral;
 import edu.jefferson.spine.painmanagement.PainVisit;
+import edu.jefferson.spine.painmanagement.PainVisitSource;
 import edu.jefferson.spine.painmanagement.PainVisitStatus;
 import edu.jefferson.spine.painmanagement.PainVisitsOverview;
 import edu.jefferson.spine.painmanagement.PainVisitsSummary;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 /**
@@ -17,7 +20,8 @@ import org.springframework.stereotype.Component;
  *
  * <p><strong>Data Provenance:</strong> Formats transient domain records returned by
  * {@code PainVisitService}, {@code PainProcedureService}, and {@code PainMedicationService} (live
- * Epic FHIR R4 or loopback demo HAPI FHIR R4) using {@link ClinicalDisplayFormatter} and
+ * Epic FHIR R4 or loopback demo HAPI FHIR R4 merged with local PostgreSQL
+ * {@code pain_management_manual_visits}) using {@link ClinicalDisplayFormatter} and
  * {@link PainManagementProperties} scheduling phone fallbacks. Stores no state, performs no network
  * or database calls, and emits zero placeholder procedure or medication counts on
  * {@link PainManagementSummaryView} or fabricated relief or hold data.
@@ -38,22 +42,34 @@ public class PainManagementPresenter {
      * Formats a {@link PainVisitsOverview} into an immutable {@link PainVisitsView} for the
      * {@code #pain-visits} fragment.
      *
-     * @param overview pure domain Pain Management upcoming-visits overview
+     * @param overview pure domain Pain Management upcoming/past visits overview
      * @return immutable {@link PainVisitsView} ready for JTE rendering
      */
     public PainVisitsView presentVisits(PainVisitsOverview overview) {
-        List<PainVisitCardView> cards =
-                overview.upcomingVisits().stream().map(this::presentVisitCard).toList();
-        String visitsHeading = cards.size() == 1 ? "Next Pain Visit" : "Upcoming Pain Visits";
-        PainReferralView referralView = overview.activeReferral() != null && cards.isEmpty()
+        List<PainVisitCardView> upcomingCards = overview.upcomingVisits().stream()
+                .map(visit -> presentVisitCard(visit, false))
+                .toList();
+        List<PainVisitCardView> pastCards = overview.pastManualVisits().stream()
+                .map(visit -> presentVisitCard(visit, true))
+                .toList();
+        List<PainClinicSuggestionView> suggestions = overview.clinicSuggestions().stream()
+                .map(PainManagementPresenter::presentClinicSuggestion)
+                .toList();
+        String visitsHeading = upcomingCards.size() == 1 ? "Next Pain Visit" : "Upcoming Pain Visits";
+        PainReferralView referralView = overview.activeReferral() != null && upcomingCards.isEmpty()
                 ? presentReferral(overview.activeReferral())
                 : null;
         return new PainVisitsView(
                 overview.status(),
                 visitsHeading,
-                cards.size(),
-                cards,
+                upcomingCards.size(),
+                upcomingCards,
+                pastCards,
                 referralView,
+                suggestions,
+                overview.minVisitDate().toString(),
+                overview.maxVisitDate().toString(),
+                overview.defaultVisitDate().toString(),
                 painManagementProperties.schedulingPhone(),
                 painManagementProperties.schedulingPhoneHref());
     }
@@ -70,13 +86,17 @@ public class PainManagementPresenter {
         PainReferralView referralView = summary.activeReferral() != null && summary.upcomingCount() == 0
                 ? presentReferral(summary.activeReferral())
                 : null;
+        String nextFormatted = nextVisit != null ? formatUpcomingDateTime(nextVisit) : null;
+        boolean nextOutsideLog = nextVisit != null && nextVisit.source() == PainVisitSource.MANUAL;
         return new PainManagementSummaryView(
                 summary.status(),
                 statusBadgeLabel(summary.status(), summary.upcomingCount()),
                 summary.upcomingCount(),
-                nextVisit != null ? formatter.formatVisitDateTime(nextVisit.start()) : null,
+                nextFormatted,
                 nextVisit != null ? nextVisit.clinicianName() : null,
                 nextVisit != null ? nextVisit.clinicName() : null,
+                nextOutsideLog,
+                summary.hasOutsideVisits(),
                 referralView,
                 painManagementProperties.schedulingPhone(),
                 painManagementProperties.schedulingPhoneHref());
@@ -133,18 +153,51 @@ public class PainManagementPresenter {
                 medication.requesterDisplay());
     }
 
-    private PainVisitCardView presentVisitCard(PainVisit visit) {
+    private PainVisitCardView presentVisitCard(PainVisit visit, boolean past) {
+        if (visit.source() == PainVisitSource.MANUAL) {
+            UUID manualId = visit.manualVisitId();
+            String idSuffix = manualId != null ? manualId.toString() : "unknown";
+            String formattedDateTime = past
+                    ? formatter.formatDateWithOptionalTime(visit.visitDate(), visit.visitTime())
+                    : formatUpcomingDateTime(visit);
+            String baseUrl = manualId != null ? "/patient/pain-management/visits/" + manualId : null;
+            return new PainVisitCardView(
+                    PainVisitSource.MANUAL,
+                    "pain-visit-manual-" + idSuffix,
+                    null,
+                    manualId,
+                    visit.status(),
+                    formattedDateTime,
+                    visit.clinicianName(),
+                    null,
+                    visit.clinicName(),
+                    null,
+                    null,
+                    null,
+                    visit.visitSummary(),
+                    false,
+                    null,
+                    false,
+                    null,
+                    baseUrl != null ? baseUrl + "/edit" : null,
+                    baseUrl);
+        }
+
         String displayAddress =
                 formatter.resolveDisplayAddress(visit.streetAddress(), visit.formattedAddress(), visit.telehealth());
         String mapsUrl = formatter.buildMapsUrl(displayAddress);
         String phoneHref = formatter.sanitizePhoneHref(visit.clinicPhone());
         boolean showPreCheckIn = "booked".equalsIgnoreCase(visit.status());
         String preCheckInUrl = formatter.resolvePreCheckInUrl(showPreCheckIn);
+        String fhirId = visit.fhirAppointmentId();
 
         return new PainVisitCardView(
-                visit.fhirAppointmentId(),
+                PainVisitSource.EPIC,
+                "pain-visit-epic-" + (fhirId != null ? fhirId : "unknown"),
+                fhirId,
+                null,
                 visit.status(),
-                formatter.formatVisitDateTime(visit.start()),
+                formatUpcomingDateTime(visit),
                 visit.clinicianName(),
                 visit.clinicianRoleOrSpecialty(),
                 visit.clinicName(),
@@ -155,7 +208,23 @@ public class PainManagementPresenter {
                 visit.telehealth(),
                 mapsUrl,
                 showPreCheckIn,
-                preCheckInUrl);
+                preCheckInUrl,
+                null,
+                null);
+    }
+
+    private String formatUpcomingDateTime(PainVisit visit) {
+        return visit.start() != null
+                ? formatter.formatVisitDateTime(visit.start())
+                : formatter.formatDate(visit.visitDate());
+    }
+
+    private static PainClinicSuggestionView presentClinicSuggestion(PainClinicSuggestion suggestion) {
+        return new PainClinicSuggestionView(
+                suggestion.clinicName(),
+                suggestion.streetAddress(),
+                suggestion.lastSpecialistName(),
+                suggestion.source());
     }
 
     private PainReferralView presentReferral(PainReferral referral) {

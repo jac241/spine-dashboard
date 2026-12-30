@@ -75,7 +75,8 @@ public class PatientPainManagementSummaryController {
         PatientFhirCallContextResolver.ResolvedPatientContext resolved =
                 contextResolver.resolve(principal, authentication, request);
         try {
-            PainVisitsSummary summary = painVisitService.loadSummary(resolved.fhirPatientId(), resolved.callContext());
+            PainVisitsSummary summary = painVisitService.loadSummary(
+                    resolved.patientUuid(), resolved.fhirPatientId(), resolved.callContext());
             PainManagementSummaryView view = painManagementPresenter.presentSummary(summary);
             model.addAttribute("summary", view);
             model.addAttribute("loadError", false);

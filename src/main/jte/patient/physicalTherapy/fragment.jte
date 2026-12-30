@@ -213,6 +213,6 @@
             )
         </section>
     @endif
-
-    @template.components.toastOob(page = page, messageKey = toastMessageKey)
 @endif
+
+@template.components.toastOob(page = page, messageKey = toastMessageKey)

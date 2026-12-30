@@ -205,23 +205,72 @@ function filterLocationDropdown(input) {
   input.setAttribute("aria-expanded", shouldShow ? "true" : "false");
 }
 
+function closeLocationDropdown(wrapper) {
+  const dropdown = wrapper.querySelector("[data-pt-location-dropdown]");
+  if (dropdown) {
+    dropdown.classList.add("hidden");
+  }
+  const input = wrapper.querySelector("[data-pt-location-input]");
+  if (input) {
+    input.setAttribute("aria-expanded", "false");
+  }
+}
+
 function closeAllLocationDropdowns(exceptWrapper) {
   for (const dropdown of document.querySelectorAll("[data-pt-location-dropdown]")) {
     const wrapper = dropdown.closest("[data-pt-location-wrapper]");
     if (exceptWrapper && wrapper === exceptWrapper) {
       continue;
     }
-    dropdown.classList.add("hidden");
-    const input = wrapper?.querySelector("[data-pt-location-input]");
-    if (input) {
-      input.setAttribute("aria-expanded", "false");
+    if (wrapper) {
+      closeLocationDropdown(wrapper);
     }
+  }
+}
+
+function selectPtLocationOption(option) {
+  const wrapper = option.closest("[data-pt-location-wrapper]");
+  const clinicInput = wrapper?.querySelector("[data-pt-location-input]");
+  const form = option.closest("form") || document.getElementById("new-pt-form");
+  const therapistInput = form?.querySelector("[data-pt-therapist-input]");
+
+  if (clinicInput instanceof HTMLInputElement) {
+    clinicInput.value = option.getAttribute("data-clinic") || "";
+  }
+
+  const therapist = (option.getAttribute("data-therapist") || "").trim();
+  if (therapistInput instanceof HTMLInputElement) {
+    const isEmpty = therapistInput.value.trim() === "";
+    const wasAutofilled =
+      therapistInput.dataset.autofilledValue !== undefined &&
+      therapistInput.value === therapistInput.dataset.autofilledValue;
+
+    if (isEmpty || wasAutofilled) {
+      if (therapist !== "") {
+        therapistInput.value = therapist;
+        therapistInput.dataset.autofilledValue = therapist;
+      } else if (wasAutofilled) {
+        therapistInput.value = "";
+        delete therapistInput.dataset.autofilledValue;
+      }
+    }
+  }
+
+  closeAllLocationDropdowns(null);
+  if (clinicInput instanceof HTMLInputElement) {
+    clinicInput.focus();
   }
 }
 
 document.addEventListener("click", (event) => {
   const target = event.target;
   if (!(target instanceof Element)) {
+    return;
+  }
+
+  const option = target.closest("[data-pt-location-option]");
+  if (option) {
+    selectPtLocationOption(option);
     return;
   }
 
@@ -297,6 +346,20 @@ document.addEventListener("focusin", (event) => {
   }
 });
 
+document.addEventListener("focusout", (event) => {
+  const target = event.target;
+  if (!(target instanceof Element)) {
+    return;
+  }
+  const wrapper = target.closest("[data-pt-location-wrapper]");
+  if (!wrapper) {
+    return;
+  }
+  if (!(event.relatedTarget instanceof Node) || !wrapper.contains(event.relatedTarget)) {
+    closeLocationDropdown(wrapper);
+  }
+});
+
 document.addEventListener("input", (event) => {
   const target = event.target;
   if (!(target instanceof HTMLInputElement)) {
@@ -305,6 +368,11 @@ document.addEventListener("input", (event) => {
 
   if (target.matches("[data-pt-location-input]")) {
     filterLocationDropdown(target);
+    return;
+  }
+
+  if (target.matches("[data-pt-therapist-input]")) {
+    delete target.dataset.autofilledValue;
     return;
   }
 
@@ -332,25 +400,10 @@ document.addEventListener("mousedown", (event) => {
   if (!(target instanceof Element)) {
     return;
   }
-  const option = target.closest("[data-pt-location-option]");
-  if (!option) {
-    return;
+  if (target.closest("[data-pt-location-option]")) {
+    // Prevent premature blur/focusout before the button's click event fires.
+    event.preventDefault();
   }
-  // Prevent blur before filling inputs.
-  event.preventDefault();
-  const wrapper = option.closest("[data-pt-location-wrapper]");
-  const clinicInput = wrapper?.querySelector("[data-pt-location-input]");
-  const form = option.closest("form") || document.getElementById("new-pt-form");
-  const therapistInput = form?.querySelector("[data-pt-therapist-input]");
-
-  if (clinicInput instanceof HTMLInputElement) {
-    clinicInput.value = option.getAttribute("data-clinic") || "";
-  }
-  const therapist = option.getAttribute("data-therapist") || "";
-  if (therapistInput instanceof HTMLInputElement && therapist !== "") {
-    therapistInput.value = therapist;
-  }
-  closeAllLocationDropdowns(null);
 });
 
 document.addEventListener("keydown", (event) => {

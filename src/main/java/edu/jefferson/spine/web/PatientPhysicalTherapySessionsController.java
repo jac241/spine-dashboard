@@ -203,6 +203,7 @@ public class PatientPhysicalTherapySessionsController {
                 return null;
             }
             model.addAttribute("loadError", true);
+            model.addAttribute("toastMessageKey", "patient.pt.toast.created");
             return "patient/physicalTherapy/fragment";
         }
     }
@@ -306,6 +307,7 @@ public class PatientPhysicalTherapySessionsController {
             return renderEditFormValidationError(sessionId, form, bindingResult, minDate, maxDate, response, model);
         } catch (FhirDataUnavailableException ex) {
             model.addAttribute("loadError", true);
+            model.addAttribute("toastMessageKey", "patient.pt.toast.updated");
             return "patient/physicalTherapy/fragment";
         }
     }
@@ -349,6 +351,7 @@ public class PatientPhysicalTherapySessionsController {
             return "patient/physicalTherapy/fragment";
         } catch (FhirDataUnavailableException ex) {
             model.addAttribute("loadError", true);
+            model.addAttribute("toastMessageKey", "patient.pt.toast.deleted");
             return "patient/physicalTherapy/fragment";
         }
     }

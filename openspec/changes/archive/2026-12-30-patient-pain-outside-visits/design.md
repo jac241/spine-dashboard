@@ -82,7 +82,7 @@ CREATE INDEX idx_pain_management_manual_visits_patient_date
 - On Epic FHIR outage (`FhirDataUnavailableException`), both `#pain-visits` and `#pain-management-summary` fail closed to the calm `Try Again` banner rather than showing manual-only visits as the complete schedule.
 
 ### 6. Clinical Safety, Non-PHI Auditing & Unseeded Demo Mode
-- `AuditService` (`REQUIRES_NEW`) allowlist adds `visitId`, derived `visitTiming` (`UPCOMING` or `PAST`), and `visitSource`; never logs `clinicName`, `specialistName`, or `notes`.
+- `AuditService` allowlist adds `visitId`, derived `visitTiming` (`UPCOMING` or `PAST`), and `visitSource`; never logs `clinicName`, `specialistName`, or `notes`. Local create/update/delete mutations run inside a short `TransactionTemplate` (with `PESSIMISTIC_WRITE` row locks on update/delete) calling `AuditService.recordInCurrentTransaction` (`Propagation.REQUIRED`) so the row mutation and audit event commit atomically while outbound FHIR reads remain outside the transaction (`AuditService.record` remains `REQUIRES_NEW` for security/failure events).
 - Demo Mode startup leaves `pain_management_manual_visits` unseeded while persisting live mutations during demo sessions.
 
 ## Risks / Trade-offs

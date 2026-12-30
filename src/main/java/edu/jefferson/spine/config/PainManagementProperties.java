@@ -29,6 +29,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *     classify active {@code community}/{@code discharge} FHIR {@code MedicationRequest} records as
  *     spine pain medications including Schedule II opioids (never used to auto-compute
  *     anticoagulant holds)
+ * @param suggestedClinics configurable static default clinics shown as {@code Suggested} fallback
+ *     entries in client-side outside pain visit autocomplete (empty list disables static defaults)
  */
 @ConfigurationProperties(prefix = "spine.outpatient.pain")
 public record PainManagementProperties(
@@ -36,17 +38,29 @@ public record PainManagementProperties(
         @DefaultValue("18005333669") String schedulingPhoneHref,
         @DefaultValue Classification classification,
         @DefaultValue Procedures procedures,
-        @DefaultValue Medications medications) {
+        @DefaultValue Medications medications,
+
+        @DefaultValue({
+            "Rothman Orthopaedics — Pain Management",
+            "Penn Pain Medicine — Tuttleman",
+            "Jefferson Pain Center — Center City"
+        })
+        List<String> suggestedClinics) {
 
     public static final String DEFAULT_SCHEDULING_PHONE = "1-800-JEFF-NOW";
     public static final String DEFAULT_SCHEDULING_PHONE_HREF = "18005333669";
+    public static final List<String> DEFAULT_SUGGESTED_CLINICS = List.of(
+            "Rothman Orthopaedics — Pain Management",
+            "Penn Pain Medicine — Tuttleman",
+            "Jefferson Pain Center — Center City");
 
     /**
      * Compact constructor normalizing blank strings and null nested records to defaults.
      *
      * <p><strong>Preconditions:</strong> Blank values for {@code schedulingPhone} or
      * {@code schedulingPhoneHref} fall back to {@value #DEFAULT_SCHEDULING_PHONE} and
-     * {@value #DEFAULT_SCHEDULING_PHONE_HREF} respectively.
+     * {@value #DEFAULT_SCHEDULING_PHONE_HREF} respectively. An empty {@code suggestedClinics} list
+     * is preserved as empty so deployments can opt out of static defaults via environment variable.
      */
     @ConstructorBinding
     public PainManagementProperties {
@@ -55,22 +69,29 @@ public record PainManagementProperties(
         classification = classification == null ? Classification.defaults() : classification;
         procedures = procedures == null ? Procedures.defaults() : procedures;
         medications = medications == null ? Medications.defaults() : medications;
+        suggestedClinics = normalize(suggestedClinics);
     }
 
     /**
-     * Convenience constructor defaulting {@code procedures} to {@link Procedures#defaults()} and
-     * {@code medications} to {@link Medications#defaults()}.
+     * Convenience constructor defaulting {@code procedures}, {@code medications}, and
+     * {@code suggestedClinics}.
      *
      * @param schedulingPhone human-readable scheduling phone label fallback
      * @param schedulingPhoneHref dialable {@code tel:} digits matching {@code schedulingPhone}
      * @param classification visit and referral classification rules
      */
     public PainManagementProperties(String schedulingPhone, String schedulingPhoneHref, Classification classification) {
-        this(schedulingPhone, schedulingPhoneHref, classification, Procedures.defaults(), Medications.defaults());
+        this(
+                schedulingPhone,
+                schedulingPhoneHref,
+                classification,
+                Procedures.defaults(),
+                Medications.defaults(),
+                DEFAULT_SUGGESTED_CLINICS);
     }
 
     /**
-     * Convenience constructor defaulting {@code medications} to {@link Medications#defaults()}.
+     * Convenience constructor defaulting {@code medications} and {@code suggestedClinics}.
      *
      * @param schedulingPhone human-readable scheduling phone label fallback
      * @param schedulingPhoneHref dialable {@code tel:} digits matching {@code schedulingPhone}
@@ -79,7 +100,32 @@ public record PainManagementProperties(
      */
     public PainManagementProperties(
             String schedulingPhone, String schedulingPhoneHref, Classification classification, Procedures procedures) {
-        this(schedulingPhone, schedulingPhoneHref, classification, procedures, Medications.defaults());
+        this(
+                schedulingPhone,
+                schedulingPhoneHref,
+                classification,
+                procedures,
+                Medications.defaults(),
+                DEFAULT_SUGGESTED_CLINICS);
+    }
+
+    /**
+     * Convenience constructor defaulting {@code suggestedClinics} to
+     * {@link #DEFAULT_SUGGESTED_CLINICS}.
+     *
+     * @param schedulingPhone human-readable scheduling phone label fallback
+     * @param schedulingPhoneHref dialable {@code tel:} digits matching {@code schedulingPhone}
+     * @param classification visit and referral classification rules
+     * @param procedures spine pain procedure classification rules
+     * @param medications spine pain medication classification rules
+     */
+    public PainManagementProperties(
+            String schedulingPhone,
+            String schedulingPhoneHref,
+            Classification classification,
+            Procedures procedures,
+            Medications medications) {
+        this(schedulingPhone, schedulingPhoneHref, classification, procedures, medications, DEFAULT_SUGGESTED_CLINICS);
     }
 
     public static PainManagementProperties defaults() {
@@ -88,7 +134,8 @@ public record PainManagementProperties(
                 DEFAULT_SCHEDULING_PHONE_HREF,
                 Classification.defaults(),
                 Procedures.defaults(),
-                Medications.defaults());
+                Medications.defaults(),
+                DEFAULT_SUGGESTED_CLINICS);
     }
 
     /**

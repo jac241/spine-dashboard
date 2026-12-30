@@ -27,12 +27,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Orchestrates concurrent Physical Therapy FHIR R4 reads merged with local PostgreSQL persistence
@@ -64,9 +67,37 @@ public class PhysicalTherapyService {
     private final PhysicalTherapyManualSessionRepository manualSessionRepository;
     private final PhysicalTherapyEpicSessionRatingRepository epicSessionRatingRepository;
     private final AuditService auditService;
+    private final @Nullable TransactionTemplate transactionTemplate;
 
     /**
-     * Creates the Physical Therapy orchestration service.
+     * Primary Spring DI constructor wiring Physical Therapy FHIR reads, local PostgreSQL
+     * persistence, atomic mutation auditing, and short-transaction execution.
+     */
+    @Autowired
+    public PhysicalTherapyService(
+            FhirAppointmentLoader appointmentLoader,
+            PhysicalTherapyVisitClassifier classifier,
+            PhysicalTherapyProperties physicalTherapyProperties,
+            OutpatientProperties outpatientProperties,
+            Clock clock,
+            PhysicalTherapyManualSessionRepository manualSessionRepository,
+            PhysicalTherapyEpicSessionRatingRepository epicSessionRatingRepository,
+            AuditService auditService,
+            TransactionTemplate transactionTemplate) {
+        this.appointmentLoader = appointmentLoader;
+        this.classifier = classifier;
+        this.physicalTherapyProperties = physicalTherapyProperties;
+        this.outpatientProperties = outpatientProperties;
+        this.clock = clock;
+        this.manualSessionRepository = manualSessionRepository;
+        this.epicSessionRatingRepository = epicSessionRatingRepository;
+        this.auditService = auditService;
+        this.transactionTemplate = transactionTemplate;
+    }
+
+    /**
+     * Compatibility constructor for unit and integration tests constructing
+     * {@link PhysicalTherapyService} without a Spring {@link TransactionTemplate}.
      *
      * @param appointmentLoader shared concurrent FHIR R4 appointment batch loader
      * @param classifier configurable outpatient Physical Therapy classifier with higher-precedence
@@ -79,7 +110,7 @@ public class PhysicalTherapyService {
      *     {@code physical_therapy_manual_sessions}
      * @param epicSessionRatingRepository local PostgreSQL repository for
      *     {@code physical_therapy_epic_session_ratings}
-     * @param auditService append-only non-PHI audit service ({@code REQUIRES_NEW})
+     * @param auditService append-only non-PHI audit service
      */
     public PhysicalTherapyService(
             FhirAppointmentLoader appointmentLoader,
@@ -98,6 +129,7 @@ public class PhysicalTherapyService {
         this.manualSessionRepository = manualSessionRepository;
         this.epicSessionRatingRepository = epicSessionRatingRepository;
         this.auditService = auditService;
+        this.transactionTemplate = null;
     }
 
     /**
@@ -435,24 +467,26 @@ public class PhysicalTherapyService {
             PhysicalTherapyManualSessionInput input,
             PhysicalTherapyAuditActor actor) {
         PhysicalTherapyManualSessionInput normalizedInput = validateAndNormalizeManualSessionInput(input);
-        PhysicalTherapyManualSessionEntity manualSession =
-                manualSessionRepository.saveAndFlush(new PhysicalTherapyManualSessionEntity(
-                        patientUuid,
-                        normalizedInput.visitDate(),
-                        normalizedInput.modality(),
-                        normalizedInput.clinicName(),
-                        normalizedInput.therapistName(),
-                        normalizedInput.reliefRating()));
+        executeInWriteTransactionWithoutResult(() -> {
+            PhysicalTherapyManualSessionEntity manualSession =
+                    manualSessionRepository.saveAndFlush(new PhysicalTherapyManualSessionEntity(
+                            patientUuid,
+                            normalizedInput.visitDate(),
+                            normalizedInput.modality(),
+                            normalizedInput.clinicName(),
+                            normalizedInput.therapistName(),
+                            normalizedInput.reliefRating()));
 
-        recordAudit(
-                AuditEventType.PHYSICAL_THERAPY_SESSION_LOGGED,
-                patientUuid,
-                actor,
-                Map.of(
-                        "sessionId", manualSession.getId().toString(),
-                        "reliefOutcome",
-                                normalizedInput.reliefRating().outcome().name(),
-                        "sessionSource", PhysicalTherapySessionSource.MANUAL.name()));
+            recordAuditInTransaction(
+                    AuditEventType.PHYSICAL_THERAPY_SESSION_LOGGED,
+                    patientUuid,
+                    actor,
+                    Map.of(
+                            "sessionId", manualSession.getId().toString(),
+                            "reliefOutcome",
+                                    normalizedInput.reliefRating().outcome().name(),
+                            "sessionSource", PhysicalTherapySessionSource.MANUAL.name()));
+        });
 
         return loadSessions(patientUuid, fhirPatientId, callContext);
     }
@@ -509,20 +543,25 @@ public class PhysicalTherapyService {
             UUID sessionId,
             PhysicalTherapyManualSessionInput input,
             PhysicalTherapyAuditActor actor) {
-        PhysicalTherapyManualSessionEntity manualSession = loadManualSessionForEdit(patientUuid, sessionId);
-        PhysicalTherapyManualSessionInput normalizedInput = validateAndNormalizeManualSessionInput(input);
-        manualSession.update(normalizedInput);
-        manualSessionRepository.saveAndFlush(manualSession);
+        executeInWriteTransactionWithoutResult(() -> {
+            PhysicalTherapyManualSessionEntity manualSession = manualSessionRepository
+                    .findLockedByIdAndPatientId(sessionId, patientUuid)
+                    .orElseThrow(() ->
+                            new PhysicalTherapySessionNotFoundException("Manual Physical Therapy session not found"));
+            PhysicalTherapyManualSessionInput normalizedInput = validateAndNormalizeManualSessionInput(input);
+            manualSession.update(normalizedInput);
+            manualSessionRepository.saveAndFlush(manualSession);
 
-        recordAudit(
-                AuditEventType.PHYSICAL_THERAPY_SESSION_UPDATED,
-                patientUuid,
-                actor,
-                Map.of(
-                        "sessionId", manualSession.getId().toString(),
-                        "reliefOutcome",
-                                normalizedInput.reliefRating().outcome().name(),
-                        "sessionSource", PhysicalTherapySessionSource.MANUAL.name()));
+            recordAuditInTransaction(
+                    AuditEventType.PHYSICAL_THERAPY_SESSION_UPDATED,
+                    patientUuid,
+                    actor,
+                    Map.of(
+                            "sessionId", manualSession.getId().toString(),
+                            "reliefOutcome",
+                                    normalizedInput.reliefRating().outcome().name(),
+                            "sessionSource", PhysicalTherapySessionSource.MANUAL.name()));
+        });
 
         return loadSessions(patientUuid, fhirPatientId, callContext);
     }
@@ -557,17 +596,22 @@ public class PhysicalTherapyService {
             FhirCallContext callContext,
             UUID sessionId,
             PhysicalTherapyAuditActor actor) {
-        PhysicalTherapyManualSessionEntity manualSession = loadManualSessionForEdit(patientUuid, sessionId);
-        manualSessionRepository.delete(manualSession);
-        manualSessionRepository.flush();
+        executeInWriteTransactionWithoutResult(() -> {
+            PhysicalTherapyManualSessionEntity manualSession = manualSessionRepository
+                    .findLockedByIdAndPatientId(sessionId, patientUuid)
+                    .orElseThrow(() ->
+                            new PhysicalTherapySessionNotFoundException("Manual Physical Therapy session not found"));
+            manualSessionRepository.delete(manualSession);
+            manualSessionRepository.flush();
 
-        recordAudit(
-                AuditEventType.PHYSICAL_THERAPY_SESSION_DELETED,
-                patientUuid,
-                actor,
-                Map.of(
-                        "sessionId", manualSession.getId().toString(),
-                        "sessionSource", PhysicalTherapySessionSource.MANUAL.name()));
+            recordAuditInTransaction(
+                    AuditEventType.PHYSICAL_THERAPY_SESSION_DELETED,
+                    patientUuid,
+                    actor,
+                    Map.of(
+                            "sessionId", manualSession.getId().toString(),
+                            "sessionSource", PhysicalTherapySessionSource.MANUAL.name()));
+        });
 
         return loadSessions(patientUuid, fhirPatientId, callContext);
     }
@@ -599,7 +643,9 @@ public class PhysicalTherapyService {
             UUID sessionId,
             PhysicalTherapyReliefRating rating,
             PhysicalTherapyAuditActor actor) {
-        PhysicalTherapyManualSessionEntity manualSession = loadManualSessionForEdit(patientUuid, sessionId);
+        // Verify ownership before calling FHIR, then re-lock inside a short DB transaction after
+        // FHIR completes so a concurrent delete during the FHIR round-trip is never resurrected.
+        loadManualSessionForEdit(patientUuid, sessionId);
         LookbackWindow window = currentLookbackWindow();
 
         // Read Epic completed appointments first so upstream FHIR outages fail cleanly before mutating.
@@ -607,17 +653,24 @@ public class PhysicalTherapyService {
                 loadClassifiedCompletedAppointmentsWithPractitioners(
                         fhirPatientId, callContext, window.lookbackStartDate());
 
-        manualSession.updateRelief(rating);
-        PhysicalTherapyManualSessionEntity savedSession = manualSessionRepository.saveAndFlush(manualSession);
+        PhysicalTherapyManualSessionEntity savedSession = executeInWriteTransaction(() -> {
+            PhysicalTherapyManualSessionEntity lockedSession = manualSessionRepository
+                    .findLockedByIdAndPatientId(sessionId, patientUuid)
+                    .orElseThrow(() ->
+                            new PhysicalTherapySessionNotFoundException("Manual Physical Therapy session not found"));
+            lockedSession.updateRelief(rating);
+            PhysicalTherapyManualSessionEntity updated = manualSessionRepository.saveAndFlush(lockedSession);
 
-        recordAudit(
-                AuditEventType.PHYSICAL_THERAPY_RELIEF_RATED,
-                patientUuid,
-                actor,
-                Map.of(
-                        "sessionId", savedSession.getId().toString(),
-                        "reliefOutcome", rating.outcome().name(),
-                        "sessionSource", PhysicalTherapySessionSource.MANUAL.name()));
+            recordAuditInTransaction(
+                    AuditEventType.PHYSICAL_THERAPY_RELIEF_RATED,
+                    patientUuid,
+                    actor,
+                    Map.of(
+                            "sessionId", updated.getId().toString(),
+                            "reliefOutcome", rating.outcome().name(),
+                            "sessionSource", PhysicalTherapySessionSource.MANUAL.name()));
+            return updated;
+        });
 
         List<MergedCompletedPhysicalTherapySession> mergedCompletedSessions =
                 loadMergedCompletedPhysicalTherapySessions(
@@ -692,23 +745,26 @@ public class PhysicalTherapyService {
             throw new PhysicalTherapySessionNotFoundException("Epic appointment excluded from Physical Therapy");
         }
 
-        PhysicalTherapyEpicSessionRatingEntity ratingEntity = epicSessionRatingRepository
-                .findByPatientIdAndFhirAppointmentId(patientUuid, fhirAppointmentId)
-                .map(existing -> {
-                    existing.updateRelief(rating);
-                    return existing;
-                })
-                .orElseGet(() -> new PhysicalTherapyEpicSessionRatingEntity(patientUuid, fhirAppointmentId, rating));
-        epicSessionRatingRepository.saveAndFlush(ratingEntity);
+        executeInWriteTransactionWithoutResult(() -> {
+            PhysicalTherapyEpicSessionRatingEntity ratingEntity = epicSessionRatingRepository
+                    .findLockedByPatientIdAndFhirAppointmentId(patientUuid, fhirAppointmentId)
+                    .map(existing -> {
+                        existing.updateRelief(rating);
+                        return existing;
+                    })
+                    .orElseGet(
+                            () -> new PhysicalTherapyEpicSessionRatingEntity(patientUuid, fhirAppointmentId, rating));
+            epicSessionRatingRepository.saveAndFlush(ratingEntity);
 
-        recordAudit(
-                AuditEventType.PHYSICAL_THERAPY_RELIEF_RATED,
-                patientUuid,
-                actor,
-                Map.of(
-                        "fhirAppointmentId", fhirAppointmentId,
-                        "reliefOutcome", rating.outcome().name(),
-                        "sessionSource", PhysicalTherapySessionSource.EPIC.name()));
+            recordAuditInTransaction(
+                    AuditEventType.PHYSICAL_THERAPY_RELIEF_RATED,
+                    patientUuid,
+                    actor,
+                    Map.of(
+                            "fhirAppointmentId", fhirAppointmentId,
+                            "reliefOutcome", rating.outcome().name(),
+                            "sessionSource", PhysicalTherapySessionSource.EPIC.name()));
+        });
 
         List<MergedCompletedPhysicalTherapySession> mergedCompletedSessions =
                 loadMergedCompletedPhysicalTherapySessions(
@@ -741,9 +797,28 @@ public class PhysicalTherapyService {
                 evaluatedAt, clinicZone, clinicToday, clinicToday.minusDays(physicalTherapyProperties.lookbackDays()));
     }
 
-    private void recordAudit(
+    private void executeInWriteTransactionWithoutResult(Runnable action) {
+        if (transactionTemplate == null) {
+            action.run();
+            return;
+        }
+        transactionTemplate.executeWithoutResult(status -> action.run());
+    }
+
+    private <T> T executeInWriteTransaction(Supplier<T> action) {
+        if (transactionTemplate == null) {
+            return action.get();
+        }
+        T result = transactionTemplate.execute(status -> action.get());
+        if (result == null) {
+            throw new IllegalStateException("Write transaction returned null");
+        }
+        return result;
+    }
+
+    private void recordAuditInTransaction(
             AuditEventType eventType, UUID patientUuid, PhysicalTherapyAuditActor actor, Map<String, Object> details) {
-        auditService.record(
+        auditService.recordInCurrentTransaction(
                 eventType,
                 actor.issuer(),
                 actor.subject(),

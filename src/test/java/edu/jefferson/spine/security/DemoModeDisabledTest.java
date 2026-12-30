@@ -2,6 +2,7 @@ package edu.jefferson.spine.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 
@@ -16,14 +17,19 @@ import edu.jefferson.spine.identity.PatientIdentityService;
 import edu.jefferson.spine.identity.PatientRepository;
 import edu.jefferson.spine.identity.SpineUserPrincipal;
 import edu.jefferson.spine.outpatient.OutpatientCareService;
+import edu.jefferson.spine.painmanagement.PainManagementManualVisitEntity;
+import edu.jefferson.spine.painmanagement.PainManagementManualVisitRepository;
 import edu.jefferson.spine.support.AbstractWebIntegrationTest;
 import edu.jefferson.spine.support.JsoupAssertions;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Map;
 import java.util.UUID;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
@@ -57,6 +63,9 @@ class DemoModeDisabledTest extends AbstractWebIntegrationTest {
 
     @Autowired
     private OutpatientCareService outpatientCareService;
+
+    @Autowired
+    private PainManagementManualVisitRepository painManualVisitRepository;
 
     @Test
     void disablesDemoSeederEndpointsLoginLinkAndDemoRoutingWhileKeepingEpicActive() throws Exception {
@@ -135,5 +144,36 @@ class DemoModeDisabledTest extends AbstractWebIntegrationTest {
                         DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID, FhirCallContext.demo()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("spine.demo.enabled=false");
+
+        // Surviving demo session principal is rejected BEFORE reading edit forms or writing manual visits
+        LocalDate clinicToday = LocalDate.now(ZoneId.of("America/New_York"));
+        PainManagementManualVisitEntity existingVisit =
+                painManualVisitRepository.saveAndFlush(new PainManagementManualVisitEntity(
+                        entity.getId(), clinicToday.plusDays(2), null, "Existing Clinic", null, null));
+        SpineUserPrincipal survivingDemo = SpineUserPrincipal.forMockPersona(
+                entity.getId(), fhirId, "demo-patient", SpineUserPrincipal.ROLE_PATIENT, "Elena Vance");
+        var survivingDemoAuth =
+                UsernamePasswordAuthenticationToken.authenticated(survivingDemo, null, survivingDemo.getAuthorities());
+
+        assertThat(mockMvc.get()
+                        .uri("/patient/pain-management/visits/{id}/edit", existingVisit.getId())
+                        .header("HX-Request", "true")
+                        .with(authentication(survivingDemoAuth)))
+                .hasStatus(401)
+                .headers()
+                .hasValue("HX-Redirect", "/login?error=session_expired");
+        assertThat(mockMvc.post()
+                        .uri("/patient/pain-management/visits")
+                        .header("HX-Request", "true")
+                        .with(authentication(survivingDemoAuth))
+                        .with(csrf())
+                        .param("visitDate", clinicToday.plusDays(3).toString())
+                        .param("clinicName", "Must Not Persist"))
+                .hasStatus(401)
+                .headers()
+                .hasValue("HX-Redirect", "/login?error=session_expired");
+        assertThat(painManualVisitRepository.findByPatientIdOrderByVisitDateDescCreatedAtDesc(entity.getId()))
+                .extracting(PainManagementManualVisitEntity::getClinicName)
+                .containsExactly("Existing Clinic");
     }
 }

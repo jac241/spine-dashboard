@@ -6,6 +6,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -28,6 +29,7 @@ public class ClinicalDisplayFormatter {
     private static final DateTimeFormatter VISIT_DATE_TIME_FORMAT =
             DateTimeFormatter.ofPattern("MMM d · h:mm a z", Locale.US);
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US);
+    private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("h:mm a", Locale.US);
 
     private final ZoneId clinicZone;
     private final MyChartProperties myChartProperties;
@@ -83,6 +85,19 @@ public class ClinicalDisplayFormatter {
      */
     public String formatDate(LocalDate date) {
         return DATE_FORMAT.format(date);
+    }
+
+    /**
+     * Formats a clinic-local calendar date with an optional clock time (e.g.,
+     * {@code Dec 18, 2026 · 10:30 AM} when timed, or {@code Dec 18, 2026} when timeless).
+     *
+     * @param date clinic-local date to format
+     * @param time optional clinic-local time, or {@code null} to omit time cleanly
+     * @return formatted date or date-and-time string
+     */
+    public String formatDateWithOptionalTime(LocalDate date, @Nullable LocalTime time) {
+        String formattedDate = DATE_FORMAT.format(date);
+        return time != null ? formattedDate + " · " + TIME_FORMAT.format(time) : formattedDate;
     }
 
     /**

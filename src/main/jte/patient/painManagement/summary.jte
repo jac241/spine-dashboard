@@ -47,14 +47,19 @@
 
         @if(summary.status() == PainVisitStatus.VISIT_SCHEDULED)
             <div class="p-2.5 rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-0.5">
-                <span class="font-label text-label-sm text-light-on-surface-variant">${page.i18n().lookup("patient.pain.summary.next_label")}</span>
+                <div class="flex items-center gap-2">
+                    <span class="font-label text-label-sm text-light-on-surface-variant">${page.i18n().lookup("patient.pain.summary.next_label")}</span>
+                    @if(summary.nextVisitOutsideLog())
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm shrink-0" data-pain-summary-outside-badge>${page.i18n().lookup("patient.pain.source.outside")}</span>
+                    @endif
+                </div>
                 @if(summary.nextVisitFormatted() != null)
                     <span class="font-label text-label-md tabular-nums text-light-secondary">${summary.nextVisitFormatted()}</span>
                 @endif
-                @if(summary.nextClinicianName() != null)
+                @if(summary.nextClinicianName() != null && !summary.nextClinicianName().isBlank())
                     <span class="font-body text-body-md text-light-on-surface">${summary.nextClinicianName()}</span>
                 @endif
-                @if(summary.nextClinicName() != null)
+                @if(summary.nextClinicName() != null && !summary.nextClinicName().isBlank())
                     <span class="font-body text-body-md text-light-on-surface-variant truncate">${summary.nextClinicName()}</span>
                 @endif
             </div>
@@ -89,7 +94,7 @@
         @endif
 
         <footer class="pt-2 border-t border-light-outline-variant flex items-center justify-between gap-2">
-            <span class="font-label text-label-sm text-light-on-surface-variant">${page.i18n().lookup("patient.pain.summary.sync_note")}</span>
+            <span class="font-label text-label-sm text-light-on-surface-variant" data-pain-summary-sync-note>${summary.hasOutsideVisits() ? page.i18n().lookup("patient.pain.summary.sync_note_outside") : page.i18n().lookup("patient.pain.summary.sync_note")}</span>
             <a
                 href="/patient/pain-management"
                 data-pain-details-link

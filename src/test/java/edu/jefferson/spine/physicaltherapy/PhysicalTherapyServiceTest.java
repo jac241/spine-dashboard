@@ -370,7 +370,7 @@ class PhysicalTherapyServiceTest {
 
         ArgumentCaptor<Map<String, Object>> detailsCaptor = ArgumentCaptor.forClass(Map.class);
         verify(auditService)
-                .record(
+                .recordInCurrentTransaction(
                         eq(AuditEventType.PHYSICAL_THERAPY_SESSION_LOGGED),
                         eq(ACTOR.issuer()),
                         eq(ACTOR.subject()),
@@ -385,7 +385,7 @@ class PhysicalTherapyServiceTest {
 
         // Unowned edit/delete throws PhysicalTherapySessionNotFoundException
         UUID missingId = UUID.randomUUID();
-        when(manualRepo.findByIdAndPatientId(missingId, PATIENT_UUID)).thenReturn(Optional.empty());
+        when(manualRepo.findLockedByIdAndPatientId(missingId, PATIENT_UUID)).thenReturn(Optional.empty());
         assertThatThrownBy(() ->
                         service.deleteManualSession(PATIENT_UUID, "pat-1", FhirCallContext.demo(), missingId, ACTOR))
                 .isInstanceOf(PhysicalTherapySessionNotFoundException.class);
@@ -398,11 +398,11 @@ class PhysicalTherapyServiceTest {
                 "Ivy Rehab",
                 null,
                 PhysicalTherapyReliefRating.of(PhysicalTherapyReliefOutcome.NO_CHANGE, 0));
-        when(manualRepo.findByIdAndPatientId(owned.getId(), PATIENT_UUID)).thenReturn(Optional.of(owned));
+        when(manualRepo.findLockedByIdAndPatientId(owned.getId(), PATIENT_UUID)).thenReturn(Optional.of(owned));
         service.deleteManualSession(PATIENT_UUID, "pat-1", FhirCallContext.demo(), owned.getId(), ACTOR);
         verify(manualRepo).delete(owned);
         verify(auditService)
-                .record(
+                .recordInCurrentTransaction(
                         eq(AuditEventType.PHYSICAL_THERAPY_SESSION_DELETED),
                         any(),
                         eq(ACTOR.subject()),
@@ -434,7 +434,7 @@ class PhysicalTherapyServiceTest {
         AuditService auditService = mock(AuditService.class);
         when(manualRepo.findByPatientIdAndVisitDateGreaterThanEqualOrderByVisitDateDescCreatedAtDesc(any(), any()))
                 .thenReturn(List.of());
-        when(epicRatingRepo.findByPatientIdAndFhirAppointmentId(PATIENT_UUID, "pt-fulfilled-1"))
+        when(epicRatingRepo.findLockedByPatientIdAndFhirAppointmentId(PATIENT_UUID, "pt-fulfilled-1"))
                 .thenReturn(Optional.empty());
         when(epicRatingRepo.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
         when(epicRatingRepo.findByPatientId(PATIENT_UUID))
@@ -502,7 +502,7 @@ class PhysicalTherapyServiceTest {
                 .isEqualTo(PhysicalTherapyReliefRating.of(PhysicalTherapyReliefOutcome.IMPROVED, 55));
         verify(epicRatingRepo).saveAndFlush(any(PhysicalTherapyEpicSessionRatingEntity.class));
         verify(auditService)
-                .record(
+                .recordInCurrentTransaction(
                         eq(AuditEventType.PHYSICAL_THERAPY_RELIEF_RATED),
                         any(),
                         eq(ACTOR.subject()),

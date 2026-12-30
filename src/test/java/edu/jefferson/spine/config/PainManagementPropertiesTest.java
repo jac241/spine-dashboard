@@ -193,6 +193,11 @@ class PainManagementPropertiesTest {
                             "Lisinopril",
                             "Metformin",
                             "Cetirizine");
+            assertThat(props.suggestedClinics())
+                    .containsExactly(
+                            "Rothman Orthopaedics — Pain Management",
+                            "Penn Pain Medicine — Tuttleman",
+                            "Jefferson Pain Center — Center City");
         });
     }
 
@@ -207,7 +212,8 @@ class PainManagementPropertiesTest {
                         "spine.outpatient.pain.procedures.keywords=Epidural, Nerve Block",
                         "spine.outpatient.pain.procedures.exclusions=Colonoscopy, ECG",
                         "spine.outpatient.pain.medications.keywords=Gabapentin, Meloxicam",
-                        "spine.outpatient.pain.medications.exclusions=Aspirin, Apixaban")
+                        "spine.outpatient.pain.medications.exclusions=Aspirin, Apixaban",
+                        "spine.outpatient.pain.suggested-clinics=Custom Clinic A, Custom Clinic B")
                 .run(context -> {
                     PainManagementProperties props = context.getBean(PainManagementProperties.class);
                     assertThat(props.schedulingPhone()).isEqualTo("215-555-0188");
@@ -218,6 +224,14 @@ class PainManagementPropertiesTest {
                     assertThat(props.procedures().exclusions()).containsExactly("Colonoscopy", "ECG");
                     assertThat(props.medications().keywords()).containsExactly("Gabapentin", "Meloxicam");
                     assertThat(props.medications().exclusions()).containsExactly("Aspirin", "Apixaban");
+                    assertThat(props.suggestedClinics()).containsExactly("Custom Clinic A", "Custom Clinic B");
+                });
+
+        contextRunner
+                .withPropertyValues("spine.outpatient.pain.suggested-clinics=")
+                .run(context -> {
+                    PainManagementProperties props = context.getBean(PainManagementProperties.class);
+                    assertThat(props.suggestedClinics()).isEmpty();
                 });
 
         PainManagementProperties normalized = new PainManagementProperties(
@@ -234,7 +248,8 @@ class PainManagementPropertiesTest {
                         List.of("PAT", " "),
                         List.of()),
                 new PainManagementProperties.Procedures(List.of("  RFA  ", " "), List.of("  ECG ", "")),
-                new PainManagementProperties.Medications(List.of("  Mobic  ", " "), List.of("  Aspirin ", "")));
+                new PainManagementProperties.Medications(List.of("  Mobic  ", " "), List.of("  Aspirin ", "")),
+                List.of("  Rothman Pain  ", " "));
         assertThat(normalized.schedulingPhone()).isEqualTo("1-800-JEFF-NOW");
         assertThat(normalized.schedulingPhoneHref()).isEqualTo("18005333669");
         assertThat(normalized.classification().departmentNames()).containsExactly("Pain Center");
@@ -243,11 +258,13 @@ class PainManagementPropertiesTest {
         assertThat(normalized.procedures().exclusions()).containsExactly("ECG");
         assertThat(normalized.medications().keywords()).containsExactly("Mobic");
         assertThat(normalized.medications().exclusions()).containsExactly("Aspirin");
+        assertThat(normalized.suggestedClinics()).containsExactly("Rothman Pain");
 
         PainManagementProperties threeArg = new PainManagementProperties(
                 "215-555-0199", "2155550199", PainManagementProperties.Classification.defaults());
         assertThat(threeArg.procedures()).isEqualTo(PainManagementProperties.Procedures.defaults());
         assertThat(threeArg.medications()).isEqualTo(PainManagementProperties.Medications.defaults());
+        assertThat(threeArg.suggestedClinics()).isEqualTo(PainManagementProperties.DEFAULT_SUGGESTED_CLINICS);
 
         PainManagementProperties fourArg = new PainManagementProperties(
                 "215-555-0199",
@@ -255,6 +272,15 @@ class PainManagementPropertiesTest {
                 PainManagementProperties.Classification.defaults(),
                 PainManagementProperties.Procedures.defaults());
         assertThat(fourArg.medications()).isEqualTo(PainManagementProperties.Medications.defaults());
+        assertThat(fourArg.suggestedClinics()).isEqualTo(PainManagementProperties.DEFAULT_SUGGESTED_CLINICS);
+
+        PainManagementProperties fiveArg = new PainManagementProperties(
+                "215-555-0199",
+                "2155550199",
+                PainManagementProperties.Classification.defaults(),
+                PainManagementProperties.Procedures.defaults(),
+                PainManagementProperties.Medications.defaults());
+        assertThat(fiveArg.suggestedClinics()).isEqualTo(PainManagementProperties.DEFAULT_SUGGESTED_CLINICS);
     }
 
     @Configuration

@@ -144,4 +144,99 @@ class AuditServiceTest extends AbstractWebIntegrationTest {
                     .doesNotContainKeys("clinicName", "therapistName", "notes");
         });
     }
+
+    @Test
+    void persistsAllowlistedPainVisitDetailsInRequiresNewAndDropsPhiKeys() {
+        UUID patientId = jdbcTemplate.queryForObject("""
+                INSERT INTO patients (id, fhir_patient_id, mrn_system, mrn_value, display_name, created_at, updated_at, created_by, updated_by)
+                VALUES (?, 'fhir-audit-pain', 'urn:oid:jefferson', 'MRN-AUD-PAIN', 'Elena Vance', now(), now(), 'system', 'system')
+                RETURNING id
+                """, UUID.class, UUID.randomUUID());
+        assertThat(patientId).isNotNull();
+        UUID visitId = UUID.randomUUID();
+
+        tx.executeWithoutResult(status -> {
+            auditService.record(
+                    AuditEventType.PAIN_MANAGEMENT_VISIT_LOGGED,
+                    "urn:spine:demo",
+                    "actor-proxy-pain",
+                    "Patient/fhir-audit-pain",
+                    SpineUserPrincipal.ROLE_PATIENT,
+                    patientId,
+                    "127.0.0.1",
+                    Map.of(
+                            "visitId", visitId.toString(),
+                            "visitTiming", "UPCOMING",
+                            "visitSource", "MANUAL",
+                            "clinicName", "MUST_BE_STRIPPED",
+                            "specialistName", "MUST_BE_STRIPPED",
+                            "notes", "MUST_BE_STRIPPED"));
+            status.setRollbackOnly();
+        });
+
+        assertThat(auditEventRepository.findAll()).singleElement().satisfies(event -> {
+            assertThat(event.getEventType()).isEqualTo(AuditEventType.PAIN_MANAGEMENT_VISIT_LOGGED);
+            assertThat(event.getPatientId()).isEqualTo(patientId);
+            assertThat(event.getActorSubject()).isEqualTo("actor-proxy-pain");
+            assertThat(event.getDetails())
+                    .containsEntry("visitId", visitId.toString())
+                    .containsEntry("visitTiming", "UPCOMING")
+                    .containsEntry("visitSource", "MANUAL")
+                    .doesNotContainKeys("clinicName", "specialistName", "notes");
+        });
+    }
+
+    @Test
+    void recordInCurrentTransactionRollsBackWithOuterTransactionAndCommitsWhenOuterCommits() {
+        UUID patientId = jdbcTemplate.queryForObject("""
+                INSERT INTO patients (id, fhir_patient_id, mrn_system, mrn_value, display_name, created_at, updated_at, created_by, updated_by)
+                VALUES (?, 'fhir-audit-req', 'urn:oid:jefferson', 'MRN-AUD-REQ', 'Elena Vance', now(), now(), 'system', 'system')
+                RETURNING id
+                """, UUID.class, UUID.randomUUID());
+        assertThat(patientId).isNotNull();
+        UUID rolledBackVisitId = UUID.randomUUID();
+        UUID committedVisitId = UUID.randomUUID();
+
+        tx.executeWithoutResult(status -> {
+            auditService.recordInCurrentTransaction(
+                    AuditEventType.PAIN_MANAGEMENT_VISIT_LOGGED,
+                    "urn:spine:demo",
+                    "actor-req",
+                    null,
+                    SpineUserPrincipal.ROLE_PATIENT,
+                    patientId,
+                    "127.0.0.1",
+                    Map.of(
+                            "visitId", rolledBackVisitId.toString(),
+                            "visitTiming", "UPCOMING",
+                            "visitSource", "MANUAL",
+                            "clinicName", "MUST_BE_STRIPPED"));
+            status.setRollbackOnly();
+        });
+        assertThat(auditEventRepository.findAll()).isEmpty();
+
+        tx.executeWithoutResult(status -> auditService.recordInCurrentTransaction(
+                AuditEventType.PAIN_MANAGEMENT_VISIT_UPDATED,
+                "urn:spine:demo",
+                "actor-req",
+                null,
+                SpineUserPrincipal.ROLE_PATIENT,
+                patientId,
+                "127.0.0.1",
+                Map.of(
+                        "visitId", committedVisitId.toString(),
+                        "visitTiming", "PAST",
+                        "visitSource", "MANUAL",
+                        "specialistName", "MUST_BE_STRIPPED",
+                        "notes", "MUST_BE_STRIPPED")));
+
+        assertThat(auditEventRepository.findAll()).singleElement().satisfies(event -> {
+            assertThat(event.getEventType()).isEqualTo(AuditEventType.PAIN_MANAGEMENT_VISIT_UPDATED);
+            assertThat(event.getDetails())
+                    .containsEntry("visitId", committedVisitId.toString())
+                    .containsEntry("visitTiming", "PAST")
+                    .containsEntry("visitSource", "MANUAL")
+                    .doesNotContainKeys("specialistName", "notes");
+        });
+    }
 }

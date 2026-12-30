@@ -6,13 +6,21 @@ import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 
+import edu.jefferson.spine.audit.AuditEventEntity;
+import edu.jefferson.spine.audit.AuditEventRepository;
+import edu.jefferson.spine.audit.AuditEventType;
 import edu.jefferson.spine.config.EpicOAuth2Config;
 import edu.jefferson.spine.config.SecurityConfig;
+import edu.jefferson.spine.fhir.DemoPersonaFixtures;
 import edu.jefferson.spine.identity.PatientEntity;
 import edu.jefferson.spine.identity.PatientRepository;
 import edu.jefferson.spine.identity.SpineUserPrincipal;
+import edu.jefferson.spine.painmanagement.PainManagementManualVisitEntity;
+import edu.jefferson.spine.painmanagement.PainManagementManualVisitRepository;
 import edu.jefferson.spine.support.AbstractWebIntegrationTest;
 import edu.jefferson.spine.support.JsoupAssertions;
 import jakarta.servlet.http.Cookie;
@@ -24,12 +32,14 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
@@ -65,6 +75,12 @@ class PatientPainManagementRequestTest extends AbstractWebIntegrationTest {
 
     @Autowired
     private ClientRegistrationRepository clientRegistrationRepository;
+
+    @Autowired
+    private PainManagementManualVisitRepository manualVisitRepository;
+
+    @Autowired
+    private AuditEventRepository auditEventRepository;
 
     @Test
     void unauthenticatedHtmxReturns401WithHxRedirectAndNonHtmxSubRoutesRedirect() {
@@ -153,6 +169,8 @@ class PatientPainManagementRequestTest extends AbstractWebIntegrationTest {
         assertThat(doc.select("[data-pain-coming-soon-section]")).isEmpty();
         assertThat(doc.select("[data-pain-coming-soon-card]")).isEmpty();
 
+        assertThat(doc.select("script[src*=/js/pain-management]").attr("src"))
+                .matches("^/js/pain-management(-[0-9a-f]{32})?\\.js$");
         assertThat(doc.select("script:not([src])")).isEmpty();
         assertThat(doc.select("[onclick], [oninput], [onfocus], [onmousedown], [onchange]"))
                 .isEmpty();
@@ -218,15 +236,25 @@ class PatientPainManagementRequestTest extends AbstractWebIntegrationTest {
                 .isEqualTo("Next Pain Visit");
         assertThat(visitsDoc.select("[data-pain-visits-count]")).isEmpty();
         assertThat(visitsDoc.select("[data-pain-visit-card]")).hasSize(1);
+        assertThat(visitsDoc.select("[data-pain-visit-card]").attr("data-pain-source"))
+                .isEqualTo("EPIC");
+        assertThat(visitsDoc.select("button[data-pain-visit-toggle]")).hasSize(1);
+        assertThat(visitsDoc.select("button[data-pain-visit-toggle]").attr("aria-expanded"))
+                .isEqualTo("false");
+        assertThat(visitsDoc.select("#new-pain-visit-container").hasClass("hidden"))
+                .isTrue();
         assertThat(visitsHtml)
                 .contains("Dr. Priya Nair, MD")
                 .contains("Jefferson Pain Center")
                 .contains("909 Walnut St, Suite 200, Philadelphia, PA 19107")
                 .contains("215-955-6500")
+                .contains("Epic Synced")
                 .contains("Open in Maps")
                 .contains("PreCheck-In available in MyChart")
-                .doesNotContain("Outside Visit")
+                .contains("+ Outside Visit")
                 .doesNotContain("attacker-other-patient")
+                .doesNotContain("Hybrid Lookup")
+                .doesNotContain("Shared with Dr. Thorne")
                 .doesNotContainIgnoringCase("surgery");
 
         WIRE_MOCK.verify(
@@ -369,14 +397,18 @@ class PatientPainManagementRequestTest extends AbstractWebIntegrationTest {
                 .exchange();
         assertThat(refVisits).hasStatusOk();
         String refVisitsHtml = refVisits.getResponse().getContentAsString();
+        Document refDoc = JsoupAssertions.parseHtml(refVisitsHtml);
+        assertThat(refDoc.select("button[data-pain-visit-toggle]")).hasSize(1);
+        assertThat(refDoc.select("#new-pain-visit-container").hasClass("hidden"))
+                .isTrue();
         assertThat(refVisitsHtml)
                 .contains("Ready to Schedule")
                 .contains("Pain Management Consultation")
                 .contains("Jefferson Pain Center")
                 .contains("Call to Schedule")
                 .contains("tel:18005333669")
-                .doesNotContain("Old Completed Pain Eval")
-                .doesNotContain("Outside Visit");
+                .contains("+ Outside Visit")
+                .doesNotContain("Old Completed Pain Eval");
 
         MvcTestResult refSummary = mockMvc.get()
                 .uri("/patient/pain-management/summary")
@@ -406,8 +438,11 @@ class PatientPainManagementRequestTest extends AbstractWebIntegrationTest {
                 .contains("No upcoming pain management visits scheduled")
                 .contains("Call to Schedule")
                 .contains("tel:18005333669")
-                .doesNotContain("Outside Visit");
+                .contains("+ Outside Visit");
         Document emptyDoc = JsoupAssertions.parseHtml(emptyVisitsHtml);
+        assertThat(emptyDoc.select("button[data-pain-visit-toggle]")).hasSize(1);
+        assertThat(emptyDoc.select("#new-pain-visit-container").hasClass("hidden"))
+                .isTrue();
         assertThat(emptyDoc.select("button[disabled]")).isEmpty();
 
         MvcTestResult emptySummary = mockMvc.get()
@@ -990,6 +1025,513 @@ class PatientPainManagementRequestTest extends AbstractWebIntegrationTest {
                         .header("HX-Request", "true")
                         .cookie(session500.cookie()))
                 .hasStatusOk();
+    }
+
+    @Test
+    void manualVisitEndpointsEnforceAuthRoleAndCsrf() {
+        UUID anyId = UUID.randomUUID();
+        assertThat(mockMvc.post()
+                        .uri("/patient/pain-management/visits")
+                        .header("HX-Request", "true")
+                        .with(csrf()))
+                .hasStatus(401)
+                .headers()
+                .hasValue("HX-Redirect", "/login");
+        assertThat(mockMvc.get()
+                        .uri("/patient/pain-management/visits/{id}/edit", anyId)
+                        .header("HX-Request", "true"))
+                .hasStatus(401)
+                .headers()
+                .hasValue("HX-Redirect", "/login");
+        assertThat(mockMvc.patch()
+                        .uri("/patient/pain-management/visits/{id}", anyId)
+                        .header("HX-Request", "true")
+                        .with(csrf()))
+                .hasStatus(401)
+                .headers()
+                .hasValue("HX-Redirect", "/login");
+        assertThat(mockMvc.delete()
+                        .uri("/patient/pain-management/visits/{id}", anyId)
+                        .header("HX-Request", "true")
+                        .with(csrf()))
+                .hasStatus(401)
+                .headers()
+                .hasValue("HX-Redirect", "/login");
+
+        SpineUserPrincipal surgeon = SpineUserPrincipal.forMockPersona(
+                null, null, "demo-surgeon", SpineUserPrincipal.ROLE_SURGEON, "Dr. Marcus Thorne");
+        var surgeonAuth = UsernamePasswordAuthenticationToken.authenticated(surgeon, null, surgeon.getAuthorities());
+        assertThat(mockMvc.post()
+                        .uri("/patient/pain-management/visits")
+                        .header("HX-Request", "true")
+                        .with(authentication(surgeonAuth))
+                        .with(csrf()))
+                .hasStatus(403);
+
+        SpineUserPrincipal patient = persistedEpicPatient("Elena Vance");
+        PersistedEpicSession session =
+                persistEpicSession(patient, "pain-csrf-tok", Instant.now().plusSeconds(600));
+        assertThat(mockMvc.post()
+                        .uri("/patient/pain-management/visits")
+                        .header("HX-Request", "true")
+                        .cookie(session.cookie()))
+                .hasStatus(403);
+        assertThat(mockMvc.patch()
+                        .uri("/patient/pain-management/visits/{id}", anyId)
+                        .header("HX-Request", "true")
+                        .cookie(session.cookie()))
+                .hasStatus(403);
+        assertThat(mockMvc.delete()
+                        .uri("/patient/pain-management/visits/{id}", anyId)
+                        .header("HX-Request", "true")
+                        .cookie(session.cookie()))
+                .hasStatus(403);
+    }
+
+    @Test
+    void manualVisitCreateEditDeleteAuditToastsNonHtmxRedirectAndIgnoresClientPatientId() throws Exception {
+        SpineUserPrincipal patient = persistedEpicPatient("Elena Vance");
+        SpineUserPrincipal otherPatient = persistedEpicPatient("Other Patient");
+        PersistedEpicSession session =
+                persistEpicSession(patient, "pain-crud-tok", Instant.now().plusSeconds(600));
+        LocalDate today = LocalDate.now(CLINIC_ZONE);
+        UUID patientId = Objects.requireNonNull(patient.patientUuid());
+        UUID otherPatientId = Objects.requireNonNull(otherPatient.patientUuid());
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Appointment")).willReturn(jsonOk(emptyBundle())));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/ServiceRequest")).willReturn(jsonOk(emptyBundle())));
+
+        // 1. HTMX Create (with spoofed patientId query param ignored)
+        MvcTestResult created = mockMvc.post()
+                .uri("/patient/pain-management/visits")
+                .param("patientId", otherPatientId.toString())
+                .header("HX-Request", "true")
+                .with(csrf())
+                .cookie(session.cookie())
+                .param("visitDate", today.plusDays(4).toString())
+                .param("visitTime", "10:30")
+                .param("clinicName", "Rothman Orthopaedics — Pain Management")
+                .param("specialistName", "Dr. J. Morales, MD")
+                .param("notes", "Initial pain consult")
+                .exchange();
+        assertThat(created).hasStatusOk();
+        String createHtml = created.getResponse().getContentAsString();
+        Document createDoc = JsoupAssertions.parseHtml(createHtml);
+        assertThat(createDoc.select("[data-pain-visit-card][data-pain-source=MANUAL]"))
+                .hasSize(1);
+        assertThat(createDoc
+                        .select("#toast-region[hx-swap-oob=innerHTML] [data-toast]")
+                        .text())
+                .contains("Outside pain visit saved.");
+        assertThat(createDoc.select("script:not([src])")).isEmpty();
+        assertThat(createDoc.select("[onclick], [oninput], [onfocus], [onmousedown], [onchange]"))
+                .isEmpty();
+        assertThat(createHtml)
+                .contains("Outside Log")
+                .contains("Rothman Orthopaedics — Pain Management")
+                .contains("Dr. J. Morales, MD")
+                .contains("Initial pain consult")
+                .doesNotContain("Shared with Dr. Thorne")
+                .doesNotContain("Jefferson Pain Management Team")
+                .doesNotContain("Hybrid Lookup")
+                .doesNotContain("NPI")
+                .doesNotContain("Past Visit");
+        // Hidden suggestion store sits outside #new-pain-visit-form and carries honest badges
+        assertThat(createDoc.select("#new-pain-visit-form #pain-clinic-suggestions-store"))
+                .isEmpty();
+        assertThat(createDoc.select("#pain-clinic-suggestions-store [data-pain-clinic-option]"))
+                .hasSize(3);
+        assertThat(createDoc.select("#pain-clinic-suggestions-store").text())
+                .contains("Recent")
+                .contains("Suggested")
+                .contains("Penn Pain Medicine \u2014 Tuttleman")
+                .doesNotContain("â€”")
+                .doesNotContain("NPI")
+                .doesNotContain("mi away");
+        // Delete uses inline two-step controls with buttonSpinner + hx-disabled-elt
+        assertThat(createDoc.select("[data-pain-delete-trigger]")).hasSize(1);
+        assertThat(createDoc.select(
+                        "[data-pain-delete-confirm-group].hidden [data-pain-delete-confirm][hx-disabled-elt=this]"))
+                .hasSize(1);
+
+        List<PainManagementManualVisitEntity> savedRows =
+                manualVisitRepository.findByPatientIdOrderByVisitDateDescCreatedAtDesc(patientId);
+        assertThat(savedRows).hasSize(1);
+        assertThat(manualVisitRepository.findByPatientIdOrderByVisitDateDescCreatedAtDesc(otherPatientId))
+                .isEmpty();
+        UUID visitId = savedRows.getFirst().getId();
+
+        // 2. Non-HTMX POST returns 303 See Other to /patient/pain-management
+        assertThat(mockMvc.post()
+                        .uri("/patient/pain-management/visits")
+                        .with(csrf())
+                        .cookie(session.cookie())
+                        .param("visitDate", today.minusDays(2).toString())
+                        .param("clinicName", "Second Outside Clinic"))
+                .hasStatus(303)
+                .headers()
+                .hasValue("Location", "/patient/pain-management");
+
+        // 3. Inline edit GET + PATCH
+        MvcTestResult editForm = mockMvc.get()
+                .uri("/patient/pain-management/visits/{id}/edit", visitId)
+                .header("HX-Request", "true")
+                .cookie(session.cookie())
+                .exchange();
+        assertThat(editForm).hasStatusOk();
+        Document editDoc = JsoupAssertions.parseHtml(editForm.getResponse().getContentAsString());
+        assertThat(editDoc.select("#edit-pain-visit-form-" + visitId)).hasSize(1);
+        assertThat(editDoc.select("input[name=clinicName]").attr("value"))
+                .isEqualTo("Rothman Orthopaedics — Pain Management");
+        assertThat(editDoc.select("button[type=submit]").text()).contains("Save");
+        assertThat(editDoc.select("button[hx-get=/patient/pain-management/visits][hx-disabled-elt=this]")
+                        .text())
+                .contains("Cancel");
+
+        MvcTestResult updated = mockMvc.patch()
+                .uri("/patient/pain-management/visits/{id}", visitId)
+                .header("HX-Request", "true")
+                .with(csrf())
+                .cookie(session.cookie())
+                .param("visitDate", today.plusDays(6).toString())
+                .param("visitTime", "")
+                .param("clinicName", "Penn Pain Medicine — Tuttleman")
+                .param("specialistName", "")
+                .param("notes", "Updated focus")
+                .exchange();
+        assertThat(updated).hasStatusOk();
+        String updatedHtml = updated.getResponse().getContentAsString();
+        Document updatedDoc = JsoupAssertions.parseHtml(updatedHtml);
+        assertThat(updatedDoc.select("#toast-region [data-toast]").text()).contains("Outside pain visit updated.");
+        assertThat(updatedDoc
+                        .select("[data-pain-visit-card][data-pain-source=MANUAL]")
+                        .text())
+                .contains("Penn Pain Medicine \u2014 Tuttleman")
+                .contains("Updated focus")
+                .doesNotContain("Dr. J. Morales, MD")
+                .doesNotContain("Jefferson Pain Management Team");
+
+        // 4. Hard DELETE
+        MvcTestResult deleted = mockMvc.delete()
+                .uri("/patient/pain-management/visits/{id}", visitId)
+                .header("HX-Request", "true")
+                .with(csrf())
+                .cookie(session.cookie())
+                .exchange();
+        assertThat(deleted).hasStatusOk();
+        Document deletedDoc = JsoupAssertions.parseHtml(deleted.getResponse().getContentAsString());
+        assertThat(deletedDoc.select("#toast-region [data-toast]").text()).contains("Outside pain visit deleted.");
+        assertThat(deletedDoc.select("[data-pain-visit-card]")).isEmpty();
+        assertThat(manualVisitRepository.findByIdAndPatientId(visitId, patientId))
+                .isEmpty();
+
+        // 5. Audit allowlist check: zero PHI persisted
+        List<AuditEventEntity> audits = auditEventRepository.findAll();
+        assertThat(audits)
+                .extracting(AuditEventEntity::getEventType)
+                .containsExactlyInAnyOrder(
+                        AuditEventType.PAIN_MANAGEMENT_VISIT_LOGGED,
+                        AuditEventType.PAIN_MANAGEMENT_VISIT_LOGGED,
+                        AuditEventType.PAIN_MANAGEMENT_VISIT_UPDATED,
+                        AuditEventType.PAIN_MANAGEMENT_VISIT_DELETED);
+        for (AuditEventEntity audit : audits) {
+            assertThat(audit.getDetails())
+                    .containsKeys("visitId", "visitTiming", "visitSource")
+                    .doesNotContainKeys("clinicName", "specialistName", "notes");
+        }
+    }
+
+    @Test
+    void manualVisitValidationReturns422AndCrossPatientOrMissingIdsReturn404BeforeValidation() throws Exception {
+        SpineUserPrincipal patientA = persistedEpicPatient("Patient A");
+        SpineUserPrincipal patientB = persistedEpicPatient("Patient B");
+        PersistedEpicSession sessionA =
+                persistEpicSession(patientA, "pain-val-a", Instant.now().plusSeconds(600));
+        LocalDate today = LocalDate.now(CLINIC_ZONE);
+
+        UUID patientBId = Objects.requireNonNull(patientB.patientUuid());
+        PainManagementManualVisitEntity patientBVisit =
+                manualVisitRepository.saveAndFlush(new PainManagementManualVisitEntity(
+                        patientBId, today.plusDays(3), null, "Private Clinic", "Dr. B", "Private notes"));
+
+        // Invalid create payload -> 422 with HX-Retarget/HX-Reswap
+        MvcTestResult badCreate = mockMvc.post()
+                .uri("/patient/pain-management/visits")
+                .header("HX-Request", "true")
+                .with(csrf())
+                .cookie(sessionA.cookie())
+                .param("visitDate", today.plusDays(400).toString())
+                .param("visitTime", "99:99")
+                .param("clinicName", "   ")
+                .param("specialistName", "S".repeat(256))
+                .param("notes", "N".repeat(501))
+                .exchange();
+        assertThat(badCreate)
+                .hasStatus(422)
+                .headers()
+                .hasValue("HX-Retarget", "#new-pain-visit-form")
+                .hasValue("HX-Reswap", "outerHTML");
+        Document badDoc = JsoupAssertions.parseHtml(badCreate.getResponse().getContentAsString());
+        assertThat(badDoc.select("[data-pain-error=visitDate]")).hasSize(1);
+        assertThat(badDoc.select("[data-pain-error=visitTime]")).hasSize(1);
+        assertThat(badDoc.select("[data-pain-error=clinicName]")).hasSize(1);
+        assertThat(badDoc.select("[data-pain-error=specialistName]")).hasSize(1);
+        assertThat(badDoc.select("[data-pain-error=notes]")).hasSize(1);
+
+        // Unicode whitespace-only clinicName and seconds-precision visitTime also return 422
+        MvcTestResult unicodeAndSeconds = mockMvc.post()
+                .uri("/patient/pain-management/visits")
+                .header("HX-Request", "true")
+                .with(csrf())
+                .cookie(sessionA.cookie())
+                .param("visitDate", today.toString())
+                .param("visitTime", "10:30:45")
+                .param("clinicName", "\u2003\u2003")
+                .exchange();
+        assertThat(unicodeAndSeconds).hasStatus(422);
+        Document unicodeDoc =
+                JsoupAssertions.parseHtml(unicodeAndSeconds.getResponse().getContentAsString());
+        assertThat(unicodeDoc.select("[data-pain-error=visitTime]")).hasSize(1);
+        assertThat(unicodeDoc.select("[data-pain-error=clinicName]")).hasSize(1);
+
+        // Cross-patient GET edit, PATCH (even with INVALID payload!), and DELETE all return 404
+        assertThat(mockMvc.get()
+                        .uri("/patient/pain-management/visits/{id}/edit", patientBVisit.getId())
+                        .header("HX-Request", "true")
+                        .cookie(sessionA.cookie()))
+                .hasStatus(404);
+        assertThat(mockMvc.patch()
+                        .uri("/patient/pain-management/visits/{id}", patientBVisit.getId())
+                        .header("HX-Request", "true")
+                        .with(csrf())
+                        .cookie(sessionA.cookie())
+                        .param("visitDate", "bad-date")
+                        .param("visitTime", "bad-time")
+                        .param("clinicName", ""))
+                .hasStatus(404);
+        assertThat(mockMvc.delete()
+                        .uri("/patient/pain-management/visits/{id}", patientBVisit.getId())
+                        .header("HX-Request", "true")
+                        .with(csrf())
+                        .cookie(sessionA.cookie()))
+                .hasStatus(404);
+
+        // Missing UUID also returns 404
+        assertThat(mockMvc.patch()
+                        .uri("/patient/pain-management/visits/{id}", UUID.randomUUID())
+                        .header("HX-Request", "true")
+                        .with(csrf())
+                        .cookie(sessionA.cookie())
+                        .param("visitDate", "bad-date")
+                        .param("clinicName", ""))
+                .hasStatus(404);
+
+        assertThat(manualVisitRepository.findByIdAndPatientId(patientBVisit.getId(), patientBId))
+                .isPresent();
+    }
+
+    @Test
+    void manualTimelessAndPastVisitsMergeSummaryBadgeFooterNoteAndReferralTransition() throws Exception {
+        SpineUserPrincipal patient = persistedEpicPatient("Jordan Ellis");
+        PersistedEpicSession session =
+                persistEpicSession(patient, "pain-merge-tok", Instant.now().plusSeconds(600));
+        LocalDate today = LocalDate.now(CLINIC_ZONE);
+
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Appointment")).willReturn(jsonOk(emptyBundle())));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/ServiceRequest"))
+                .willReturn(jsonOk(referralBundle(referralJson(
+                        "ref-pain-active",
+                        "active",
+                        "2026-12-28T14:00:00Z",
+                        "Pain Management",
+                        "Pain Management Consultation",
+                        "Dr. Hannah Lee, MD",
+                        "Jefferson Pain Center")))));
+
+        UUID patientId = Objects.requireNonNull(patient.patientUuid());
+        // 1. Add past outside visit: referral stays visible, summary footer switches to outside note
+        PainManagementManualVisitEntity pastVisit =
+                manualVisitRepository.saveAndFlush(new PainManagementManualVisitEntity(
+                        patientId, today.minusDays(5), LocalTime.of(14, 0), "Past Clinic", "Dr. Old", null));
+
+        MvcTestResult pastOnlyVisits = mockMvc.get()
+                .uri("/patient/pain-management/visits")
+                .header("HX-Request", "true")
+                .cookie(session.cookie())
+                .exchange();
+        assertThat(pastOnlyVisits).hasStatusOk();
+        Document pastOnlyDoc =
+                JsoupAssertions.parseHtml(pastOnlyVisits.getResponse().getContentAsString());
+        assertThat(pastOnlyDoc.select("[data-pain-referral-card]")).hasSize(1);
+        assertThat(pastOnlyDoc.select("[data-pain-past-visits-section] [data-pain-past-visit-card]"))
+                .hasSize(1);
+
+        MvcTestResult pastOnlySummary = mockMvc.get()
+                .uri("/patient/pain-management/summary")
+                .header("HX-Request", "true")
+                .cookie(session.cookie())
+                .exchange();
+        assertThat(pastOnlySummary).hasStatusOk();
+        assertThat(pastOnlySummary.getResponse().getContentAsString())
+                .contains("Ready to Schedule")
+                .contains("Synced from Epic · outside visits logged");
+
+        // 2. Add timeless same-day upcoming visit: transitions uniformly to VISIT_SCHEDULED, hides referral
+        PainManagementManualVisitEntity timelessToday = manualVisitRepository.saveAndFlush(
+                new PainManagementManualVisitEntity(patientId, today, null, "Outside Today Clinic", null, null));
+
+        MvcTestResult visitsResult = mockMvc.get()
+                .uri("/patient/pain-management/visits")
+                .header("HX-Request", "true")
+                .cookie(session.cookie())
+                .exchange();
+        assertThat(visitsResult).hasStatusOk();
+        Document visitsDoc =
+                JsoupAssertions.parseHtml(visitsResult.getResponse().getContentAsString());
+        assertThat(visitsDoc.select("[data-pain-visits-section]").attr("data-pain-status"))
+                .isEqualTo("VISIT_SCHEDULED");
+        assertThat(visitsDoc.select("[data-pain-referral-card]")).isEmpty();
+        assertThat(visitsDoc.select("[data-pain-visit-card][data-pain-source=MANUAL]"))
+                .hasSize(1);
+        // Epic referral clinic still appears in suggestion store with Epic badge
+        assertThat(visitsDoc.select(
+                        "#pain-clinic-suggestions-store [data-source=EPIC][data-clinic='Jefferson Pain Center']"))
+                .hasSize(1);
+
+        MvcTestResult summaryResult = mockMvc.get()
+                .uri("/patient/pain-management/summary")
+                .header("HX-Request", "true")
+                .cookie(session.cookie())
+                .exchange();
+        assertThat(summaryResult).hasStatusOk();
+        String summaryHtml = summaryResult.getResponse().getContentAsString();
+        Document summaryDoc = JsoupAssertions.parseHtml(summaryHtml);
+        assertThat(summaryDoc.select("[data-pain-summary-card]").attr("data-pain-status"))
+                .isEqualTo("VISIT_SCHEDULED");
+        assertThat(summaryDoc.select("[data-pain-summary-outside-badge]").text())
+                .isEqualTo("Outside Log");
+        assertThat(summaryDoc.select("[data-pain-summary-sync-note]").text())
+                .isEqualTo("Synced from Epic · outside visits logged");
+        assertThat(summaryHtml)
+                .contains("Visit Scheduled")
+                .contains("Outside Today Clinic")
+                .doesNotContain("AM")
+                .doesNotContain("PM")
+                .doesNotContain("Jefferson Pain Management Team");
+
+        // 3. Deleting both manual visits restores referral and default footer note
+        manualVisitRepository.delete(timelessToday);
+        manualVisitRepository.delete(pastVisit);
+        manualVisitRepository.flush();
+
+        MvcTestResult restoredSummary = mockMvc.get()
+                .uri("/patient/pain-management/summary")
+                .header("HX-Request", "true")
+                .cookie(session.cookie())
+                .exchange();
+        assertThat(restoredSummary).hasStatusOk();
+        Document restoredDoc =
+                JsoupAssertions.parseHtml(restoredSummary.getResponse().getContentAsString());
+        assertThat(restoredDoc.select("[data-pain-summary-card]").attr("data-pain-status"))
+                .isEqualTo("READY_TO_SCHEDULE");
+        assertThat(restoredDoc.select("[data-pain-summary-sync-note]").text())
+                .isEqualTo("Visits synced via Epic Appointment R4");
+    }
+
+    @Test
+    void fhirOutageFailsClosedWithManualVisitsAndDemoModeStartsUnseededButPersistsMutations() throws Exception {
+        SpineUserPrincipal patient = persistedEpicPatient("Elena Vance");
+        PersistedEpicSession session = persistEpicSession(
+                patient, "pain-fail-closed-tok", Instant.now().plusSeconds(600));
+        LocalDate today = LocalDate.now(CLINIC_ZONE);
+        manualVisitRepository.saveAndFlush(new PainManagementManualVisitEntity(
+                Objects.requireNonNull(patient.patientUuid()),
+                today.plusDays(2),
+                LocalTime.of(11, 0),
+                "Outside Clinic",
+                "Dr. M",
+                null));
+
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Appointment"))
+                .willReturn(aResponse().withStatus(500).withBody("UPSTREAM_FAIL")));
+
+        MvcTestResult visitsOutage = mockMvc.get()
+                .uri("/patient/pain-management/visits")
+                .header("HX-Request", "true")
+                .cookie(session.cookie())
+                .exchange();
+        assertThat(visitsOutage).hasStatusOk();
+        Document visitsOutageDoc =
+                JsoupAssertions.parseHtml(visitsOutage.getResponse().getContentAsString());
+        assertThat(visitsOutageDoc.select("[data-pain-visits-error]")).hasSize(1);
+        assertThat(visitsOutage.getResponse().getContentAsString())
+                .doesNotContain("Outside Clinic")
+                .doesNotContain("UPSTREAM_FAIL");
+
+        MvcTestResult summaryOutage = mockMvc.get()
+                .uri("/patient/pain-management/summary")
+                .header("HX-Request", "true")
+                .cookie(session.cookie())
+                .exchange();
+        assertThat(summaryOutage).hasStatusOk();
+        Document summaryOutageDoc =
+                JsoupAssertions.parseHtml(summaryOutage.getResponse().getContentAsString());
+        assertThat(summaryOutageDoc.select("[data-pain-summary-error]")).hasSize(1);
+        assertThat(summaryOutage.getResponse().getContentAsString()).doesNotContain("Outside Clinic");
+
+        // Post-commit FHIR refresh outage still renders fail-closed banner AND emits confirmation toastOob
+        MvcTestResult createDuringOutage = mockMvc.post()
+                .uri("/patient/pain-management/visits")
+                .header("HX-Request", "true")
+                .with(csrf())
+                .cookie(session.cookie())
+                .param("visitDate", today.plusDays(5).toString())
+                .param("clinicName", "Saved During Outage Clinic")
+                .exchange();
+        assertThat(createDuringOutage).hasStatusOk();
+        Document createOutageDoc =
+                JsoupAssertions.parseHtml(createDuringOutage.getResponse().getContentAsString());
+        assertThat(createOutageDoc.select("[data-pain-visits-error]")).hasSize(1);
+        assertThat(createOutageDoc
+                        .select("#toast-region[hx-swap-oob=innerHTML] [data-toast]")
+                        .text())
+                .contains("Outside pain visit saved.");
+        assertThat(manualVisitRepository.findByPatientIdOrderByVisitDateDescCreatedAtDesc(
+                        Objects.requireNonNull(patient.patientUuid())))
+                .extracting(PainManagementManualVisitEntity::getClinicName)
+                .contains("Saved During Outage Clinic");
+
+        // Demo mode starts unseeded and persists live mutations
+        PatientEntity demoPatient = patientRepository.saveAndFlush(new PatientEntity(
+                DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID,
+                DemoPersonaFixtures.MOCK_MRN_SYSTEM,
+                DemoPersonaFixtures.MOCK_PATIENT_MRN,
+                DemoPersonaFixtures.MOCK_PATIENT_NAME));
+        assertThat(manualVisitRepository.findByPatientIdOrderByVisitDateDescCreatedAtDesc(demoPatient.getId()))
+                .isEmpty();
+
+        SpineUserPrincipal demoPrincipal = SpineUserPrincipal.forMockPersona(
+                demoPatient.getId(),
+                demoPatient.getFhirPatientId(),
+                "demo-patient",
+                SpineUserPrincipal.ROLE_PATIENT,
+                DemoPersonaFixtures.MOCK_PATIENT_NAME);
+        var demoAuth =
+                UsernamePasswordAuthenticationToken.authenticated(demoPrincipal, null, demoPrincipal.getAuthorities());
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/demo/FHIR/R4/Appointment")).willReturn(jsonOk(emptyBundle())));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/demo/FHIR/R4/ServiceRequest")).willReturn(jsonOk(emptyBundle())));
+
+        MvcTestResult demoCreate = mockMvc.post()
+                .uri("/patient/pain-management/visits")
+                .header("HX-Request", "true")
+                .with(authentication(demoAuth))
+                .with(csrf())
+                .param("visitDate", today.plusDays(8).toString())
+                .param("clinicName", "Demo Outside Pain Clinic")
+                .exchange();
+        assertThat(demoCreate).hasStatusOk();
+        assertThat(manualVisitRepository.findByPatientIdOrderByVisitDateDescCreatedAtDesc(demoPatient.getId()))
+                .singleElement()
+                .satisfies(row -> assertThat(row.getClinicName()).isEqualTo("Demo Outside Pain Clinic"));
     }
 
     private SpineUserPrincipal persistedEpicPatient(String name) {

@@ -15,7 +15,7 @@ Flyway migration `V5__create_pain_management_manual_visits.sql` (schema approved
 - **THEN** `created_at` and `updated_at` are populated automatically and `created_by` and `updated_by` record the authenticated principal's `actorSubject`
 
 ### Requirement: Pain Management Visit Workflow Audit Events
-The system SHALL record `PAIN_MANAGEMENT_VISIT_LOGGED`, `PAIN_MANAGEMENT_VISIT_UPDATED`, and `PAIN_MANAGEMENT_VISIT_DELETED` in the existing `audit_events` table via `REQUIRES_NEW` without altering `audit_events` DDL, extending the non-PHI allowlist with `visitId`, derived `visitTiming` (`UPCOMING` or `PAST`), and `visitSource` while dropping `clinicName`, `specialistName`, and `notes`.
+The system SHALL record `PAIN_MANAGEMENT_VISIT_LOGGED`, `PAIN_MANAGEMENT_VISIT_UPDATED`, and `PAIN_MANAGEMENT_VISIT_DELETED` in the existing `audit_events` table atomically within the short local write transaction (`Propagation.REQUIRED` via `AuditService.recordInCurrentTransaction`, keeping `REQUIRES_NEW` for security/failure events) without altering `audit_events` DDL, extending the non-PHI allowlist with `visitId`, derived `visitTiming` (`UPCOMING` or `PAST`), and `visitSource` while dropping `clinicName`, `specialistName`, and `notes`.
 
 #### Scenario: Non-allowlisted PHI fields are stripped from visit audit details
 - **WHEN** a manual pain visit audit event supplies `clinicName`, `specialistName`, or `notes`
