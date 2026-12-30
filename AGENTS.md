@@ -44,7 +44,7 @@ Simple, self-describing members that add no provenance, precondition, or `@throw
 - **Prefer explicit, self-describing names**: Name helper methods, internal records, and accessors for the exact entity or query they represent (e.g., `loadClassifiedCompletedAppointmentsWithPractitioners`, `matchedUpcomingAppointments`, `MergedCompletedPhysicalTherapySession`) rather than terse or generic labels (`loadClassifiedCompleted`, `matchedUpcoming`, `MergedCompletedEntry`).
 - **Keep visibility minimal without unrequested API churn**: Default new internal helpers and collaborators to `private` or package-private; only make methods `public` when callers outside the package need them, and do not change existing public method signatures/calling patterns unless explicitly asked.
 - **Reuse and separate pure logic**: Deduplicate shared service pipelines and validation constants, and extract pure merging/sorting/aggregation logic into focused package-private collaborators (e.g., `*Aggregator`) so services stay focused on orchestration.
-- **Spring constructor bindings & compatibility**: When adding an overloaded convenience constructor to a `@ConfigurationProperties` Java `record`, annotate the canonical constructor with `@org.springframework.boot.context.properties.bind.ConstructorBinding`. When expanding a Spring bean's DI constructor, keep existing public constructors (when used by callers/tests) and annotate the primary DI constructor with `@Autowired`.
+- **Spring constructor bindings & compatibility**: When adding an overloaded convenience constructor to a `@ConfigurationProperties` Java `record`, annotate the canonical constructor with `@org.springframework.boot.context.properties.bind.ConstructorBinding`. `@Service` beans MUST declare a single Spring DI constructor with non-null persistence, audit, and `TransactionTemplate` collaborators — never add test-only compatibility constructors or `@Nullable TransactionTemplate` fallbacks.
 
 ## Formatting, Linting & Architecture Guardrails
 
@@ -55,6 +55,7 @@ Simple, self-describing members that add no provenance, precondition, or `@throw
   - Only `org.jspecify.annotations.Nullable` is used for nullability.
   - Controllers in the `/patient/**` namespace never accept a client-supplied `patientId` path or query parameter.
   - Controllers never invoke HAPI FHIR `IGenericClient` directly (route through gateway/service classes).
+  - Every top-level `*ServiceTest` extends `AbstractWebIntegrationTest`, every `@Service` declares a single constructor, and no `@Service` declares a `@Nullable` `TransactionTemplate` field.
 - **Javadoc (`maven-javadoc-plugin`)** — Doclint runs cleanly with zero errors.
 
 ## Healthcare Security, Privacy & Clinical Safety
@@ -85,6 +86,8 @@ Simple, self-describing members that add no provenance, precondition, or `@throw
 ## TDD & Standard Commands
 
 Follow Red-Green-Refactor (unit tests + WireMock FHIR client tests + `MockMvcTester`/Jsoup request tests against cached Testcontainers PostgreSQL):
+
+- **Service integration test standard**: Every Spring `@Service` test suite (`*ServiceTest`) MUST extend `AbstractWebIntegrationTest` so services run inside the shared cached Spring context with `MutableTestClock`, Testcontainers PostgreSQL (real transactions, JPA auditing, and row locks), and WireMock FHIR R4 stubs (`FhirWireMockStubs`) — never instantiating `@Service` beans with `new` and mocked repositories. Keep stateless domain collaborators (classifiers, aggregators, presenters, formatters, `FhirCallScope`, `FhirAppointmentLoader`) as fast plain-JUnit unit tests.
 
 - Fast test loop: `./mvnw test -Dskip.frontend=true`
 - Format code: `./mvnw spotless:apply`

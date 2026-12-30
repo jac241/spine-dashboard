@@ -1,45 +1,28 @@
 package edu.jefferson.spine.fhir;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
-import ca.uhn.fhir.context.FhirContext;
 import ca.uhn.fhir.rest.client.api.IGenericClient;
 import ca.uhn.fhir.rest.gclient.ReferenceClientParam;
-import edu.jefferson.spine.audit.AuditService;
-import edu.jefferson.spine.config.DemoProperties;
-import edu.jefferson.spine.config.FhirConfig;
-import edu.jefferson.spine.config.FhirProperties;
-import edu.jefferson.spine.config.OutpatientProperties;
-import edu.jefferson.spine.config.PainManagementProperties;
-import edu.jefferson.spine.config.PhysicalTherapyProperties;
+import edu.jefferson.spine.identity.PatientEntity;
+import edu.jefferson.spine.identity.PatientRepository;
 import edu.jefferson.spine.outpatient.OutpatientCareService;
 import edu.jefferson.spine.outpatient.OutpatientSchedule;
 import edu.jefferson.spine.outpatient.OutpatientStatus;
 import edu.jefferson.spine.outpatient.SpineVisit;
-import edu.jefferson.spine.outpatient.SpineVisitClassifier;
-import edu.jefferson.spine.painmanagement.PainManagementManualVisitRepository;
-import edu.jefferson.spine.painmanagement.PainManagementVisitClassifier;
 import edu.jefferson.spine.painmanagement.PainMedication;
-import edu.jefferson.spine.painmanagement.PainMedicationClassifier;
 import edu.jefferson.spine.painmanagement.PainMedicationService;
 import edu.jefferson.spine.painmanagement.PainProcedure;
-import edu.jefferson.spine.painmanagement.PainProcedureClassifier;
 import edu.jefferson.spine.painmanagement.PainProcedureService;
 import edu.jefferson.spine.painmanagement.PainVisitService;
 import edu.jefferson.spine.painmanagement.PainVisitStatus;
 import edu.jefferson.spine.painmanagement.PainVisitsOverview;
 import edu.jefferson.spine.physicaltherapy.PhysicalTherapyCompletedPage;
-import edu.jefferson.spine.physicaltherapy.PhysicalTherapyEpicSessionRatingRepository;
-import edu.jefferson.spine.physicaltherapy.PhysicalTherapyManualSessionRepository;
 import edu.jefferson.spine.physicaltherapy.PhysicalTherapyService;
 import edu.jefferson.spine.physicaltherapy.PhysicalTherapySession;
 import edu.jefferson.spine.physicaltherapy.PhysicalTherapySessions;
 import edu.jefferson.spine.physicaltherapy.PhysicalTherapyStatus;
-import edu.jefferson.spine.physicaltherapy.PhysicalTherapyVisitClassifier;
-import java.time.Clock;
+import edu.jefferson.spine.support.TestcontainersConfiguration;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
@@ -50,20 +33,30 @@ import org.hl7.fhir.r4.model.Observation;
 import org.hl7.fhir.r4.model.Procedure;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
- * Opt-in end-to-end integration test against a real {@code hapiproject/hapi:v8.12.0-1} R4 JPA
- * container verifying atomic transaction seeding, JPA search parameters, and live
- * {@link SpineVisitClassifier} filtering for all three demo patient personas.
+ * Opt-in Spring Boot end-to-end integration test against a real {@code hapiproject/hapi:v8.12.0-1}
+ * R4 JPA container and Testcontainers PostgreSQL, verifying atomic transaction seeding, JPA search
+ * parameters, and live Spring-wired service orchestration across all four demo patient personas
+ * with zero mocked repositories.
  *
  * <p>Excluded from default {@code ./mvnw verify}; execute on demand via
  * {@code ./mvnw test -Phapi-it -Dskip.frontend=true}.
  */
 @Tag("hapi-container")
+@SpringBootTest
+@Import(TestcontainersConfiguration.class)
+@TestPropertySource(properties = {"spine.demo.auto-seed=true", "spine.demo.seed-timeout=10s"})
 @Testcontainers
 class HapiFhirContainerIT {
 
@@ -77,27 +70,55 @@ class HapiFhirContainerIT {
             .withEnv("hapi.fhir.client_id_strategy", "ANY")
             .waitingFor(Wait.forHttp("/fhir/metadata").forStatusCode(200).withStartupTimeout(Duration.ofMinutes(3)));
 
+    @DynamicPropertySource
+    static void configureHapiEndpoints(DynamicPropertyRegistry registry) {
+        registry.add(
+                "spine.demo.fhir-base-url",
+                () -> "http://" + HAPI.getHost() + ":" + HAPI.getMappedPort(HAPI_PORT) + "/fhir");
+        registry.add("spine.fhir.base-url", () -> "https://unused.example/epic/FHIR/R4");
+        registry.add("spine.epic.client-id", () -> "test-epic-client-id");
+        registry.add("spine.epic.client-secret", () -> "test-epic-client-secret");
+        registry.add("spine.epic.authorization-uri", () -> "https://unused.example/oauth2/authorize");
+        registry.add("spine.epic.token-uri", () -> "https://unused.example/oauth2/token");
+        registry.add("spine.epic.jwk-set-uri", () -> "https://unused.example/oauth2/.well-known/jwks.json");
+        registry.add("spine.epic.issuer-uri", () -> "https://unused.example/oauth2");
+    }
+
+    @Autowired
+    private DemoFhirSeeder seeder;
+
+    @Autowired
+    private HapiFhirPatientGateway patientGateway;
+
+    @Autowired
+    private FhirClientFactory clientFactory;
+
+    @Autowired
+    private OutpatientCareService outpatientService;
+
+    @Autowired
+    private PhysicalTherapyService ptService;
+
+    @Autowired
+    private PainVisitService painService;
+
+    @Autowired
+    private PainProcedureService painProcedureService;
+
+    @Autowired
+    private PainMedicationService painMedicationService;
+
+    @Autowired
+    private PatientRepository patientRepository;
+
     @Test
-    void seedsRealHapiServerAndFiltersAllThreeDemoPersonas() {
-        String demoBaseUrl = "http://" + HAPI.getHost() + ":" + HAPI.getMappedPort(HAPI_PORT) + "/fhir";
-        FhirProperties fhirProperties = new FhirProperties(
-                "https://unused.example/epic/FHIR/R4", null, Duration.ofSeconds(10), Duration.ofSeconds(15));
-        DemoProperties demoProperties = new DemoProperties(true, demoBaseUrl, true, Duration.ofSeconds(10));
-        OutpatientProperties outpatientProperties = OutpatientProperties.defaults();
-        Clock clock = Clock.systemUTC();
-
-        FhirContext fhirContext = new FhirConfig().fhirContextR4(fhirProperties);
-        FhirClientFactory clientFactory = new FhirClientFactory(fhirContext, fhirProperties, demoProperties);
-        DemoFhirSeedBundleBuilder bundleBuilder = new DemoFhirSeedBundleBuilder(clock, outpatientProperties);
-        DemoFhirSeeder seeder = new DemoFhirSeeder(demoProperties, clientFactory, bundleBuilder);
-
+    void seedsRealHapiServerAndFiltersAllFourDemoPersonasThroughSpringServices() {
         assertThat(seeder.ensureSeeded()).isTrue();
         assertThat(seeder.isSeeded()).isTrue();
         // Idempotent re-seed check
         seeder.markUnseeded();
         assertThat(seeder.ensureSeeded()).isTrue();
 
-        HapiFhirPatientGateway patientGateway = new HapiFhirPatientGateway(clientFactory, fhirProperties);
         assertThat(patientGateway
                         .fetchPatient(DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID, FhirCallContext.demo())
                         .displayName())
@@ -115,48 +136,15 @@ class HapiFhirContainerIT {
                         .displayName())
                 .isEqualTo(DemoPersonaFixtures.MOCK_NO_PT_PATIENT_NAME);
 
-        HapiFhirOutpatientGateway outpatientGateway = new HapiFhirOutpatientGateway(clientFactory, fhirContext);
-        FhirAppointmentLoader appointmentLoader =
-                new FhirAppointmentLoader(outpatientGateway, new FhirCallScope(fhirProperties));
-        OutpatientCareService outpatientService = new OutpatientCareService(
-                appointmentLoader, new SpineVisitClassifier(outpatientProperties), outpatientProperties, clock);
-        PhysicalTherapyProperties ptProperties = PhysicalTherapyProperties.defaults();
-        PhysicalTherapyManualSessionRepository manualRepo = mock(PhysicalTherapyManualSessionRepository.class);
-        PhysicalTherapyEpicSessionRatingRepository epicRatingRepo =
-                mock(PhysicalTherapyEpicSessionRatingRepository.class);
-        when(manualRepo.findByPatientIdAndVisitDateGreaterThanEqualOrderByVisitDateDescCreatedAtDesc(any(), any()))
-                .thenReturn(List.of());
-        when(epicRatingRepo.findByPatientId(any())).thenReturn(List.of());
-        PhysicalTherapyService ptService = new PhysicalTherapyService(
-                appointmentLoader,
-                new PhysicalTherapyVisitClassifier(ptProperties),
-                ptProperties,
-                outpatientProperties,
-                clock,
-                manualRepo,
-                epicRatingRepo,
-                mock(AuditService.class));
-        PainManagementProperties painProperties = PainManagementProperties.defaults();
-        FhirCallScope callScope = new FhirCallScope(fhirProperties);
-        PainManagementManualVisitRepository painManualRepo = mock(PainManagementManualVisitRepository.class);
-        when(painManualRepo.findByPatientIdOrderByVisitDateDescCreatedAtDesc(any()))
-                .thenReturn(List.of());
-        PainVisitService painService = new PainVisitService(
-                appointmentLoader,
-                new PainManagementVisitClassifier(painProperties),
-                outpatientProperties,
-                painProperties,
-                painManualRepo,
-                mock(AuditService.class),
-                clock);
-        PainProcedureService painProcedureService =
-                new PainProcedureService(outpatientGateway, callScope, new PainProcedureClassifier(painProperties));
-        PainMedicationService painMedicationService =
-                new PainMedicationService(outpatientGateway, callScope, new PainMedicationClassifier(painProperties));
-        UUID elenaUuid = UUID.randomUUID();
-        UUID jordanUuid = UUID.randomUUID();
-        UUID robertUuid = UUID.randomUUID();
-        UUID mayaUuid = UUID.randomUUID();
+        UUID elenaUuid =
+                persistPatient(DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID, DemoPersonaFixtures.MOCK_PATIENT_NAME);
+        UUID jordanUuid = persistPatient(
+                DemoPersonaFixtures.MOCK_UNSCHEDULED_PATIENT_FHIR_ID,
+                DemoPersonaFixtures.MOCK_UNSCHEDULED_PATIENT_NAME);
+        UUID robertUuid = persistPatient(
+                DemoPersonaFixtures.MOCK_SURGERY_PATIENT_FHIR_ID, DemoPersonaFixtures.MOCK_SURGERY_PATIENT_NAME);
+        UUID mayaUuid = persistPatient(
+                DemoPersonaFixtures.MOCK_NO_PT_PATIENT_FHIR_ID, DemoPersonaFixtures.MOCK_NO_PT_PATIENT_NAME);
 
         // Elena Vance -> Visit Scheduled (2 matched visits, PCP/PT/Pain/cancelled/Ophthalmology filtered out)
         OutpatientSchedule elena =
@@ -313,6 +301,12 @@ class HapiFhirContainerIT {
                 .isEqualTo(3);
         assertThat(countByPatient(demoClient, Procedure.class, DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID))
                 .isEqualTo(3);
+    }
+
+    private UUID persistPatient(String fhirPatientId, String displayName) {
+        return patientRepository
+                .saveAndFlush(new PatientEntity(fhirPatientId, null, null, displayName))
+                .getId();
     }
 
     private static int countByPatient(

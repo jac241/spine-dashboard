@@ -24,7 +24,6 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -56,16 +55,15 @@ public class PainVisitService {
     private final PainManagementVisitClassifier classifier;
     private final OutpatientProperties outpatientProperties;
     private final PainManagementProperties painManagementProperties;
-    private final @Nullable PainManagementManualVisitRepository manualVisitRepository;
-    private final @Nullable AuditService auditService;
-    private final @Nullable TransactionTemplate transactionTemplate;
+    private final PainManagementManualVisitRepository manualVisitRepository;
+    private final AuditService auditService;
+    private final TransactionTemplate transactionTemplate;
     private final Clock clock;
 
     /**
-     * Primary Spring DI constructor wiring FHIR reads, local manual visit persistence, atomic
-     * mutation auditing, and short-transaction execution.
+     * Spring DI constructor wiring FHIR reads, local manual visit persistence, atomic mutation
+     * auditing, and short-transaction execution.
      */
-    @Autowired
     public PainVisitService(
             FhirAppointmentLoader appointmentLoader,
             PainManagementVisitClassifier classifier,
@@ -82,58 +80,6 @@ public class PainVisitService {
         this.manualVisitRepository = manualVisitRepository;
         this.auditService = auditService;
         this.transactionTemplate = transactionTemplate;
-        this.clock = clock;
-    }
-
-    /**
-     * Convenience constructor for unit tests without a Spring {@link TransactionTemplate}.
-     *
-     * <p><strong>Preconditions:</strong> Intended for non-transactional unit tests with mocked
-     * repositories; production code must use the {@link Autowired} constructor.
-     */
-    public PainVisitService(
-            FhirAppointmentLoader appointmentLoader,
-            PainManagementVisitClassifier classifier,
-            OutpatientProperties outpatientProperties,
-            PainManagementProperties painManagementProperties,
-            PainManagementManualVisitRepository manualVisitRepository,
-            AuditService auditService,
-            Clock clock) {
-        this.appointmentLoader = appointmentLoader;
-        this.classifier = classifier;
-        this.outpatientProperties = outpatientProperties;
-        this.painManagementProperties = painManagementProperties;
-        this.manualVisitRepository = manualVisitRepository;
-        this.auditService = auditService;
-        this.transactionTemplate = null;
-        this.clock = clock;
-    }
-
-    /**
-     * Compatibility constructor for read-only FHIR callers and tests that do not configure local
-     * manual outside visit persistence.
-     *
-     * <p><strong>Preconditions:</strong> Read operations treat local manual visits as empty and use
-     * {@link PainManagementProperties#defaults()} for suggested clinics. Manual CRUD methods throw
-     * {@link IllegalStateException} on instances constructed without persistence collaborators.
-     *
-     * @param appointmentLoader shared concurrent FHIR R4 appointment batch loader
-     * @param classifier configurable Pain Management visit and referral classifier
-     * @param outpatientProperties outpatient timezone configuration
-     * @param clock injectable UTC clock
-     */
-    public PainVisitService(
-            FhirAppointmentLoader appointmentLoader,
-            PainManagementVisitClassifier classifier,
-            OutpatientProperties outpatientProperties,
-            Clock clock) {
-        this.appointmentLoader = appointmentLoader;
-        this.classifier = classifier;
-        this.outpatientProperties = outpatientProperties;
-        this.painManagementProperties = PainManagementProperties.defaults();
-        this.manualVisitRepository = null;
-        this.auditService = null;
-        this.transactionTemplate = null;
         this.clock = clock;
     }
 
@@ -199,9 +145,8 @@ public class PainVisitService {
                 classifier.delegate(),
                 DEFAULT_CLINICIAN_TEAM);
 
-        List<PainManagementManualVisitEntity> manualVisits = manualVisitRepository != null
-                ? manualVisitRepository.findByPatientIdOrderByVisitDateDescCreatedAtDesc(patientUuid)
-                : List.of();
+        List<PainManagementManualVisitEntity> manualVisits =
+                manualVisitRepository.findByPatientIdOrderByVisitDateDescCreatedAtDesc(patientUuid);
 
         List<PainManagementManualVisitEntity> upcomingManual = new ArrayList<>();
         List<PainManagementManualVisitEntity> pastManual = new ArrayList<>();
@@ -299,12 +244,10 @@ public class PainVisitService {
      * @param patientUuid owning local {@code patients.id} surrogate UUID
      * @param visitId manual visit UUID
      * @return owned {@link PainManagementManualVisitEntity}
-     * @throws IllegalStateException if this service instance was constructed without local manual
-     *     visit persistence
      * @throws PainManagementVisitNotFoundException if absent or owned by a different patient
      */
     public PainManagementManualVisitEntity loadManualVisitForEdit(UUID patientUuid, UUID visitId) {
-        return requireManualVisitRepository()
+        return manualVisitRepository
                 .findByIdAndPatientId(visitId, patientUuid)
                 .orElseThrow(() -> new PainManagementVisitNotFoundException("Manual Pain Management visit not found"));
     }
@@ -330,8 +273,7 @@ public class PainVisitService {
      * @param input validated manual visit input
      * @param actor server-side actor identity for {@code audit_events}
      * @return refreshed {@link PainVisitsOverview}
-     * @throws IllegalStateException if this service lacks manual visit persistence, or if
-     *     {@link FhirDataSource#DEMO} is requested during refresh when
+     * @throws IllegalStateException if {@link FhirDataSource#DEMO} is requested during refresh when
      *     {@code spine.demo.enabled=false}
      * @throws PainManagementVisitValidationException if {@code input} fails date-window, time
      *     precision, or length validation
@@ -347,18 +289,18 @@ public class PainVisitService {
             FhirCallContext callContext,
             PainManagementManualVisitInput input,
             PainManagementAuditActor actor) {
-        PainManagementManualVisitRepository repo = requireManualVisitRepository();
         EvaluationWindow window = currentEvaluationWindow();
         PainManagementManualVisitInput normalized = validateAndNormalizeInput(input, window);
 
-        executeInWriteTransaction(() -> {
-            PainManagementManualVisitEntity saved = repo.saveAndFlush(new PainManagementManualVisitEntity(
-                    patientUuid,
-                    normalized.visitDate(),
-                    normalized.visitTime(),
-                    normalized.clinicName(),
-                    normalized.specialistName(),
-                    normalized.notes()));
+        transactionTemplate.executeWithoutResult(_ -> {
+            PainManagementManualVisitEntity saved =
+                    manualVisitRepository.saveAndFlush(new PainManagementManualVisitEntity(
+                            patientUuid,
+                            normalized.visitDate(),
+                            normalized.visitTime(),
+                            normalized.clinicName(),
+                            normalized.specialistName(),
+                            normalized.notes()));
 
             PainVisitTiming timing = PainVisitAggregator.classifyTiming(
                     saved.getVisitDate(), saved.getVisitTime(), window.clinicToday(), window.clinicTime());
@@ -392,8 +334,7 @@ public class PainVisitService {
      * @param input replacement fields
      * @param actor server-side actor identity for {@code audit_events}
      * @return refreshed {@link PainVisitsOverview}
-     * @throws IllegalStateException if this service lacks manual visit persistence, or if
-     *     {@link FhirDataSource#DEMO} is requested during refresh when
+     * @throws IllegalStateException if {@link FhirDataSource#DEMO} is requested during refresh when
      *     {@code spine.demo.enabled=false}
      * @throws PainManagementVisitNotFoundException if absent, concurrently deleted, or owned by a
      *     different patient
@@ -412,16 +353,16 @@ public class PainVisitService {
             UUID visitId,
             PainManagementManualVisitInput input,
             PainManagementAuditActor actor) {
-        PainManagementManualVisitRepository repo = requireManualVisitRepository();
         EvaluationWindow window = currentEvaluationWindow();
 
-        executeInWriteTransaction(() -> {
-            PainManagementManualVisitEntity entity = repo.findLockedByIdAndPatientId(visitId, patientUuid)
+        transactionTemplate.executeWithoutResult(_ -> {
+            PainManagementManualVisitEntity entity = manualVisitRepository
+                    .findLockedByIdAndPatientId(visitId, patientUuid)
                     .orElseThrow(
                             () -> new PainManagementVisitNotFoundException("Manual Pain Management visit not found"));
             PainManagementManualVisitInput normalized = validateAndNormalizeInput(input, window);
             entity.update(normalized);
-            PainManagementManualVisitEntity saved = repo.saveAndFlush(entity);
+            PainManagementManualVisitEntity saved = manualVisitRepository.saveAndFlush(entity);
 
             PainVisitTiming timing = PainVisitAggregator.classifyTiming(
                     saved.getVisitDate(), saved.getVisitTime(), window.clinicToday(), window.clinicTime());
@@ -454,8 +395,7 @@ public class PainVisitService {
      * @param visitId manual visit UUID
      * @param actor server-side actor identity for {@code audit_events}
      * @return refreshed {@link PainVisitsOverview}
-     * @throws IllegalStateException if this service lacks manual visit persistence, or if
-     *     {@link FhirDataSource#DEMO} is requested during refresh when
+     * @throws IllegalStateException if {@link FhirDataSource#DEMO} is requested during refresh when
      *     {@code spine.demo.enabled=false}
      * @throws PainManagementVisitNotFoundException if absent, concurrently deleted, or owned by a
      *     different patient
@@ -471,18 +411,18 @@ public class PainVisitService {
             FhirCallContext callContext,
             UUID visitId,
             PainManagementAuditActor actor) {
-        PainManagementManualVisitRepository repo = requireManualVisitRepository();
         EvaluationWindow window = currentEvaluationWindow();
 
-        executeInWriteTransaction(() -> {
-            PainManagementManualVisitEntity entity = repo.findLockedByIdAndPatientId(visitId, patientUuid)
+        transactionTemplate.executeWithoutResult(_ -> {
+            PainManagementManualVisitEntity entity = manualVisitRepository
+                    .findLockedByIdAndPatientId(visitId, patientUuid)
                     .orElseThrow(
                             () -> new PainManagementVisitNotFoundException("Manual Pain Management visit not found"));
             PainVisitTiming timing = PainVisitAggregator.classifyTiming(
                     entity.getVisitDate(), entity.getVisitTime(), window.clinicToday(), window.clinicTime());
 
-            repo.delete(entity);
-            repo.flush();
+            manualVisitRepository.delete(entity);
+            manualVisitRepository.flush();
 
             recordAuditInTransaction(
                     AuditEventType.PAIN_MANAGEMENT_VISIT_DELETED, patientUuid, actor, entity.getId(), timing);
@@ -492,18 +432,7 @@ public class PainVisitService {
     }
 
     private void executeInWriteTransaction(Runnable action) {
-        if (transactionTemplate == null) {
-            action.run();
-            return;
-        }
         transactionTemplate.executeWithoutResult(status -> action.run());
-    }
-
-    private PainManagementManualVisitRepository requireManualVisitRepository() {
-        if (manualVisitRepository == null) {
-            throw new IllegalStateException("PainVisitService configured without manual visit persistence");
-        }
-        return manualVisitRepository;
     }
 
     private EvaluationWindow currentEvaluationWindow() {
@@ -535,6 +464,25 @@ public class PainVisitService {
         }
 
         String clinicName = input.clinicName().strip();
+        String specialistName = getSpecialistName(input, clinicName);
+
+        String rawNotes = input.notes();
+        String notes = null;
+        if (rawNotes != null && !rawNotes.isBlank()) {
+            String stripped = rawNotes.strip();
+            if (stripped.length() > PainManagementManualVisitInput.MAX_NOTES_LENGTH) {
+                throw new PainManagementVisitValidationException(
+                        "notes",
+                        "Visit focus or notes must be " + PainManagementManualVisitInput.MAX_NOTES_LENGTH
+                                + " characters or fewer.");
+            }
+            notes = stripped;
+        }
+
+        return new PainManagementManualVisitInput(visitDate, visitTime, clinicName, specialistName, notes);
+    }
+
+    private static @Nullable String getSpecialistName(PainManagementManualVisitInput input, String clinicName) {
         if (clinicName.isBlank()) {
             throw new PainManagementVisitValidationException("clinicName", "Pain clinic or location is required.");
         }
@@ -557,21 +505,7 @@ public class PainVisitService {
             }
             specialistName = stripped;
         }
-
-        String rawNotes = input.notes();
-        String notes = null;
-        if (rawNotes != null && !rawNotes.isBlank()) {
-            String stripped = rawNotes.strip();
-            if (stripped.length() > PainManagementManualVisitInput.MAX_NOTES_LENGTH) {
-                throw new PainManagementVisitValidationException(
-                        "notes",
-                        "Visit focus or notes must be " + PainManagementManualVisitInput.MAX_NOTES_LENGTH
-                                + " characters or fewer.");
-            }
-            notes = stripped;
-        }
-
-        return new PainManagementManualVisitInput(visitDate, visitTime, clinicName, specialistName, notes);
+        return specialistName;
     }
 
     private void recordAuditInTransaction(
@@ -580,9 +514,6 @@ public class PainVisitService {
             PainManagementAuditActor actor,
             UUID visitId,
             PainVisitTiming timing) {
-        if (auditService == null) {
-            throw new IllegalStateException("PainVisitService configured without AuditService");
-        }
         auditService.recordInCurrentTransaction(
                 eventType,
                 actor.issuer(),

@@ -6,15 +6,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 import ca.uhn.fhir.rest.client.api.IGenericClient;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaField;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaParameter;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
+import edu.jefferson.spine.support.AbstractWebIntegrationTest;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.stereotype.Controller;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -158,5 +164,61 @@ class ArchitectureRulesTest {
             }
         }
         return false;
+    }
+
+    @Test
+    void serviceTestsExtendAbstractWebIntegrationTest() {
+        JavaClasses testClasses = new ClassFileImporter()
+                .withImportOption(ImportOption.Predefined.ONLY_INCLUDE_TESTS)
+                .importPackages(BASE_PACKAGE);
+        List<JavaClass> serviceTests = testClasses.stream()
+                .filter(clazz -> !clazz.isNestedClass() && !clazz.isAnonymousClass())
+                .filter(clazz -> clazz.getSimpleName().endsWith("ServiceTest"))
+                .toList();
+
+        assertThat(serviceTests).isNotEmpty();
+        for (JavaClass serviceTest : serviceTests) {
+            assertThat(serviceTest.isAssignableTo(AbstractWebIntegrationTest.class))
+                    .as(
+                            "%s must extend AbstractWebIntegrationTest so @Service tests run in the shared Spring context",
+                            serviceTest.getName())
+                    .isTrue();
+        }
+    }
+
+    @Test
+    void servicesDeclareSingleConstructor() {
+        List<JavaClass> services = PRODUCTION_CLASSES.stream()
+                .filter(clazz -> clazz.isAnnotatedWith(Service.class))
+                .toList();
+
+        assertThat(services).isNotEmpty();
+        for (JavaClass service : services) {
+            assertThat(service.getConstructors())
+                    .as(
+                            "@Service %s must declare a single Spring DI constructor without test-only overloads",
+                            service.getName())
+                    .hasSize(1);
+        }
+    }
+
+    @Test
+    void servicesDoNotDeclareNullableTransactionTemplate() {
+        List<JavaClass> services = PRODUCTION_CLASSES.stream()
+                .filter(clazz -> clazz.isAnnotatedWith(Service.class))
+                .toList();
+
+        assertThat(services).isNotEmpty();
+        for (JavaClass service : services) {
+            for (JavaField field : service.getFields()) {
+                if (!field.getRawType().isAssignableTo(TransactionTemplate.class)) {
+                    continue;
+                }
+                boolean hasNullableTypeUse = field.reflect().getAnnotatedType().isAnnotationPresent(Nullable.class);
+                assertThat(field.isAnnotatedWith(Nullable.class) || hasNullableTypeUse)
+                        .as("@Service %s.%s must not be @Nullable", service.getName(), field.getName())
+                        .isFalse();
+            }
+        }
     }
 }

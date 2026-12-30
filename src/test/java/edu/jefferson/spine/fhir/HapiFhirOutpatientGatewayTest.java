@@ -58,7 +58,7 @@ class HapiFhirOutpatientGatewayTest {
                 new DemoProperties(true, wireMock.baseUrl() + "/demo/FHIR/R4", false, Duration.ofSeconds(2));
         fhirContext = new FhirConfig().fhirContextR4(properties);
         clientFactory = new FhirClientFactory(fhirContext, properties, demoProperties);
-        gateway = new HapiFhirOutpatientGateway(clientFactory, fhirContext);
+        gateway = new HapiFhirOutpatientGateway(clientFactory, OutpatientProperties.defaults());
     }
 
     @AfterEach

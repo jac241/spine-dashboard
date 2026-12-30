@@ -1,6 +1,5 @@
 package edu.jefferson.spine.fhir;
 
-import ca.uhn.fhir.context.FhirContext;
 import ca.uhn.fhir.model.api.TemporalPrecisionEnum;
 import ca.uhn.fhir.rest.client.api.IGenericClient;
 import ca.uhn.fhir.rest.gclient.DateClientParam;
@@ -49,7 +48,6 @@ import org.hl7.fhir.r4.model.StringType;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -76,21 +74,9 @@ public class HapiFhirOutpatientGateway implements FhirOutpatientGateway {
     private final FhirClientFactory clientFactory;
     private final OutpatientProperties outpatientProperties;
 
-    @Autowired
     public HapiFhirOutpatientGateway(FhirClientFactory clientFactory, OutpatientProperties outpatientProperties) {
         this.clientFactory = clientFactory;
         this.outpatientProperties = outpatientProperties;
-    }
-
-    /**
-     * Compatibility constructor defaulting clinic display timezone to
-     * {@link OutpatientProperties#defaults()}.
-     *
-     * @param clientFactory factory constructing per-call clients routed by {@link FhirCallContext}
-     * @param fhirContext shared R4 {@link FhirContext} retained for constructor compatibility
-     */
-    public HapiFhirOutpatientGateway(FhirClientFactory clientFactory, FhirContext fhirContext) {
-        this(clientFactory, OutpatientProperties.defaults());
     }
 
     @Override

@@ -5,7 +5,6 @@ import edu.jefferson.spine.fhir.FhirUnauthorizedException;
 import edu.jefferson.spine.identity.PatientEntity;
 import edu.jefferson.spine.identity.PatientIdentityService;
 import edu.jefferson.spine.identity.SpineUserPrincipal;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
@@ -28,29 +27,16 @@ import org.springframework.stereotype.Service;
 @Service
 public class EpicPatientOidcUserService implements OAuth2UserService<OidcUserRequest, OidcUser> {
 
-    private final OAuth2UserService<OidcUserRequest, OidcUser> delegate;
+    private final OidcUserService delegate = new OidcUserService();
     private final PatientIdentityService patientIdentityService;
 
     /**
-     * Production constructor delegating ID token/user info loading to Spring Security's default
+     * Creates the Epic OIDC user service delegating ID token loading to Spring Security's default
      * {@link OidcUserService}.
      *
      * @param patientIdentityService local patient identity linking service
      */
-    @Autowired
     public EpicPatientOidcUserService(PatientIdentityService patientIdentityService) {
-        this(new OidcUserService(), patientIdentityService);
-    }
-
-    /**
-     * Package-accessible constructor allowing unit tests to supply a stubbed OIDC delegate.
-     *
-     * @param delegate underlying OIDC user service
-     * @param patientIdentityService local patient identity linking service
-     */
-    public EpicPatientOidcUserService(
-            OAuth2UserService<OidcUserRequest, OidcUser> delegate, PatientIdentityService patientIdentityService) {
-        this.delegate = delegate;
         this.patientIdentityService = patientIdentityService;
     }
 

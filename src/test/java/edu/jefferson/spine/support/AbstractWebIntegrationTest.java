@@ -4,6 +4,7 @@ import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMoc
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import edu.jefferson.spine.fhir.DemoFhirSeeder;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,11 +19,12 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
 /**
  * Shared cached integration test base using Testcontainers PostgreSQL, dual-path WireMock
- * ({@code /epic/FHIR/R4} and {@code /demo/FHIR/R4}), and {@link MockMvcTester}.
+ * ({@code /epic/FHIR/R4} and {@code /demo/FHIR/R4}), {@link MutableTestClock}, and
+ * {@link MockMvcTester}.
  *
  * <p>Avoids per-class {@code @MockitoBean} definitions so a single Spring context is reused across
  * request, repository, and service integration tests while truncating tables and resetting seeder
- * state before each test.
+ * and clock state before each test.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -40,6 +42,9 @@ public abstract class AbstractWebIntegrationTest {
 
     @Autowired
     protected RecordingSpanProcessor spanRecorder;
+
+    @Autowired
+    protected MutableTestClock testClock;
 
     @Autowired
     private ObjectProvider<DemoFhirSeeder> demoFhirSeederProvider;
@@ -66,8 +71,14 @@ public abstract class AbstractWebIntegrationTest {
     void resetState() {
         WIRE_MOCK.resetAll();
         spanRecorder.clear();
+        testClock.resetToSystemUtc();
         demoFhirSeederProvider.ifAvailable(DemoFhirSeeder::markUnseeded);
         jdbcTemplate.execute(
                 "TRUNCATE TABLE spring_session_attributes, spring_session, pain_management_manual_visits, physical_therapy_epic_session_ratings, physical_therapy_manual_sessions, audit_events, patients CASCADE");
+    }
+
+    @AfterEach
+    void resetClockAfterEach() {
+        testClock.resetToSystemUtc();
     }
 }

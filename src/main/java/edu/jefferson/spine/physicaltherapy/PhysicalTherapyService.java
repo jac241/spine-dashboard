@@ -33,7 +33,6 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -67,13 +66,12 @@ public class PhysicalTherapyService {
     private final PhysicalTherapyManualSessionRepository manualSessionRepository;
     private final PhysicalTherapyEpicSessionRatingRepository epicSessionRatingRepository;
     private final AuditService auditService;
-    private final @Nullable TransactionTemplate transactionTemplate;
+    private final TransactionTemplate transactionTemplate;
 
     /**
-     * Primary Spring DI constructor wiring Physical Therapy FHIR reads, local PostgreSQL
-     * persistence, atomic mutation auditing, and short-transaction execution.
+     * Spring DI constructor wiring Physical Therapy FHIR reads, local PostgreSQL persistence,
+     * atomic mutation auditing, and short-transaction execution.
      */
-    @Autowired
     public PhysicalTherapyService(
             FhirAppointmentLoader appointmentLoader,
             PhysicalTherapyVisitClassifier classifier,
@@ -93,43 +91,6 @@ public class PhysicalTherapyService {
         this.epicSessionRatingRepository = epicSessionRatingRepository;
         this.auditService = auditService;
         this.transactionTemplate = transactionTemplate;
-    }
-
-    /**
-     * Compatibility constructor for unit and integration tests constructing
-     * {@link PhysicalTherapyService} without a Spring {@link TransactionTemplate}.
-     *
-     * @param appointmentLoader shared concurrent FHIR R4 appointment batch loader
-     * @param classifier configurable outpatient Physical Therapy classifier with higher-precedence
-     *     exclusions
-     * @param physicalTherapyProperties Physical Therapy lookback window, page size, and
-     *     classification configuration
-     * @param outpatientProperties shared outpatient clinic timezone configuration for query dates
-     * @param clock injectable UTC clock for deterministic cutoff evaluation
-     * @param manualSessionRepository local PostgreSQL repository for
-     *     {@code physical_therapy_manual_sessions}
-     * @param epicSessionRatingRepository local PostgreSQL repository for
-     *     {@code physical_therapy_epic_session_ratings}
-     * @param auditService append-only non-PHI audit service
-     */
-    public PhysicalTherapyService(
-            FhirAppointmentLoader appointmentLoader,
-            PhysicalTherapyVisitClassifier classifier,
-            PhysicalTherapyProperties physicalTherapyProperties,
-            OutpatientProperties outpatientProperties,
-            Clock clock,
-            PhysicalTherapyManualSessionRepository manualSessionRepository,
-            PhysicalTherapyEpicSessionRatingRepository epicSessionRatingRepository,
-            AuditService auditService) {
-        this.appointmentLoader = appointmentLoader;
-        this.classifier = classifier;
-        this.physicalTherapyProperties = physicalTherapyProperties;
-        this.outpatientProperties = outpatientProperties;
-        this.clock = clock;
-        this.manualSessionRepository = manualSessionRepository;
-        this.epicSessionRatingRepository = epicSessionRatingRepository;
-        this.auditService = auditService;
-        this.transactionTemplate = null;
     }
 
     /**
@@ -798,17 +759,10 @@ public class PhysicalTherapyService {
     }
 
     private void executeInWriteTransactionWithoutResult(Runnable action) {
-        if (transactionTemplate == null) {
-            action.run();
-            return;
-        }
         transactionTemplate.executeWithoutResult(status -> action.run());
     }
 
     private <T> T executeInWriteTransaction(Supplier<T> action) {
-        if (transactionTemplate == null) {
-            return action.get();
-        }
         T result = transactionTemplate.execute(status -> action.get());
         if (result == null) {
             throw new IllegalStateException("Write transaction returned null");

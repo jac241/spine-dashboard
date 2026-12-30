@@ -19,6 +19,8 @@ import edu.jefferson.spine.identity.SpineUserPrincipal;
 import edu.jefferson.spine.outpatient.OutpatientCareService;
 import edu.jefferson.spine.painmanagement.PainManagementManualVisitEntity;
 import edu.jefferson.spine.painmanagement.PainManagementManualVisitRepository;
+import edu.jefferson.spine.painmanagement.PainVisitService;
+import edu.jefferson.spine.physicaltherapy.PhysicalTherapyService;
 import edu.jefferson.spine.support.AbstractWebIntegrationTest;
 import edu.jefferson.spine.support.JsoupAssertions;
 import java.time.LocalDate;
@@ -63,6 +65,12 @@ class DemoModeDisabledTest extends AbstractWebIntegrationTest {
 
     @Autowired
     private OutpatientCareService outpatientCareService;
+
+    @Autowired
+    private PhysicalTherapyService physicalTherapyService;
+
+    @Autowired
+    private PainVisitService painVisitService;
 
     @Autowired
     private PainManagementManualVisitRepository painManualVisitRepository;
@@ -142,6 +150,16 @@ class DemoModeDisabledTest extends AbstractWebIntegrationTest {
 
         assertThatThrownBy(() -> outpatientCareService.loadSchedule(
                         DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID, FhirCallContext.demo()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("spine.demo.enabled=false");
+
+        assertThatThrownBy(() -> physicalTherapyService.loadSummary(
+                        entity.getId(), DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID, FhirCallContext.demo()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("spine.demo.enabled=false");
+
+        assertThatThrownBy(() -> painVisitService.loadVisits(
+                        entity.getId(), DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID, FhirCallContext.demo()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("spine.demo.enabled=false");
 

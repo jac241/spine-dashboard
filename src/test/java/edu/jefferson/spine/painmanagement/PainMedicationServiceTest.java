@@ -1,47 +1,45 @@
 package edu.jefferson.spine.painmanagement;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static edu.jefferson.spine.support.FhirWireMockStubs.EPIC_BASE;
+import static edu.jefferson.spine.support.FhirWireMockStubs.fhirOk;
+import static edu.jefferson.spine.support.FhirWireMockStubs.fhirStatus;
+import static edu.jefferson.spine.support.FhirWireMockStubs.medicationRequest;
+import static edu.jefferson.spine.support.FhirWireMockStubs.rawBundleJson;
+import static edu.jefferson.spine.support.FhirWireMockStubs.stubMedications;
+import static edu.jefferson.spine.support.FhirWireMockStubs.toJson;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import edu.jefferson.spine.config.FhirProperties;
-import edu.jefferson.spine.config.PainManagementProperties;
-import edu.jefferson.spine.fhir.FhirAppointmentSummary;
 import edu.jefferson.spine.fhir.FhirCallContext;
-import edu.jefferson.spine.fhir.FhirCallScope;
 import edu.jefferson.spine.fhir.FhirDataUnavailableException;
-import edu.jefferson.spine.fhir.FhirLocationDetails;
-import edu.jefferson.spine.fhir.FhirMedicationRequestSummary;
-import edu.jefferson.spine.fhir.FhirOutpatientGateway;
-import edu.jefferson.spine.fhir.FhirPractitionerDetails;
-import edu.jefferson.spine.fhir.FhirPractitionerRoleDetails;
-import edu.jefferson.spine.fhir.FhirProcedureSummary;
-import edu.jefferson.spine.fhir.FhirReferralSummary;
 import edu.jefferson.spine.fhir.FhirUnauthorizedException;
-import java.time.Duration;
+import edu.jefferson.spine.support.AbstractWebIntegrationTest;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * Unit tests for {@link PainMedicationService} verifying defensive {@code status=active} checks,
- * {@code doNotPerform=true} negation exclusion, {@code category} checks ({@code community}/
- * {@code discharge}/empty vs. {@code inpatient}/{@code outpatient}), intent filtering ({@code order}/
- * sub-intents/{@code plan}/absent vs. {@code proposal}/{@code option}), Schedule II opioid
- * inclusion, verbatim {@code dosageInstruction} preservation, 1:1 renewal preservation,
- * deterministic sorting, empty state, HTTP {@code 401} propagation, and non-{@code 401} outage
- * wrapping.
+ * Spring integration tests for {@link PainMedicationService} verifying defensive
+ * {@code status=active} checks, {@code doNotPerform=true} negation exclusion, {@code category}
+ * filtering ({@code community}/{@code discharge}/empty vs. {@code inpatient}/{@code outpatient}),
+ * intent filtering ({@code order}/sub-intents/{@code plan}/absent vs. {@code proposal}/
+ * {@code option}), Schedule II opioid inclusion, verbatim {@code dosageInstruction} preservation,
+ * 1:1 renewal preservation, fallback title on numeric-only display, HTTP {@code 401} propagation,
+ * and non-{@code 401} outage wrapping over WireMock FHIR R4.
  */
-class PainMedicationServiceTest {
+class PainMedicationServiceTest extends AbstractWebIntegrationTest {
+
+    @Autowired
+    private PainMedicationService painMedicationService;
 
     @Test
     void enforcesStatusCategoryIntentFiltersPreservesOneToOneRenewalsAndSortsNewestFirst() {
-        StubGateway gateway = new StubGateway();
-        gateway.medications = List.of(
-                med(
+        String bundle = rawBundleJson(
+                toJson(medicationRequest(
                         "med-gaba-300",
                         "active",
                         "order",
@@ -49,8 +47,9 @@ class PainMedicationServiceTest {
                         "Gabapentin 300 mg oral capsule",
                         "Take 1 capsule three times daily.",
                         Instant.parse("2026-12-15T15:00:00Z"),
-                        "Dr. Priya Nair, MD"),
-                med(
+                        "Dr. Priya Nair, MD",
+                        false)),
+                toJson(medicationRequest(
                         "med-gaba-100",
                         "active",
                         "original-order",
@@ -58,8 +57,9 @@ class PainMedicationServiceTest {
                         "Gabapentin 100 mg oral capsule",
                         "Take 1 capsule at bedtime.",
                         Instant.parse("2026-12-01T15:00:00Z"),
-                        "Dr. Priya Nair, MD"),
-                med(
+                        "Dr. Priya Nair, MD",
+                        false)),
+                toJson(medicationRequest(
                         "med-plan-intent",
                         "active",
                         "plan",
@@ -67,8 +67,9 @@ class PainMedicationServiceTest {
                         "Meloxicam 15 mg oral tablet",
                         "Take 1 tablet daily.",
                         Instant.parse("2026-12-10T15:00:00Z"),
-                        null),
-                med(
+                        null,
+                        false)),
+                toJson(medicationRequest(
                         "med-absent-cat-intent-b",
                         "active",
                         null,
@@ -76,10 +77,20 @@ class PainMedicationServiceTest {
                         "Naproxen 500 mg oral tablet",
                         "   ",
                         null,
-                        "   "),
-                med("med-absent-cat-intent-a", "active", "   ", List.of(), "Diclofenac 1% gel", null, null, null),
+                        "   ",
+                        false)),
+                toJson(medicationRequest(
+                        "med-absent-cat-intent-a",
+                        "active",
+                        null,
+                        List.of(),
+                        "Diclofenac 1% gel",
+                        null,
+                        null,
+                        null,
+                        false)),
                 // Non-active statuses rejected defensively
-                med(
+                toJson(medicationRequest(
                         "med-completed",
                         "completed",
                         "order",
@@ -87,8 +98,9 @@ class PainMedicationServiceTest {
                         "Methylprednisolone Dosepak",
                         null,
                         Instant.parse("2026-12-20T15:00:00Z"),
-                        null),
-                med(
+                        null,
+                        false)),
+                toJson(medicationRequest(
                         "med-stopped",
                         "stopped",
                         "order",
@@ -96,8 +108,9 @@ class PainMedicationServiceTest {
                         "Cyclobenzaprine 5 mg oral tablet",
                         null,
                         Instant.parse("2026-12-20T15:00:00Z"),
-                        null),
-                med(
+                        null,
+                        false)),
+                toJson(medicationRequest(
                         "med-on-hold",
                         "on-hold",
                         "order",
@@ -105,8 +118,9 @@ class PainMedicationServiceTest {
                         "Gabapentin 600 mg tablet",
                         null,
                         Instant.parse("2026-12-20T15:00:00Z"),
-                        null),
-                med(
+                        null,
+                        false)),
+                toJson(medicationRequest(
                         "med-cancelled",
                         "cancelled",
                         "order",
@@ -114,8 +128,9 @@ class PainMedicationServiceTest {
                         "Baclofen 10 mg tablet",
                         null,
                         Instant.parse("2026-12-20T15:00:00Z"),
-                        null),
-                med(
+                        null,
+                        false)),
+                toJson(medicationRequest(
                         "med-draft",
                         "draft",
                         "order",
@@ -123,8 +138,9 @@ class PainMedicationServiceTest {
                         "Tizanidine 2 mg tablet",
                         null,
                         Instant.parse("2026-12-20T15:00:00Z"),
-                        null),
-                med(
+                        null,
+                        false)),
+                toJson(medicationRequest(
                         "med-entered-in-error",
                         "entered-in-error",
                         "order",
@@ -132,8 +148,9 @@ class PainMedicationServiceTest {
                         "Lidocaine 5% patch",
                         null,
                         Instant.parse("2026-12-20T15:00:00Z"),
-                        null),
-                med(
+                        null,
+                        false)),
+                toJson(medicationRequest(
                         "med-unknown",
                         "unknown",
                         "order",
@@ -141,27 +158,21 @@ class PainMedicationServiceTest {
                         "Pregabalin 75 mg capsule",
                         null,
                         Instant.parse("2026-12-20T15:00:00Z"),
-                        null),
-                med(
-                        "med-blank-status",
-                        "",
-                        "order",
-                        List.of("community"),
-                        "Duloxetine 30 mg capsule",
                         null,
-                        Instant.parse("2026-12-20T15:00:00Z"),
-                        null),
-                // Inpatient-only and outpatient-only CAM orders rejected defensively
-                med(
-                        "med-inpatient",
-                        "active",
-                        "order",
-                        List.of("inpatient"),
-                        "Ketorolac 30 mg IV",
-                        null,
-                        Instant.parse("2026-12-22T15:00:00Z"),
-                        null),
-                med(
+                        false)),
+                // Missing status rejected defensively
+                """
+                {"resourceType":"MedicationRequest","id":"med-missing-status","intent":"order",\
+                "category":[{"coding":[{"code":"community"}]}],\
+                "medicationCodeableConcept":{"text":"Duloxetine 30 mg capsule"}}
+                """,
+                // Inpatient-only (including text-only) and outpatient-only orders rejected defensively
+                """
+                {"resourceType":"MedicationRequest","id":"med-inpatient-text","status":"active","intent":"order",\
+                "category":[{"text":"Inpatient"}],\
+                "medicationCodeableConcept":{"text":"Ketorolac 30 mg IV"}}
+                """,
+                toJson(medicationRequest(
                         "med-outpatient-cam",
                         "active",
                         "order",
@@ -169,9 +180,10 @@ class PainMedicationServiceTest {
                         "Lidocaine injection",
                         null,
                         Instant.parse("2026-12-22T15:00:00Z"),
-                        null),
+                        null,
+                        false)),
                 // proposal and option intents rejected
-                med(
+                toJson(medicationRequest(
                         "med-proposal",
                         "active",
                         "proposal",
@@ -179,8 +191,9 @@ class PainMedicationServiceTest {
                         "Celecoxib 200 mg capsule",
                         null,
                         Instant.parse("2026-12-23T15:00:00Z"),
-                        null),
-                med(
+                        null,
+                        false)),
+                toJson(medicationRequest(
                         "med-option",
                         "active",
                         "option",
@@ -188,9 +201,10 @@ class PainMedicationServiceTest {
                         "Tramadol 50 mg tablet",
                         null,
                         Instant.parse("2026-12-23T15:00:00Z"),
-                        null),
-                // Excluded non-pain / aspirin combo
-                med(
+                        null,
+                        false)),
+                // Excluded blood thinners / aspirin combo
+                toJson(medicationRequest(
                         "med-apixaban",
                         "active",
                         "order",
@@ -198,8 +212,9 @@ class PainMedicationServiceTest {
                         "Apixaban (Eliquis) 5 mg oral tablet",
                         null,
                         Instant.parse("2026-12-24T15:00:00Z"),
-                        null),
-                med(
+                        null,
+                        false)),
+                toJson(medicationRequest(
                         "med-aspirin-combo",
                         "active",
                         "order",
@@ -207,21 +222,21 @@ class PainMedicationServiceTest {
                         "Acetaminophen / Aspirin / Caffeine",
                         null,
                         Instant.parse("2026-12-24T15:00:00Z"),
-                        null),
+                        null,
+                        false)),
                 // Negated doNotPerform=true medication excluded
-                new FhirMedicationRequestSummary(
+                toJson(medicationRequest(
                         "med-negated-ibuprofen",
                         "active",
                         "order",
                         List.of("community"),
-                        List.of("Ibuprofen 400 mg oral tablet"),
                         "Ibuprofen 400 mg oral tablet",
                         "Do not take",
                         Instant.parse("2026-12-25T15:00:00Z"),
                         "Dr. Priya Nair, MD",
-                        true),
+                        true)),
                 // Included Schedule II opioid and combination product
-                med(
+                toJson(medicationRequest(
                         "med-oxycodone",
                         "active",
                         "order",
@@ -229,8 +244,9 @@ class PainMedicationServiceTest {
                         "Oxycodone 5 mg oral tablet",
                         "Take 1 tablet every 6 hours as needed.",
                         Instant.parse("2026-12-16T15:00:00Z"),
-                        "Dr. Priya Nair, MD"),
-                med(
+                        "Dr. Priya Nair, MD",
+                        false)),
+                toJson(medicationRequest(
                         "med-oxy-apap",
                         "active",
                         "order",
@@ -238,10 +254,14 @@ class PainMedicationServiceTest {
                         "Oxycodone-Acetaminophen 5 mg-325 mg oral tablet",
                         "Take 1 tablet every 6 hours as needed.",
                         Instant.parse("2026-12-14T15:00:00Z"),
-                        "Dr. Priya Nair, MD"));
+                        "Dr. Priya Nair, MD",
+                        false)));
 
-        PainMedicationService service = newService(gateway);
-        List<PainMedication> results = service.loadMedications("pat-elena", FhirCallContext.epic("tok"));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo(EPIC_BASE + "/MedicationRequest"))
+                .withQueryParam("patient", equalTo("pat-elena"))
+                .willReturn(fhirOk(bundle)));
+
+        List<PainMedication> results = painMedicationService.loadMedications("pat-elena", FhirCallContext.epic("tok"));
 
         assertThat(results)
                 .extracting(PainMedication::fhirMedicationRequestId)
@@ -261,136 +281,61 @@ class PainMedicationServiceTest {
 
     @Test
     void preservesVerbatimDosageInstructionsIncludingHoldWording() {
-        StubGateway gateway = new StubGateway();
-        gateway.medications = List.of(med(
-                "med-meloxicam-hold",
-                "active",
-                "order",
-                List.of("community"),
-                "Meloxicam 15 mg oral tablet",
-                "Hold before surgery.",
-                Instant.parse("2026-12-10T15:00:00Z"),
-                "Dr. Priya Nair, MD"));
+        stubMedications(
+                WIRE_MOCK,
+                EPIC_BASE,
+                "pat-hold",
+                List.of(medicationRequest(
+                        "med-meloxicam-hold",
+                        "active",
+                        "order",
+                        List.of("community"),
+                        "Meloxicam 15 mg oral tablet",
+                        "Hold before surgery.",
+                        Instant.parse("2026-12-10T15:00:00Z"),
+                        "Dr. Priya Nair, MD",
+                        false)));
 
-        PainMedicationService service = newService(gateway);
-        List<PainMedication> results = service.loadMedications("pat-hold", FhirCallContext.epic("tok"));
+        List<PainMedication> results = painMedicationService.loadMedications("pat-hold", FhirCallContext.epic("tok"));
         assertThat(results).hasSize(1);
         assertThat(results.getFirst().dosageInstruction()).isEqualTo("Hold before surgery.");
     }
 
     @Test
-    void usesFallbackTitleWhenMedicationDisplayIsNullAndHandlesEmptyResults() {
-        StubGateway gateway = new StubGateway();
-        gateway.medications = List.of(new FhirMedicationRequestSummary(
-                "med-label-only",
-                "active",
-                "order",
-                List.of("community"),
-                List.of("Gabapentin 300 mg oral capsule", "310431"),
-                null,
-                null,
-                Instant.parse("2026-12-01T12:00:00Z"),
-                null));
+    void usesFallbackTitleWhenMedicationDisplayIsNumericOnlyAndHandlesEmptyResults() {
+        // Numeric-only text ("310431") is skipped for patient display while coding.code ("gabapentin") still classifies
+        String numericDisplayBundle = rawBundleJson("""
+                {"resourceType":"MedicationRequest","id":"med-label-only","status":"active","intent":"order",\
+                "category":[{"coding":[{"code":"community"}]}],\
+                "medicationCodeableConcept":{"text":"310431","coding":[{"code":"310431"},{"code":"gabapentin"}]},\
+                "authoredOn":"2026-12-01T12:00:00Z"}
+                """);
+        WIRE_MOCK.stubFor(get(urlPathEqualTo(EPIC_BASE + "/MedicationRequest"))
+                .withQueryParam("patient", equalTo("pat-lbl"))
+                .willReturn(fhirOk(numericDisplayBundle)));
 
-        PainMedicationService service = newService(gateway);
-        List<PainMedication> results = service.loadMedications("pat-lbl", FhirCallContext.epic("tok"));
+        List<PainMedication> results = painMedicationService.loadMedications("pat-lbl", FhirCallContext.epic("tok"));
         assertThat(results).hasSize(1);
         assertThat(results.getFirst().title()).isEqualTo("Spine Pain Medication");
         assertThat(results.getFirst().title()).doesNotContain("310431");
 
-        gateway.medications = List.of();
-        assertThat(service.loadMedications("pat-empty", FhirCallContext.epic("tok")))
+        stubMedications(WIRE_MOCK, EPIC_BASE, "pat-empty", List.of());
+        assertThat(painMedicationService.loadMedications("pat-empty", FhirCallContext.epic("tok")))
                 .isEmpty();
     }
 
     @Test
     void propagates401AndWrapsNon401Errors() {
-        StubGateway gateway = new StubGateway();
-        gateway.onFetchMedications = () -> {
-            throw new FhirUnauthorizedException("Expired token");
-        };
-        PainMedicationService service = newService(gateway);
-        assertThatThrownBy(() -> service.loadMedications("pat-401", FhirCallContext.epic("bad-tok")))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo(EPIC_BASE + "/MedicationRequest"))
+                .withQueryParam("patient", equalTo("pat-401"))
+                .willReturn(fhirStatus(401)));
+        assertThatThrownBy(() -> painMedicationService.loadMedications("pat-401", FhirCallContext.epic("bad-tok")))
                 .isInstanceOf(FhirUnauthorizedException.class);
 
-        gateway.onFetchMedications = () -> {
-            throw new RuntimeException("Upstream 500");
-        };
-        assertThatThrownBy(() -> service.loadMedications("pat-500", FhirCallContext.epic("tok")))
+        WIRE_MOCK.stubFor(get(urlPathEqualTo(EPIC_BASE + "/MedicationRequest"))
+                .withQueryParam("patient", equalTo("pat-500"))
+                .willReturn(fhirStatus(500)));
+        assertThatThrownBy(() -> painMedicationService.loadMedications("pat-500", FhirCallContext.epic("tok")))
                 .isInstanceOf(FhirDataUnavailableException.class);
-    }
-
-    private static PainMedicationService newService(StubGateway gateway) {
-        FhirProperties fhirProps = new FhirProperties(
-                "https://example.invalid/FHIR/R4", null, Duration.ofSeconds(2), Duration.ofSeconds(5));
-        return new PainMedicationService(
-                gateway,
-                new FhirCallScope(fhirProps),
-                new PainMedicationClassifier(PainManagementProperties.defaults()));
-    }
-
-    private static FhirMedicationRequestSummary med(
-            String id,
-            String status,
-            @Nullable String intent,
-            List<String> categories,
-            String display,
-            @Nullable String dosage,
-            @Nullable Instant authoredOn,
-            @Nullable String requester) {
-        return new FhirMedicationRequestSummary(
-                id, status, intent, categories, List.of(display), display, dosage, authoredOn, requester);
-    }
-
-    private static final class StubGateway implements FhirOutpatientGateway {
-        List<FhirMedicationRequestSummary> medications = List.of();
-
-        @Nullable
-        Runnable onFetchMedications;
-
-        @Override
-        public List<FhirAppointmentSummary> fetchAppointments(
-                String fhirPatientId,
-                FhirCallContext callContext,
-                String serviceCategory,
-                Collection<String> statuses,
-                LocalDate fromDate) {
-            return List.of();
-        }
-
-        @Override
-        public Optional<FhirPractitionerDetails> fetchPractitioner(String practitionerId, FhirCallContext callContext) {
-            return Optional.empty();
-        }
-
-        @Override
-        public List<FhirPractitionerRoleDetails> fetchPractitionerRoles(
-                String practitionerId, FhirCallContext callContext) {
-            return List.of();
-        }
-
-        @Override
-        public Optional<FhirLocationDetails> fetchLocation(String locationId, FhirCallContext callContext) {
-            return Optional.empty();
-        }
-
-        @Override
-        public List<FhirReferralSummary> fetchActiveReferrals(String fhirPatientId, FhirCallContext callContext) {
-            return List.of();
-        }
-
-        @Override
-        public List<FhirProcedureSummary> fetchProcedures(String fhirPatientId, FhirCallContext callContext) {
-            return List.of();
-        }
-
-        @Override
-        public List<FhirMedicationRequestSummary> fetchMedicationRequests(
-                String fhirPatientId, FhirCallContext callContext) {
-            if (onFetchMedications != null) {
-                onFetchMedications.run();
-            }
-            return medications;
-        }
     }
 }

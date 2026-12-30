@@ -3,6 +3,7 @@ package edu.jefferson.spine.support;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
@@ -20,5 +21,11 @@ public class TestcontainersConfiguration {
     @Bean
     RecordingSpanProcessor recordingSpanProcessor() {
         return new RecordingSpanProcessor();
+    }
+
+    @Bean
+    @Primary
+    MutableTestClock testClock() {
+        return new MutableTestClock();
     }
 }

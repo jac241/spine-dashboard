@@ -11,21 +11,18 @@ import edu.jefferson.spine.audit.AuditEventRepository;
 import edu.jefferson.spine.audit.AuditEventType;
 import edu.jefferson.spine.config.EpicOAuth2Config;
 import edu.jefferson.spine.identity.PatientEntity;
-import edu.jefferson.spine.identity.PatientIdentityService;
 import edu.jefferson.spine.identity.PatientRepository;
 import edu.jefferson.spine.identity.SpineUserPrincipal;
 import edu.jefferson.spine.support.AbstractWebIntegrationTest;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
@@ -33,7 +30,6 @@ import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
-import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 
 /**
@@ -46,7 +42,7 @@ class EpicPatientOidcUserServiceTest extends AbstractWebIntegrationTest {
     private ClientRegistrationRepository clientRegistrationRepository;
 
     @Autowired
-    private PatientIdentityService patientIdentityService;
+    private EpicPatientOidcUserService epicPatientOidcUserService;
 
     @Autowired
     private PatientRepository patientRepository;
@@ -61,11 +57,8 @@ class EpicPatientOidcUserServiceTest extends AbstractWebIntegrationTest {
     void rejectsMissingTopLevelPatientClaimAndAuditsSafeFailureCode() throws IOException {
         OidcIdToken idToken = buildIdToken("proxy-spouse-sub", "RelatedPerson/spouse-1");
         OidcUserRequest req = buildUserRequest(idToken, Map.of());
-        EpicPatientOidcUserService service = new EpicPatientOidcUserService(
-                r -> new DefaultOidcUser(List.of(new SimpleGrantedAuthority("ROLE_USER")), idToken),
-                patientIdentityService);
 
-        assertThatThrownBy(() -> service.loadUser(req))
+        assertThatThrownBy(() -> epicPatientOidcUserService.loadUser(req))
                 .isInstanceOfSatisfying(OAuth2AuthenticationException.class, ex -> {
                     assertThat(ex.getError().getErrorCode()).isEqualTo("missing_patient_context");
                     try {
@@ -94,11 +87,8 @@ class EpicPatientOidcUserServiceTest extends AbstractWebIntegrationTest {
 
         OidcIdToken idToken = buildIdToken("proxy-spouse-sub", "RelatedPerson/spouse-99");
         OidcUserRequest req = buildUserRequest(idToken, Map.of("patient", "e0w0LEDCYOpLIy6rL5G5kQ3"));
-        EpicPatientOidcUserService service = new EpicPatientOidcUserService(
-                r -> new DefaultOidcUser(List.of(new SimpleGrantedAuthority("ROLE_USER")), idToken),
-                patientIdentityService);
 
-        OidcUser loaded = service.loadUser(req);
+        OidcUser loaded = epicPatientOidcUserService.loadUser(req);
 
         assertThat(loaded).isInstanceOf(SpineUserPrincipal.class);
         SpineUserPrincipal principal = (SpineUserPrincipal) loaded;

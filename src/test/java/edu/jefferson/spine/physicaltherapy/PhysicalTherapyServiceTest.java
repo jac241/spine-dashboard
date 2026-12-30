@@ -1,89 +1,97 @@
 package edu.jefferson.spine.physicaltherapy;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
+import static edu.jefferson.spine.support.FhirWireMockStubs.DEMO_BASE;
+import static edu.jefferson.spine.support.FhirWireMockStubs.EPIC_BASE;
+import static edu.jefferson.spine.support.FhirWireMockStubs.appointment;
+import static edu.jefferson.spine.support.FhirWireMockStubs.fhirOk;
+import static edu.jefferson.spine.support.FhirWireMockStubs.fhirStatus;
+import static edu.jefferson.spine.support.FhirWireMockStubs.location;
+import static edu.jefferson.spine.support.FhirWireMockStubs.practitioner;
+import static edu.jefferson.spine.support.FhirWireMockStubs.referral;
+import static edu.jefferson.spine.support.FhirWireMockStubs.stubAppointments;
+import static edu.jefferson.spine.support.FhirWireMockStubs.stubEmptyEnrichmentDefaults;
+import static edu.jefferson.spine.support.FhirWireMockStubs.stubLocation;
+import static edu.jefferson.spine.support.FhirWireMockStubs.stubReferrals;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
+import edu.jefferson.spine.audit.AuditEventEntity;
+import edu.jefferson.spine.audit.AuditEventRepository;
 import edu.jefferson.spine.audit.AuditEventType;
-import edu.jefferson.spine.audit.AuditService;
-import edu.jefferson.spine.config.FhirProperties;
-import edu.jefferson.spine.config.OutpatientProperties;
-import edu.jefferson.spine.config.PhysicalTherapyProperties;
-import edu.jefferson.spine.fhir.FhirAppointmentLoader;
-import edu.jefferson.spine.fhir.FhirAppointmentSummary;
 import edu.jefferson.spine.fhir.FhirCallContext;
-import edu.jefferson.spine.fhir.FhirCallScope;
 import edu.jefferson.spine.fhir.FhirDataUnavailableException;
-import edu.jefferson.spine.fhir.FhirLocationDetails;
-import edu.jefferson.spine.fhir.FhirMedicationRequestSummary;
-import edu.jefferson.spine.fhir.FhirOutpatientGateway;
-import edu.jefferson.spine.fhir.FhirPractitionerDetails;
-import edu.jefferson.spine.fhir.FhirPractitionerRoleDetails;
-import edu.jefferson.spine.fhir.FhirProcedureSummary;
-import edu.jefferson.spine.fhir.FhirReferralSummary;
 import edu.jefferson.spine.fhir.FhirUnauthorizedException;
-import java.time.Clock;
+import edu.jefferson.spine.identity.PatientEntity;
+import edu.jefferson.spine.identity.PatientRepository;
+import edu.jefferson.spine.support.AbstractWebIntegrationTest;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
-import org.jspecify.annotations.Nullable;
+import java.util.concurrent.TimeUnit;
+import org.hl7.fhir.r4.model.Appointment;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * Unit tests for {@link PhysicalTherapyService} covering all five PT states (including
+ * Spring integration tests for {@link PhysicalTherapyService} against the shared cached context,
+ * Testcontainers PostgreSQL, and WireMock FHIR R4 server, covering all five PT states (including
  * {@code COMPLETED_ONLY}), merged Epic + manual sorting and stateless pagination, latest-rated
- * relief readout, autocomplete deduplication (Epic winning, newest-first, latest therapist),
- * manual CRUD + hard-delete auditing, Epic rating FHIR ownership verification, fail-fast
- * {@code 401} cancellation, and non-{@code 401} wrapping.
+ * relief readout, autocomplete deduplication, transactional manual CRUD + hard-delete auditing,
+ * Epic rating FHIR ownership + upsert locking, post-commit FHIR outage preservation, fail-fast
+ * {@code 401} abort, and non-{@code 401} outage wrapping.
  */
-class PhysicalTherapyServiceTest {
+class PhysicalTherapyServiceTest extends AbstractWebIntegrationTest {
 
     private static final Instant FIXED_NOW = Instant.parse("2027-01-01T15:00:00Z"); // Jan 1, 10:00 AM EST
-    private static final Clock FIXED_CLOCK = Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
     private static final ZoneId CLINIC_ZONE = ZoneId.of("America/New_York");
     private static final LocalDate TODAY = LocalDate.ofInstant(FIXED_NOW, CLINIC_ZONE);
-    private static final UUID PATIENT_UUID = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final PhysicalTherapyAuditActor ACTOR = new PhysicalTherapyAuditActor(
             "urn:spine:demo", "actor-proxy-1", "Patient/mock-elena-vance", "ROLE_PATIENT", "127.0.0.1");
 
+    @Autowired
+    private PhysicalTherapyService physicalTherapyService;
+
+    @Autowired
+    private PatientRepository patientRepository;
+
+    @Autowired
+    private PhysicalTherapyManualSessionRepository manualSessionRepository;
+
+    @Autowired
+    private PhysicalTherapyEpicSessionRatingRepository epicSessionRatingRepository;
+
+    @Autowired
+    private AuditEventRepository auditEventRepository;
+
     @Test
     void loadsMergedUpcomingAndCompletedWithAutocompleteAndSliceOnlyPagination() {
-        StubGateway gateway = new StubGateway();
-        List<FhirAppointmentSummary> all = new ArrayList<>();
+        testClock.fixAt(FIXED_NOW);
+        UUID patientUuid = createPatient("mock-elena-vance");
+        stubEmptyEnrichmentDefaults(WIRE_MOCK, DEMO_BASE);
+
+        List<Appointment> all = new ArrayList<>();
         all.add(ptAppt("pt-up-2", "booked", FIXED_NOW.plus(Duration.ofDays(13)), "loc-up-2", "Moss-Magee Chestnut"));
         all.add(ptAppt("pt-up-1", "booked", FIXED_NOW.plus(Duration.ofDays(6)), "loc-up-1", "Moss-Magee Spine PT"));
         all.add(ptAppt("pt-cancelled", "cancelled", FIXED_NOW.plus(Duration.ofDays(3)), "loc-up-1", "Moss-Magee"));
         all.add(ptAppt("pt-noshow", "noshow", FIXED_NOW.minus(Duration.ofDays(2)), "loc-up-1", "Moss-Magee"));
-        all.add(new FhirAppointmentSummary(
+        all.add(appointment(
                 "spine-1",
                 "booked",
                 FIXED_NOW.plus(Duration.ofDays(5)),
                 FIXED_NOW.plus(Duration.ofDays(5)).plus(Duration.ofMinutes(30)),
                 "Spine Consultation",
                 "Follow-up",
-                List.of("Appointment"),
                 List.of("Spine"),
                 List.of("Orthopedic Spine"),
-                List.of(),
                 "prac-thorne",
                 "Dr. Thorne",
                 "loc-spine",
@@ -97,70 +105,72 @@ class PhysicalTherapyServiceTest {
                     FIXED_NOW.minus(Duration.ofDays(i * 4L)),
                     "loc-past-" + i,
                     "Moss-Magee PT"));
-            gateway.locations.put(
-                    "loc-past-" + i,
-                    new FhirLocationDetails(
+            stubLocation(
+                    WIRE_MOCK,
+                    DEMO_BASE,
+                    location(
                             "loc-past-" + i,
-                            "Moss-Magee PT — Center City",
+                            "Moss-Magee PT \u2014 Center City",
                             "1513 Race St",
-                            "1513 Race St, Philadelphia, PA 19102",
+                            "Philadelphia",
+                            "PA",
+                            "19102",
                             "215-587-3000",
                             false));
         }
-        gateway.appointments = all;
-        gateway.locations.put(
-                "loc-up-1",
-                new FhirLocationDetails(
+        stubAppointments(WIRE_MOCK, DEMO_BASE, "mock-elena-vance", "appointment", all);
+        stubLocation(
+                WIRE_MOCK,
+                DEMO_BASE,
+                location(
                         "loc-up-1",
                         "Moss-Magee Spine PT",
                         "1513 Race St",
-                        "1513 Race St, Philadelphia, PA 19102",
+                        "Philadelphia",
+                        "PA",
+                        "19102",
                         "215-587-3000",
                         false));
-        gateway.locations.put(
-                "loc-up-2",
-                new FhirLocationDetails(
+        stubLocation(
+                WIRE_MOCK,
+                DEMO_BASE,
+                location(
                         "loc-up-2",
-                        "Moss-Magee PT — Chestnut St",
+                        "Moss-Magee PT \u2014 Chestnut St",
                         "833 Chestnut St",
-                        "833 Chestnut St, Philadelphia, PA 19107",
+                        "Philadelphia",
+                        "PA",
+                        "19107",
                         "215-587-3100",
                         false));
 
-        PhysicalTherapyManualSessionRepository manualRepo = mock(PhysicalTherapyManualSessionRepository.class);
-        PhysicalTherapyEpicSessionRatingRepository epicRatingRepo =
-                mock(PhysicalTherapyEpicSessionRatingRepository.class);
-        AuditService auditService = mock(AuditService.class);
-
-        PhysicalTherapyManualSessionEntity manualNewest = new PhysicalTherapyManualSessionEntity(
-                PATIENT_UUID,
-                TODAY.minusDays(1),
-                PhysicalTherapyModality.AQUATIC_THERAPY,
-                "Ivy Rehab — South Philly",
-                "Dana Kim, PT",
-                PhysicalTherapyReliefRating.of(PhysicalTherapyReliefOutcome.IMPROVED, 40));
-        PhysicalTherapyManualSessionEntity manualDupClinic = new PhysicalTherapyManualSessionEntity(
-                PATIENT_UUID,
-                TODAY.minusDays(6),
-                PhysicalTherapyModality.UNSURE,
-                "moss-magee  pt — center city",
-                "Override Therapist, PT",
-                PhysicalTherapyReliefRating.of(PhysicalTherapyReliefOutcome.WORSE, 0));
-
-        when(manualRepo.findByPatientIdAndVisitDateGreaterThanEqualOrderByVisitDateDescCreatedAtDesc(
-                        PATIENT_UUID, TODAY.minusDays(180)))
-                .thenReturn(List.of(manualNewest, manualDupClinic));
-        when(epicRatingRepo.findByPatientId(PATIENT_UUID)).thenReturn(List.of());
-
-        PhysicalTherapyService service =
-                createService(gateway, FIXED_CLOCK, Duration.ofSeconds(2), manualRepo, epicRatingRepo, auditService);
+        manualSessionRepository.saveAllAndFlush(List.of(
+                new PhysicalTherapyManualSessionEntity(
+                        patientUuid,
+                        TODAY.minusDays(1),
+                        PhysicalTherapyModality.AQUATIC_THERAPY,
+                        "Ivy Rehab \u2014 South Philly",
+                        "Dana Kim, PT",
+                        PhysicalTherapyReliefRating.of(PhysicalTherapyReliefOutcome.IMPROVED, 40)),
+                new PhysicalTherapyManualSessionEntity(
+                        patientUuid,
+                        TODAY.minusDays(6),
+                        PhysicalTherapyModality.UNSURE,
+                        "moss-magee  pt \u2014 center city",
+                        "Override Therapist, PT",
+                        PhysicalTherapyReliefRating.of(PhysicalTherapyReliefOutcome.WORSE, 0))));
 
         // 1. Summary fetches Location only for next upcoming PT visit and reports merged count + latest relief
-        PhysicalTherapySummary summary = service.loadSummary(PATIENT_UUID, "mock-elena-vance", FhirCallContext.demo());
-        assertThat(gateway.lastFromDate).isEqualTo(LocalDate.of(2026, 7, 5));
-        assertThat(gateway.lastStatuses).containsExactly("booked", "arrived", "checked-in", "fulfilled");
-        assertThat(gateway.locationCalls).containsExactly("loc-up-1");
-        assertThat(gateway.referralCalls.get()).isEqualTo(0);
+        PhysicalTherapySummary summary =
+                physicalTherapyService.loadSummary(patientUuid, "mock-elena-vance", FhirCallContext.demo());
+        WIRE_MOCK.verify(
+                1,
+                getRequestedFor(urlPathEqualTo(DEMO_BASE + "/Appointment"))
+                        .withQueryParam("date", equalTo("ge2026-07-05"))
+                        .withQueryParam("status", equalTo("booked,arrived,checked-in,fulfilled")));
+        WIRE_MOCK.verify(1, getRequestedFor(urlPathEqualTo(DEMO_BASE + "/Location/loc-up-1")));
+        WIRE_MOCK.verify(0, getRequestedFor(urlPathEqualTo(DEMO_BASE + "/Location/loc-up-2")));
+        WIRE_MOCK.verify(0, getRequestedFor(urlPathEqualTo(DEMO_BASE + "/ServiceRequest")));
         assertThat(summary.status()).isEqualTo(PhysicalTherapyStatus.UPCOMING_AND_COMPLETED);
         assertThat(summary.upcomingCount()).isEqualTo(2);
         assertThat(summary.completedCount()).isEqualTo(14);
@@ -169,9 +179,8 @@ class PhysicalTherapyServiceTest {
                 .isEqualTo(PhysicalTherapyReliefRating.of(PhysicalTherapyReliefOutcome.IMPROVED, 40));
 
         // 2. Full sessions load merges 12 Epic + 2 manual -> Visit #14..#10, 9 remaining, autocomplete deduped
-        gateway.locationCalls.clear();
         PhysicalTherapySessions sessions =
-                service.loadSessions(PATIENT_UUID, "mock-elena-vance", FhirCallContext.demo());
+                physicalTherapyService.loadSessions(patientUuid, "mock-elena-vance", FhirCallContext.demo());
         assertThat(sessions.status()).isEqualTo(PhysicalTherapyStatus.UPCOMING_AND_COMPLETED);
         assertThat(sessions.firstCompletedPage().totalCompletedCount()).isEqualTo(14);
         assertThat(sessions.firstCompletedPage().remainingCount()).isEqualTo(9);
@@ -189,14 +198,13 @@ class PhysicalTherapyServiceTest {
         assertThat(sessions.minVisitDate()).isEqualTo(TODAY.minusDays(180));
         assertThat(sessions.maxVisitDate()).isEqualTo(TODAY);
 
-        // Autocomplete: Epic wins on normalized clinic name; sorted newest-first
         assertThat(sessions.locationSuggestions())
                 .extracting(PhysicalTherapyLocationSuggestion::clinicName)
                 .containsExactly(
-                        "Moss-Magee PT — Chestnut St",
+                        "Moss-Magee PT \u2014 Chestnut St",
                         "Moss-Magee Spine PT",
-                        "Ivy Rehab — South Philly",
-                        "Moss-Magee PT — Center City");
+                        "Ivy Rehab \u2014 South Philly",
+                        "Moss-Magee PT \u2014 Center City");
         PhysicalTherapyLocationSuggestion deduped =
                 sessions.locationSuggestions().get(3);
         assertThat(deduped.source()).isEqualTo(PhysicalTherapySessionSource.EPIC);
@@ -205,25 +213,28 @@ class PhysicalTherapyServiceTest {
         assertThat(deduped.lastVisitDate()).isEqualTo(TODAY.minusDays(4));
 
         // 3. loadCompletedPage fetches locations strictly for Epic items in the requested slice
-        gateway.locationCalls.clear();
+        WIRE_MOCK.resetRequests();
         PhysicalTherapyCompletedPage page2 =
-                service.loadCompletedPage(PATIENT_UUID, "mock-elena-vance", FhirCallContext.demo(), 2);
+                physicalTherapyService.loadCompletedPage(patientUuid, "mock-elena-vance", FhirCallContext.demo(), 2);
         assertThat(page2.sessions())
                 .extracting(PhysicalTherapySession::visitNumber)
                 .containsExactly(9, 8, 7, 6, 5);
-        assertThat(gateway.locationCalls)
-                .containsExactlyInAnyOrder("loc-past-4", "loc-past-5", "loc-past-6", "loc-past-7", "loc-past-8");
+        for (int i = 4; i <= 8; i++) {
+            WIRE_MOCK.verify(1, getRequestedFor(urlPathEqualTo(DEMO_BASE + "/Location/loc-past-" + i)));
+        }
+        WIRE_MOCK.verify(0, getRequestedFor(urlPathEqualTo(DEMO_BASE + "/Location/loc-past-1")));
+        WIRE_MOCK.verify(0, getRequestedFor(urlPathEqualTo(DEMO_BASE + "/Location/loc-past-9")));
 
         // 4. Out-of-range page returns empty without location calls; non-positive normalizes to page 1
-        gateway.locationCalls.clear();
+        WIRE_MOCK.resetRequests();
         PhysicalTherapyCompletedPage beyond =
-                service.loadCompletedPage(PATIENT_UUID, "mock-elena-vance", FhirCallContext.demo(), 99);
+                physicalTherapyService.loadCompletedPage(patientUuid, "mock-elena-vance", FhirCallContext.demo(), 99);
         assertThat(beyond.sessions()).isEmpty();
         assertThat(beyond.hasMore()).isFalse();
-        assertThat(gateway.locationCalls).isEmpty();
+        WIRE_MOCK.verify(0, getRequestedFor(urlPathMatching(DEMO_BASE + "/Location/.*")));
 
         PhysicalTherapyCompletedPage normalized =
-                service.loadCompletedPage(PATIENT_UUID, "mock-elena-vance", FhirCallContext.demo(), 0);
+                physicalTherapyService.loadCompletedPage(patientUuid, "mock-elena-vance", FhirCallContext.demo(), 0);
         assertThat(normalized.currentPage()).isEqualTo(1);
         assertThat(normalized.sessions())
                 .extracting(PhysicalTherapySession::visitNumber)
@@ -232,62 +243,62 @@ class PhysicalTherapyServiceTest {
 
     @Test
     void coversUpcomingOnlyReferralActiveCompletedOnlyAndNoRecordsStates() {
-        PhysicalTherapyManualSessionRepository manualRepo = mock(PhysicalTherapyManualSessionRepository.class);
-        PhysicalTherapyEpicSessionRatingRepository epicRatingRepo =
-                mock(PhysicalTherapyEpicSessionRatingRepository.class);
-        AuditService auditService = mock(AuditService.class);
-        when(manualRepo.findByPatientIdAndVisitDateGreaterThanEqualOrderByVisitDateDescCreatedAtDesc(any(), any()))
-                .thenReturn(List.of());
-        when(epicRatingRepo.findByPatientId(any())).thenReturn(List.of());
+        testClock.fixAt(FIXED_NOW);
+        UUID robertUuid = createPatient("mock-robert-chen");
+        UUID jordanUuid = createPatient("mock-jordan-ellis");
+        UUID mayaUuid = createPatient("mock-maya-brooks");
+        stubEmptyEnrichmentDefaults(WIRE_MOCK, DEMO_BASE);
 
         // UPCOMING_ONLY (Robert Chen)
-        StubGateway upcomingOnlyGw = new StubGateway();
-        upcomingOnlyGw.appointments = List.of(
-                ptAppt("pt-robert", "booked", FIXED_NOW.plus(Duration.ofDays(10)), "loc-pt", "Moss-Magee Spine PT"));
-        PhysicalTherapySessions robert = createService(
-                        upcomingOnlyGw, FIXED_CLOCK, Duration.ofSeconds(2), manualRepo, epicRatingRepo, auditService)
-                .loadSessions(PATIENT_UUID, "mock-robert-chen", FhirCallContext.demo());
+        stubAppointments(
+                WIRE_MOCK,
+                DEMO_BASE,
+                "mock-robert-chen",
+                "appointment",
+                List.of(ptAppt(
+                        "pt-robert", "booked", FIXED_NOW.plus(Duration.ofDays(10)), "loc-pt", "Moss-Magee Spine PT")));
+        PhysicalTherapySessions robert =
+                physicalTherapyService.loadSessions(robertUuid, "mock-robert-chen", FhirCallContext.demo());
         assertThat(robert.status()).isEqualTo(PhysicalTherapyStatus.UPCOMING_ONLY);
         assertThat(robert.latestReliefRating()).isNull();
 
         // REFERRAL_ACTIVE (Jordan Ellis)
-        StubGateway referralGw = new StubGateway();
-        referralGw.referrals = List.of(new FhirReferralSummary(
-                "ref-pt-new",
-                "active",
-                Instant.parse("2026-12-28T10:00:00Z"),
-                "Dr. Lee",
-                List.of("Physical Therapy"),
-                List.of("Moss-Magee Spine PT Evaluation"),
-                List.of("Moss-Magee Spine PT"),
-                "Outpatient therapy referral"));
-        PhysicalTherapySummary jordanSummary = createService(
-                        referralGw, FIXED_CLOCK, Duration.ofSeconds(2), manualRepo, epicRatingRepo, auditService)
-                .loadSummary(PATIENT_UUID, "mock-jordan-ellis", FhirCallContext.demo());
+        stubAppointments(WIRE_MOCK, DEMO_BASE, "mock-jordan-ellis", "appointment", List.of());
+        stubReferrals(
+                WIRE_MOCK,
+                DEMO_BASE,
+                "mock-jordan-ellis",
+                List.of(referral(
+                        "ref-pt-new",
+                        "active",
+                        Instant.parse("2026-12-28T10:00:00Z"),
+                        "Dr. Lee",
+                        List.of("Physical Therapy"),
+                        List.of("Moss-Magee Spine PT Evaluation"),
+                        List.of("Moss-Magee Spine PT"),
+                        "Outpatient therapy referral")));
+        PhysicalTherapySummary jordanSummary =
+                physicalTherapyService.loadSummary(jordanUuid, "mock-jordan-ellis", FhirCallContext.demo());
         assertThat(jordanSummary.status()).isEqualTo(PhysicalTherapyStatus.REFERRAL_ACTIVE);
         assertThat(jordanSummary.activeReferral()).isNotNull();
 
         // NO_RECORDS (Maya Brooks initially)
-        StubGateway emptyGw = new StubGateway();
-        PhysicalTherapySessions mayaEmpty = createService(
-                        emptyGw, FIXED_CLOCK, Duration.ofSeconds(2), manualRepo, epicRatingRepo, auditService)
-                .loadSessions(PATIENT_UUID, "mock-maya-brooks", FhirCallContext.demo());
+        stubAppointments(WIRE_MOCK, DEMO_BASE, "mock-maya-brooks", "appointment", List.of());
+        PhysicalTherapySessions mayaEmpty =
+                physicalTherapyService.loadSessions(mayaUuid, "mock-maya-brooks", FhirCallContext.demo());
         assertThat(mayaEmpty.status()).isEqualTo(PhysicalTherapyStatus.NO_RECORDS);
         assertThat(mayaEmpty.locationSuggestions()).isEmpty();
 
         // COMPLETED_ONLY (Maya Brooks after logging a manual session)
-        when(manualRepo.findByPatientIdAndVisitDateGreaterThanEqualOrderByVisitDateDescCreatedAtDesc(
-                        PATIENT_UUID, TODAY.minusDays(180)))
-                .thenReturn(List.of(new PhysicalTherapyManualSessionEntity(
-                        PATIENT_UUID,
-                        TODAY,
-                        PhysicalTherapyModality.UNSURE,
-                        "Outside PT Clinic",
-                        null,
-                        PhysicalTherapyReliefRating.of(PhysicalTherapyReliefOutcome.NO_CHANGE, 0))));
-        PhysicalTherapySessions mayaCompletedOnly = createService(
-                        emptyGw, FIXED_CLOCK, Duration.ofSeconds(2), manualRepo, epicRatingRepo, auditService)
-                .loadSessions(PATIENT_UUID, "mock-maya-brooks", FhirCallContext.demo());
+        manualSessionRepository.saveAndFlush(new PhysicalTherapyManualSessionEntity(
+                mayaUuid,
+                TODAY,
+                PhysicalTherapyModality.UNSURE,
+                "Outside PT Clinic",
+                null,
+                PhysicalTherapyReliefRating.of(PhysicalTherapyReliefOutcome.NO_CHANGE, 0)));
+        PhysicalTherapySessions mayaCompletedOnly =
+                physicalTherapyService.loadSessions(mayaUuid, "mock-maya-brooks", FhirCallContext.demo());
         assertThat(mayaCompletedOnly.status()).isEqualTo(PhysicalTherapyStatus.COMPLETED_ONLY);
         assertThat(mayaCompletedOnly.firstCompletedPage().totalCompletedCount()).isEqualTo(1);
         assertThat(mayaCompletedOnly.latestReliefRating())
@@ -297,24 +308,15 @@ class PhysicalTherapyServiceTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
-    void validatesManualCrudAndHardDeletesWithNonPhiAuditDetails() {
-        StubGateway gateway = new StubGateway();
-        PhysicalTherapyManualSessionRepository manualRepo = mock(PhysicalTherapyManualSessionRepository.class);
-        PhysicalTherapyEpicSessionRatingRepository epicRatingRepo =
-                mock(PhysicalTherapyEpicSessionRatingRepository.class);
-        AuditService auditService = mock(AuditService.class);
-        when(manualRepo.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
-        when(manualRepo.findByPatientIdAndVisitDateGreaterThanEqualOrderByVisitDateDescCreatedAtDesc(any(), any()))
-                .thenReturn(List.of());
-        when(epicRatingRepo.findByPatientId(any())).thenReturn(List.of());
+    void validatesManualCrudHardDeletesWithAtomicNonPhiAuditAndPreservesCommitOnRefreshOutage() {
+        testClock.fixAt(FIXED_NOW);
+        UUID patientUuid = createPatient("pat-1");
+        stubEmptyEnrichmentDefaults(WIRE_MOCK, DEMO_BASE);
+        stubAppointments(WIRE_MOCK, DEMO_BASE, "pat-1", "appointment", List.of());
 
-        PhysicalTherapyService service =
-                createService(gateway, FIXED_CLOCK, Duration.ofSeconds(2), manualRepo, epicRatingRepo, auditService);
-
-        // Validation rejects future date, date < today - 180, blank clinic
-        assertThatThrownBy(() -> service.createManualSession(
-                        PATIENT_UUID,
+        // Validation rejects future date, date < today - 180, blank clinic without writing audits
+        assertThatThrownBy(() -> physicalTherapyService.createManualSession(
+                        patientUuid,
                         "pat-1",
                         FhirCallContext.demo(),
                         new PhysicalTherapyManualSessionInput(
@@ -325,8 +327,8 @@ class PhysicalTherapyServiceTest {
                                 PhysicalTherapyReliefRating.of(PhysicalTherapyReliefOutcome.NO_CHANGE, 0)),
                         ACTOR))
                 .isInstanceOf(PhysicalTherapySessionValidationException.class);
-        assertThatThrownBy(() -> service.createManualSession(
-                        PATIENT_UUID,
+        assertThatThrownBy(() -> physicalTherapyService.createManualSession(
+                        patientUuid,
                         "pat-1",
                         FhirCallContext.demo(),
                         new PhysicalTherapyManualSessionInput(
@@ -337,8 +339,8 @@ class PhysicalTherapyServiceTest {
                                 PhysicalTherapyReliefRating.of(PhysicalTherapyReliefOutcome.NO_CHANGE, 0)),
                         ACTOR))
                 .isInstanceOf(PhysicalTherapySessionValidationException.class);
-        assertThatThrownBy(() -> service.createManualSession(
-                        PATIENT_UUID,
+        assertThatThrownBy(() -> physicalTherapyService.createManualSession(
+                        patientUuid,
                         "pat-1",
                         FhirCallContext.demo(),
                         new PhysicalTherapyManualSessionInput(
@@ -349,10 +351,11 @@ class PhysicalTherapyServiceTest {
                                 PhysicalTherapyReliefRating.of(PhysicalTherapyReliefOutcome.NO_CHANGE, 0)),
                         ACTOR))
                 .isInstanceOf(PhysicalTherapySessionValidationException.class);
+        assertThat(auditEventRepository.findAll()).isEmpty();
 
-        // Valid create trims clinic and normalizes blank therapist to null
-        service.createManualSession(
-                PATIENT_UUID,
+        // Valid create trims clinic, normalizes blank therapist to null, and commits row + audit atomically
+        physicalTherapyService.createManualSession(
+                patientUuid,
                 "pat-1",
                 FhirCallContext.demo(),
                 new PhysicalTherapyManualSessionInput(
@@ -362,134 +365,137 @@ class PhysicalTherapyServiceTest {
                         "   ",
                         PhysicalTherapyReliefRating.of(PhysicalTherapyReliefOutcome.IMPROVED, 35)),
                 ACTOR);
-        ArgumentCaptor<PhysicalTherapyManualSessionEntity> entityCaptor =
-                ArgumentCaptor.forClass(PhysicalTherapyManualSessionEntity.class);
-        verify(manualRepo).saveAndFlush(entityCaptor.capture());
-        assertThat(entityCaptor.getValue().getClinicName()).isEqualTo("Ivy Rehab");
-        assertThat(entityCaptor.getValue().getTherapistName()).isNull();
+        PhysicalTherapyManualSessionEntity persisted = manualSessionRepository
+                .findByPatientIdAndVisitDateGreaterThanEqualOrderByVisitDateDescCreatedAtDesc(
+                        patientUuid, TODAY.minusDays(180))
+                .getFirst();
+        assertThat(persisted.getClinicName()).isEqualTo("Ivy Rehab");
+        assertThat(persisted.getTherapistName()).isNull();
 
-        ArgumentCaptor<Map<String, Object>> detailsCaptor = ArgumentCaptor.forClass(Map.class);
-        verify(auditService)
-                .recordInCurrentTransaction(
-                        eq(AuditEventType.PHYSICAL_THERAPY_SESSION_LOGGED),
-                        eq(ACTOR.issuer()),
-                        eq(ACTOR.subject()),
-                        eq(ACTOR.fhirUser()),
-                        eq(ACTOR.role()),
-                        eq(PATIENT_UUID),
-                        eq(ACTOR.remoteIp()),
-                        detailsCaptor.capture());
-        assertThat(detailsCaptor.getValue())
-                .containsKeys("sessionId", "reliefOutcome", "sessionSource")
-                .doesNotContainKeys("clinicName", "therapistName");
+        assertThat(auditEventRepository.findByEventTypeOrderByOccurredAtDesc(
+                        AuditEventType.PHYSICAL_THERAPY_SESSION_LOGGED))
+                .singleElement()
+                .satisfies((AuditEventEntity ev) -> {
+                    assertThat(ev.getPatientId()).isEqualTo(patientUuid);
+                    assertThat(ev.getActorSubject()).isEqualTo(ACTOR.subject());
+                    assertThat(ev.getDetails())
+                            .containsEntry("sessionId", persisted.getId().toString())
+                            .containsEntry("reliefOutcome", "IMPROVED")
+                            .containsEntry("sessionSource", "MANUAL")
+                            .doesNotContainKeys("clinicName", "therapistName");
+                });
 
-        // Unowned edit/delete throws PhysicalTherapySessionNotFoundException
-        UUID missingId = UUID.randomUUID();
-        when(manualRepo.findLockedByIdAndPatientId(missingId, PATIENT_UUID)).thenReturn(Optional.empty());
-        assertThatThrownBy(() ->
-                        service.deleteManualSession(PATIENT_UUID, "pat-1", FhirCallContext.demo(), missingId, ACTOR))
+        // Unowned delete throws PhysicalTherapySessionNotFoundException
+        assertThatThrownBy(() -> physicalTherapyService.deleteManualSession(
+                        patientUuid, "pat-1", FhirCallContext.demo(), UUID.randomUUID(), ACTOR))
                 .isInstanceOf(PhysicalTherapySessionNotFoundException.class);
 
-        // Owned delete hard-deletes and records PHYSICAL_THERAPY_SESSION_DELETED
-        PhysicalTherapyManualSessionEntity owned = new PhysicalTherapyManualSessionEntity(
-                PATIENT_UUID,
-                TODAY,
-                PhysicalTherapyModality.UNSURE,
-                "Ivy Rehab",
-                null,
-                PhysicalTherapyReliefRating.of(PhysicalTherapyReliefOutcome.NO_CHANGE, 0));
-        when(manualRepo.findLockedByIdAndPatientId(owned.getId(), PATIENT_UUID)).thenReturn(Optional.of(owned));
-        service.deleteManualSession(PATIENT_UUID, "pat-1", FhirCallContext.demo(), owned.getId(), ACTOR);
-        verify(manualRepo).delete(owned);
-        verify(auditService)
-                .recordInCurrentTransaction(
-                        eq(AuditEventType.PHYSICAL_THERAPY_SESSION_DELETED),
-                        any(),
-                        eq(ACTOR.subject()),
-                        any(),
-                        any(),
-                        eq(PATIENT_UUID),
-                        any(),
-                        any());
+        // Owned delete hard-deletes and commits PHYSICAL_THERAPY_SESSION_DELETED
+        physicalTherapyService.deleteManualSession(
+                patientUuid, "pat-1", FhirCallContext.demo(), persisted.getId(), ACTOR);
+        assertThat(manualSessionRepository.findByIdAndPatientId(persisted.getId(), patientUuid))
+                .isEmpty();
+        assertThat(auditEventRepository.findByEventTypeOrderByOccurredAtDesc(
+                        AuditEventType.PHYSICAL_THERAPY_SESSION_DELETED))
+                .singleElement()
+                .satisfies(ev -> assertThat(ev.getDetails())
+                        .containsEntry("sessionId", persisted.getId().toString())
+                        .containsEntry("sessionSource", "MANUAL"));
+
+        // Post-commit FHIR outage preserves local commit and audit
+        WIRE_MOCK.stubFor(get(urlPathEqualTo(DEMO_BASE + "/Appointment"))
+                .withQueryParam("patient", equalTo("pat-1"))
+                .willReturn(fhirStatus(503)));
+        assertThatThrownBy(() -> physicalTherapyService.createManualSession(
+                        patientUuid,
+                        "pat-1",
+                        FhirCallContext.demo(),
+                        new PhysicalTherapyManualSessionInput(
+                                TODAY,
+                                PhysicalTherapyModality.UNSURE,
+                                "Committed PT Clinic",
+                                null,
+                                PhysicalTherapyReliefRating.of(PhysicalTherapyReliefOutcome.NO_CHANGE, 0)),
+                        ACTOR))
+                .isInstanceOf(FhirDataUnavailableException.class);
+        assertThat(manualSessionRepository.findByPatientIdAndVisitDateGreaterThanEqualOrderByVisitDateDescCreatedAtDesc(
+                        patientUuid, TODAY.minusDays(180)))
+                .extracting(PhysicalTherapyManualSessionEntity::getClinicName)
+                .containsExactly("Committed PT Clinic");
+        assertThat(auditEventRepository.findByEventTypeOrderByOccurredAtDesc(
+                        AuditEventType.PHYSICAL_THERAPY_SESSION_LOGGED))
+                .hasSize(2);
     }
 
     @Test
     void verifiesEpicFhirOwnershipOnRatingUpsertAndRejectsInvalidOrUnownedIds() {
-        StubGateway gateway = new StubGateway();
-        gateway.appointments = List.of(
-                ptAppt("pt-fulfilled-1", "fulfilled", FIXED_NOW.minus(Duration.ofDays(3)), "loc-1", "Moss-Magee PT"),
-                ptAppt("pt-booked-1", "booked", FIXED_NOW.plus(Duration.ofDays(3)), "loc-1", "Moss-Magee PT"),
-                ptAppt("pt-ot-1", "fulfilled", FIXED_NOW.minus(Duration.ofDays(2)), "loc-ot", "Building A"));
-        gateway.locations.put(
-                "loc-1",
-                new FhirLocationDetails("loc-1", "Moss-Magee PT", "1513 Race St", "1513 Race St", null, false));
-        gateway.locations.put(
-                "loc-ot",
-                new FhirLocationDetails(
-                        "loc-ot", "Moss-Magee Occupational Therapy", "1513 Race St", "1513 Race St", null, false));
+        testClock.fixAt(FIXED_NOW);
+        UUID patientUuid = createPatient("pat-1");
+        stubEmptyEnrichmentDefaults(WIRE_MOCK, EPIC_BASE);
+        stubAppointments(
+                WIRE_MOCK,
+                EPIC_BASE,
+                "pat-1",
+                "appointment",
+                List.of(
+                        ptAppt(
+                                "pt-fulfilled-1",
+                                "fulfilled",
+                                FIXED_NOW.minus(Duration.ofDays(3)),
+                                "loc-1",
+                                "Moss-Magee PT"),
+                        ptAppt("pt-booked-1", "booked", FIXED_NOW.plus(Duration.ofDays(3)), "loc-1", "Moss-Magee PT"),
+                        ptAppt("pt-ot-1", "fulfilled", FIXED_NOW.minus(Duration.ofDays(2)), "loc-ot", "Building A")));
+        stubLocation(
+                WIRE_MOCK,
+                EPIC_BASE,
+                location("loc-1", "Moss-Magee PT", "1513 Race St", null, null, null, null, false));
+        stubLocation(
+                WIRE_MOCK,
+                EPIC_BASE,
+                location("loc-ot", "Moss-Magee Occupational Therapy", "1513 Race St", null, null, null, null, false));
 
-        PhysicalTherapyManualSessionRepository manualRepo = mock(PhysicalTherapyManualSessionRepository.class);
-        PhysicalTherapyEpicSessionRatingRepository epicRatingRepo =
-                mock(PhysicalTherapyEpicSessionRatingRepository.class);
-        AuditService auditService = mock(AuditService.class);
-        when(manualRepo.findByPatientIdAndVisitDateGreaterThanEqualOrderByVisitDateDescCreatedAtDesc(any(), any()))
-                .thenReturn(List.of());
-        when(epicRatingRepo.findLockedByPatientIdAndFhirAppointmentId(PATIENT_UUID, "pt-fulfilled-1"))
-                .thenReturn(Optional.empty());
-        when(epicRatingRepo.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
-        when(epicRatingRepo.findByPatientId(PATIENT_UUID))
-                .thenReturn(List.of(new PhysicalTherapyEpicSessionRatingEntity(
-                        PATIENT_UUID,
-                        "pt-fulfilled-1",
-                        PhysicalTherapyReliefRating.of(PhysicalTherapyReliefOutcome.IMPROVED, 55))));
-
-        PhysicalTherapyService service =
-                createService(gateway, FIXED_CLOCK, Duration.ofSeconds(2), manualRepo, epicRatingRepo, auditService);
-
-        // Invalid syntax rejected before FHIR call
-        assertThatThrownBy(() -> service.rateEpicSession(
-                        PATIENT_UUID,
+        // Invalid syntax rejected BEFORE any FHIR call
+        assertThatThrownBy(() -> physicalTherapyService.rateEpicSession(
+                        patientUuid,
                         "pat-1",
                         FhirCallContext.epic("tok"),
                         "bad/id?x=1",
                         PhysicalTherapyReliefRating.of(PhysicalTherapyReliefOutcome.IMPROVED, 40),
                         ACTOR))
                 .isInstanceOf(PhysicalTherapySessionNotFoundException.class);
+        WIRE_MOCK.verify(0, getRequestedFor(urlPathEqualTo(EPIC_BASE + "/Appointment")));
 
-        // Upcoming booked appointment rejected
-        assertThatThrownBy(() -> service.rateEpicSession(
-                        PATIENT_UUID,
+        // Upcoming booked, unknown, and OT-excluded appointments rejected without writing rating
+        assertThatThrownBy(() -> physicalTherapyService.rateEpicSession(
+                        patientUuid,
                         "pat-1",
                         FhirCallContext.epic("tok"),
                         "pt-booked-1",
                         PhysicalTherapyReliefRating.of(PhysicalTherapyReliefOutcome.IMPROVED, 40),
                         ACTOR))
                 .isInstanceOf(PhysicalTherapySessionNotFoundException.class);
-
-        // Unknown / other patient's appointment rejected
-        assertThatThrownBy(() -> service.rateEpicSession(
-                        PATIENT_UUID,
+        assertThatThrownBy(() -> physicalTherapyService.rateEpicSession(
+                        patientUuid,
                         "pat-1",
                         FhirCallContext.epic("tok"),
                         "pt-other-patient",
                         PhysicalTherapyReliefRating.of(PhysicalTherapyReliefOutcome.IMPROVED, 40),
                         ACTOR))
                 .isInstanceOf(PhysicalTherapySessionNotFoundException.class);
-
-        // OT-excluded appointment rejected without writing rating
-        assertThatThrownBy(() -> service.rateEpicSession(
-                        PATIENT_UUID,
+        assertThatThrownBy(() -> physicalTherapyService.rateEpicSession(
+                        patientUuid,
                         "pat-1",
                         FhirCallContext.epic("tok"),
                         "pt-ot-1",
                         PhysicalTherapyReliefRating.of(PhysicalTherapyReliefOutcome.IMPROVED, 40),
                         ACTOR))
                 .isInstanceOf(PhysicalTherapySessionNotFoundException.class);
-        verify(epicRatingRepo, never()).saveAndFlush(any());
+        assertThat(epicSessionRatingRepository.findByPatientId(patientUuid)).isEmpty();
 
-        // Valid matched fulfilled PT appointment upserts and audits
-        PhysicalTherapyRatingUpdateResult result = service.rateEpicSession(
-                PATIENT_UUID,
+        // Valid matched fulfilled PT appointment upserts in PostgreSQL and audits atomically
+        PhysicalTherapyRatingUpdateResult result = physicalTherapyService.rateEpicSession(
+                patientUuid,
                 "pat-1",
                 FhirCallContext.epic("tok"),
                 "pt-fulfilled-1",
@@ -500,166 +506,98 @@ class PhysicalTherapyServiceTest {
         assertThat(result.updatedSession().visitSummary()).isEqualTo("McKenzie Extension & Core");
         assertThat(result.latestReliefRating())
                 .isEqualTo(PhysicalTherapyReliefRating.of(PhysicalTherapyReliefOutcome.IMPROVED, 55));
-        verify(epicRatingRepo).saveAndFlush(any(PhysicalTherapyEpicSessionRatingEntity.class));
-        verify(auditService)
-                .recordInCurrentTransaction(
-                        eq(AuditEventType.PHYSICAL_THERAPY_RELIEF_RATED),
-                        any(),
-                        eq(ACTOR.subject()),
-                        any(),
-                        any(),
-                        eq(PATIENT_UUID),
-                        any(),
-                        any());
+
+        // Re-rating the same appointment updates in place under lock without duplicate rows
+        PhysicalTherapyRatingUpdateResult updatedResult = physicalTherapyService.rateEpicSession(
+                patientUuid,
+                "pat-1",
+                FhirCallContext.epic("tok"),
+                "pt-fulfilled-1",
+                PhysicalTherapyReliefRating.of(PhysicalTherapyReliefOutcome.NO_CHANGE, 0),
+                ACTOR);
+        assertThat(updatedResult.updatedSession().reliefRating())
+                .isEqualTo(PhysicalTherapyReliefRating.of(PhysicalTherapyReliefOutcome.NO_CHANGE, 0));
+        assertThat(epicSessionRatingRepository.findByPatientId(patientUuid)).hasSize(1);
+        assertThat(auditEventRepository.findByEventTypeOrderByOccurredAtDesc(
+                        AuditEventType.PHYSICAL_THERAPY_RELIEF_RATED))
+                .hasSize(2);
     }
 
     @Test
-    void rechecksLocationExclusionAndHandles401IllegalStateAndNon401Failures() {
-        PhysicalTherapyManualSessionRepository manualRepo = mock(PhysicalTherapyManualSessionRepository.class);
-        PhysicalTherapyEpicSessionRatingRepository epicRatingRepo =
-                mock(PhysicalTherapyEpicSessionRatingRepository.class);
-        AuditService auditService = mock(AuditService.class);
-        when(manualRepo.findByPatientIdAndVisitDateGreaterThanEqualOrderByVisitDateDescCreatedAtDesc(any(), any()))
-                .thenReturn(List.of());
-        when(epicRatingRepo.findByPatientId(any())).thenReturn(List.of());
+    void rechecksLocationExclusionAndHandles401AndNon401Failures() {
+        testClock.fixAt(FIXED_NOW);
+        UUID patientUuid = createPatient("pat-1");
 
         // Location.name exposes Occupational Therapy -> excluded
-        StubGateway lateExclusionGw = new StubGateway();
-        lateExclusionGw.appointments = List.of(
-                ptAppt("pt-disguised-ot", "booked", FIXED_NOW.plus(Duration.ofDays(4)), "loc-ot", "Building A"));
-        lateExclusionGw.locations.put(
-                "loc-ot",
-                new FhirLocationDetails(
-                        "loc-ot", "Moss-Magee Occupational Therapy", "1513 Race St", "1513 Race St", null, false));
-        PhysicalTherapySummary summary = createService(
-                        lateExclusionGw, FIXED_CLOCK, Duration.ofSeconds(2), manualRepo, epicRatingRepo, auditService)
-                .loadSummary(PATIENT_UUID, "pat-1", FhirCallContext.epic("tok"));
+        stubEmptyEnrichmentDefaults(WIRE_MOCK, EPIC_BASE);
+        stubAppointments(
+                WIRE_MOCK,
+                EPIC_BASE,
+                "pat-1",
+                "appointment",
+                List.of(ptAppt(
+                        "pt-disguised-ot", "booked", FIXED_NOW.plus(Duration.ofDays(4)), "loc-ot", "Building A")));
+        stubLocation(
+                WIRE_MOCK,
+                EPIC_BASE,
+                location("loc-ot", "Moss-Magee Occupational Therapy", "1513 Race St", null, null, null, null, false));
+        PhysicalTherapySummary summary =
+                physicalTherapyService.loadSummary(patientUuid, "pat-1", FhirCallContext.epic("tok"));
         assertThat(summary.status()).isEqualTo(PhysicalTherapyStatus.NO_RECORDS);
         assertThat(summary.upcomingCount()).isEqualTo(0);
 
         // Fail-fast 401 cancellation during practitioner enrichment
-        CountDownLatch slowStarted = new CountDownLatch(1);
-        AtomicBoolean slowInterrupted = new AtomicBoolean(false);
-        StubGateway stage2AuthFail = new StubGateway() {
-            @Override
-            public Optional<FhirPractitionerDetails> fetchPractitioner(
-                    String practitionerId, FhirCallContext callContext) {
-                if ("prac-2".equals(practitionerId)) {
-                    throw new FhirUnauthorizedException("401");
-                }
-                slowStarted.countDown();
-                try {
-                    Thread.sleep(5_000);
-                } catch (InterruptedException ex) {
-                    slowInterrupted.set(true);
-                    Thread.currentThread().interrupt();
-                }
-                return Optional.empty();
-            }
-        };
-        stage2AuthFail.appointments = List.of(
-                ptApptWithPrac("pt-a", FIXED_NOW.plus(Duration.ofDays(2)), "prac-1", "loc-1"),
-                ptApptWithPrac("pt-b", FIXED_NOW.plus(Duration.ofDays(3)), "prac-2", "loc-1"));
-        assertThatThrownBy(() -> createService(
-                                stage2AuthFail,
-                                FIXED_CLOCK,
-                                Duration.ofSeconds(5),
-                                manualRepo,
-                                epicRatingRepo,
-                                auditService)
-                        .loadSessions(PATIENT_UUID, "pat-1", FhirCallContext.epic("tok")))
+        WIRE_MOCK.resetAll();
+        stubEmptyEnrichmentDefaults(WIRE_MOCK, EPIC_BASE);
+        stubAppointments(
+                WIRE_MOCK,
+                EPIC_BASE,
+                "pat-1",
+                "appointment",
+                List.of(
+                        ptApptWithPrac("pt-a", FIXED_NOW.plus(Duration.ofDays(2)), "prac-1", "loc-1"),
+                        ptApptWithPrac("pt-b", FIXED_NOW.plus(Duration.ofDays(3)), "prac-2", "loc-1")));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo(EPIC_BASE + "/Practitioner/prac-1"))
+                .willReturn(fhirOk(practitioner("prac-1", "Slow PT", List.of())).withFixedDelay(5_000)));
+        WIRE_MOCK.stubFor(
+                get(urlPathEqualTo(EPIC_BASE + "/Practitioner/prac-2")).willReturn(fhirStatus(401)));
+
+        long startNanos = System.nanoTime();
+        assertThatThrownBy(() -> physicalTherapyService.loadSessions(patientUuid, "pat-1", FhirCallContext.epic("tok")))
                 .isInstanceOf(FhirUnauthorizedException.class);
-        if (slowStarted.getCount() == 0) {
-            assertThat(slowInterrupted.get()).isTrue();
-        }
+        assertThat(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos))
+                .isLessThan(2_000);
 
-        // IllegalStateException propagates (demo disabled)
-        StubGateway demoDisabled = new StubGateway();
-        demoDisabled.appointmentsFailure = new IllegalStateException("spine.demo.enabled=false");
-        assertThatThrownBy(() -> createService(
-                                demoDisabled,
-                                FIXED_CLOCK,
-                                Duration.ofSeconds(2),
-                                manualRepo,
-                                epicRatingRepo,
-                                auditService)
-                        .loadSummary(PATIENT_UUID, "mock-elena-vance", FhirCallContext.demo()))
-                .isInstanceOf(IllegalStateException.class);
-
-        // Non-401 error and timeout wrap into FhirDataUnavailableException (even if manual rows exist)
-        StubGateway down = new StubGateway();
-        down.appointmentsFailure = new RuntimeException("503");
-        when(manualRepo.findByPatientIdAndVisitDateGreaterThanEqualOrderByVisitDateDescCreatedAtDesc(any(), any()))
-                .thenReturn(List.of(new PhysicalTherapyManualSessionEntity(
-                        PATIENT_UUID,
-                        TODAY,
-                        PhysicalTherapyModality.UNSURE,
-                        "Manual Clinic",
-                        null,
-                        PhysicalTherapyReliefRating.of(PhysicalTherapyReliefOutcome.NO_CHANGE, 0))));
-        assertThatThrownBy(() -> createService(
-                                down, FIXED_CLOCK, Duration.ofSeconds(2), manualRepo, epicRatingRepo, auditService)
-                        .loadSessions(PATIENT_UUID, "pat-1", FhirCallContext.epic("tok")))
-                .isInstanceOf(FhirDataUnavailableException.class);
-
-        StubGateway slow = new StubGateway() {
-            @Override
-            public List<FhirAppointmentSummary> fetchAppointments(
-                    String fhirPatientId,
-                    FhirCallContext callContext,
-                    String serviceCategory,
-                    Collection<String> statuses,
-                    LocalDate fromDate) {
-                try {
-                    Thread.sleep(2_000);
-                } catch (InterruptedException ex) {
-                    Thread.currentThread().interrupt();
-                }
-                return List.of();
-            }
-        };
-        assertThatThrownBy(() -> createService(
-                                slow, FIXED_CLOCK, Duration.ofMillis(120), manualRepo, epicRatingRepo, auditService)
-                        .loadCompletedPage(PATIENT_UUID, "pat-1", FhirCallContext.epic("tok"), 1))
+        // Non-401 error wraps into FhirDataUnavailableException even when manual rows exist in PostgreSQL
+        WIRE_MOCK.resetAll();
+        manualSessionRepository.saveAndFlush(new PhysicalTherapyManualSessionEntity(
+                patientUuid,
+                TODAY,
+                PhysicalTherapyModality.UNSURE,
+                "Manual Clinic",
+                null,
+                PhysicalTherapyReliefRating.of(PhysicalTherapyReliefOutcome.NO_CHANGE, 0)));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo(EPIC_BASE + "/Appointment")).willReturn(fhirStatus(503)));
+        assertThatThrownBy(() -> physicalTherapyService.loadSessions(patientUuid, "pat-1", FhirCallContext.epic("tok")))
                 .isInstanceOf(FhirDataUnavailableException.class);
     }
 
-    private static PhysicalTherapyService createService(
-            FhirOutpatientGateway gateway,
-            Clock clock,
-            Duration socketTimeout,
-            PhysicalTherapyManualSessionRepository manualRepo,
-            PhysicalTherapyEpicSessionRatingRepository epicRatingRepo,
-            AuditService auditService) {
-        PhysicalTherapyProperties ptProps = PhysicalTherapyProperties.defaults();
-        FhirAppointmentLoader loader = new FhirAppointmentLoader(
-                gateway,
-                new FhirCallScope(
-                        new FhirProperties("https://fhir.example/R4", null, Duration.ofSeconds(2), socketTimeout)));
-        return new PhysicalTherapyService(
-                loader,
-                new PhysicalTherapyVisitClassifier(ptProps),
-                ptProps,
-                OutpatientProperties.defaults(),
-                clock,
-                manualRepo,
-                epicRatingRepo,
-                auditService);
+    private UUID createPatient(String fhirPatientId) {
+        return patientRepository
+                .saveAndFlush(new PatientEntity(fhirPatientId, null, null, "Test Patient " + fhirPatientId))
+                .getId();
     }
 
-    private static FhirAppointmentSummary ptAppt(
-            String id, String status, Instant start, String locId, String locDisplay) {
-        return new FhirAppointmentSummary(
+    private static Appointment ptAppt(String id, String status, Instant start, String locId, String locDisplay) {
+        return appointment(
                 id,
                 status,
                 start,
                 start.plus(Duration.ofMinutes(45)),
                 "McKenzie Extension & Core",
                 "Therapy Session",
-                List.of("Appointment"),
                 List.of("Physical Therapy"),
                 List.of("Physical Therapy"),
-                List.of(),
                 "prac-rivera",
                 "Alex Rivera, PT, DPT",
                 locId,
@@ -667,89 +605,20 @@ class PhysicalTherapyServiceTest {
                 false);
     }
 
-    private static FhirAppointmentSummary ptApptWithPrac(String id, Instant start, String pracId, String locId) {
-        return new FhirAppointmentSummary(
+    private static Appointment ptApptWithPrac(String id, Instant start, String pracId, String locId) {
+        return appointment(
                 id,
                 "booked",
                 start,
                 start.plus(Duration.ofMinutes(45)),
                 "PT Session",
                 "Therapy Session",
-                List.of("Appointment"),
                 List.of("Physical Therapy"),
                 List.of("Physical Therapy"),
-                List.of(),
                 pracId,
                 "Therapist",
                 locId,
                 "Moss-Magee PT",
                 false);
-    }
-
-    private static class StubGateway implements FhirOutpatientGateway {
-        List<FhirAppointmentSummary> appointments = List.of();
-        Map<String, FhirPractitionerDetails> practitioners = new ConcurrentHashMap<>();
-        Map<String, List<FhirPractitionerRoleDetails>> roles = new ConcurrentHashMap<>();
-        Map<String, FhirLocationDetails> locations = new ConcurrentHashMap<>();
-        List<FhirReferralSummary> referrals = List.of();
-
-        @Nullable
-        RuntimeException appointmentsFailure;
-
-        volatile @Nullable LocalDate lastFromDate;
-        volatile List<String> lastStatuses = List.of();
-        final List<String> practitionerCalls = new CopyOnWriteArrayList<>();
-        final List<String> locationCalls = new CopyOnWriteArrayList<>();
-        final AtomicInteger referralCalls = new AtomicInteger();
-
-        @Override
-        public List<FhirAppointmentSummary> fetchAppointments(
-                String fhirPatientId,
-                FhirCallContext callContext,
-                String serviceCategory,
-                Collection<String> statuses,
-                LocalDate fromDate) {
-            this.lastFromDate = fromDate;
-            this.lastStatuses = List.copyOf(statuses);
-            if (appointmentsFailure != null) {
-                throw appointmentsFailure;
-            }
-            return appointments;
-        }
-
-        @Override
-        public Optional<FhirPractitionerDetails> fetchPractitioner(String practitionerId, FhirCallContext callContext) {
-            practitionerCalls.add(practitionerId);
-            return Optional.ofNullable(practitioners.get(practitionerId));
-        }
-
-        @Override
-        public List<FhirPractitionerRoleDetails> fetchPractitionerRoles(
-                String practitionerId, FhirCallContext callContext) {
-            return roles.getOrDefault(practitionerId, List.of());
-        }
-
-        @Override
-        public Optional<FhirLocationDetails> fetchLocation(String locationId, FhirCallContext callContext) {
-            locationCalls.add(locationId);
-            return Optional.ofNullable(locations.get(locationId));
-        }
-
-        @Override
-        public List<FhirReferralSummary> fetchActiveReferrals(String fhirPatientId, FhirCallContext callContext) {
-            referralCalls.incrementAndGet();
-            return referrals;
-        }
-
-        @Override
-        public List<FhirProcedureSummary> fetchProcedures(String fhirPatientId, FhirCallContext callContext) {
-            return List.of();
-        }
-
-        @Override
-        public List<FhirMedicationRequestSummary> fetchMedicationRequests(
-                String fhirPatientId, FhirCallContext callContext) {
-            return List.of();
-        }
     }
 }
