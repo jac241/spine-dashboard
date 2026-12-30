@@ -13,13 +13,13 @@ import edu.jefferson.spine.fhir.FhirResolvedUpcomingVisit;
 import edu.jefferson.spine.fhir.FhirUnauthorizedException;
 import edu.jefferson.spine.fhir.FhirUpcomingVisitResolution;
 import edu.jefferson.spine.fhir.PractitionerDirectory;
+import io.micrometer.observation.annotation.Observed;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -84,29 +84,24 @@ public class OutpatientCareService {
      *     {@code Practitioner}/{@code Location} reads still maps to {@link Optional#empty()} in the
      *     gateway)
      */
+    @Observed(name = "spine.outpatient.load-schedule")
     public OutpatientSchedule loadSchedule(String fhirPatientId, FhirCallContext callContext) {
         Instant now = clock.instant();
         ZoneId clinicZone = outpatientProperties.clinicTimezone();
         LocalDate clinicToday = LocalDate.ofInstant(now, clinicZone);
 
-        long totalStart = System.nanoTime();
-
-        long appointmentsStart = System.nanoTime();
         FhirAppointmentLoader.OutpatientAppointments fetchedAppointments =
                 appointmentLoader.fetchClinicAndSurgeryAppointments(fhirPatientId, callContext, clinicToday);
-        long appointmentsMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - appointmentsStart);
 
         List<FhirAppointmentSummary> candidateClinicVisits =
                 FhirAppointments.filterAndSortUpcoming(fetchedAppointments.clinicAppointments(), now);
         List<FhirAppointmentSummary> candidateSurgeries =
                 FhirAppointments.filterAndSortUpcoming(fetchedAppointments.surgeryAppointments(), now);
 
-        long practitionersStart = System.nanoTime();
         List<FhirAppointmentSummary> upcomingCandidates =
                 Stream.concat(candidateClinicVisits.stream(), candidateSurgeries.stream())
                         .toList();
         PractitionerDirectory practitioners = appointmentLoader.fetchPractitioners(upcomingCandidates, callContext);
-        long practitionersMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - practitionersStart);
 
         List<FhirAppointmentSummary> preMatchedClinicVisits = candidateClinicVisits.stream()
                 .filter(appt -> isSpineMatch(appt, practitioners))
@@ -115,7 +110,6 @@ public class OutpatientCareService {
                 .filter(appt -> isSpineMatch(appt, practitioners))
                 .toList();
 
-        long detailsStart = System.nanoTime();
         FhirUpcomingVisitResolution resolution = appointmentLoader.enrichUpcomingVisitsAndReferral(
                 fhirPatientId,
                 callContext,
@@ -123,7 +117,6 @@ public class OutpatientCareService {
                 practitioners,
                 classifier.delegate(),
                 DEFAULT_CLINICIAN_TEAM);
-        long detailsMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - detailsStart);
 
         List<SpineVisit> visits = resolution.upcomingVisits().stream()
                 .map(OutpatientCareService::toSpineVisit)
@@ -135,14 +128,9 @@ public class OutpatientCareService {
         Instant nextSurgeryAt =
                 matchedSurgeries.isEmpty() ? null : FhirAppointments.requireStart(matchedSurgeries.getFirst());
 
-        long totalMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - totalStart);
         log.debug(
-                "Outpatient FHIR pipeline completed: dataSource={}, appointmentsMs={}, practitionersMs={}, detailsMs={}, totalMs={}, visits={}, surgeries={}, referral={}",
+                "Outpatient FHIR pipeline completed: dataSource={}, visits={}, surgeries={}, referral={}",
                 callContext.dataSource(),
-                appointmentsMs,
-                practitionersMs,
-                detailsMs,
-                totalMs,
                 visits.size(),
                 matchedSurgeries.size(),
                 referral != null);

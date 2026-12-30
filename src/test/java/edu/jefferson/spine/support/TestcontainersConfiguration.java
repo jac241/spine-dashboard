@@ -16,4 +16,9 @@ public class TestcontainersConfiguration {
     PostgreSQLContainer postgresContainer() {
         return new PostgreSQLContainer("postgres:17-alpine");
     }
+
+    @Bean
+    RecordingSpanProcessor recordingSpanProcessor() {
+        return new RecordingSpanProcessor();
+    }
 }

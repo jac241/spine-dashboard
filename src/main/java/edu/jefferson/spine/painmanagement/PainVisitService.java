@@ -9,12 +9,12 @@ import edu.jefferson.spine.fhir.FhirResolvedActiveReferral;
 import edu.jefferson.spine.fhir.FhirResolvedUpcomingVisit;
 import edu.jefferson.spine.fhir.FhirUnauthorizedException;
 import edu.jefferson.spine.fhir.FhirUpcomingVisitResolution;
+import io.micrometer.observation.annotation.Observed;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -76,15 +76,14 @@ public class PainVisitService {
      * @throws FhirDataUnavailableException if any FHIR read fails with a non-{@code 401} error,
      *     times out, or is interrupted
      */
+    @Observed(name = "spine.pain-management.load-visits")
     public PainVisitsOverview loadVisits(String fhirPatientId, FhirCallContext callContext) {
         Instant now = clock.instant();
         ZoneId clinicZone = outpatientProperties.clinicTimezone();
         LocalDate clinicToday = LocalDate.ofInstant(now, clinicZone);
 
-        long startNanos = System.nanoTime();
         FhirUpcomingVisitResolution resolution = appointmentLoader.loadUpcomingVisitsAndReferral(
                 fhirPatientId, callContext, clinicToday, now, classifier.delegate(), DEFAULT_CLINICIAN_TEAM);
-        long totalMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
 
         List<PainVisit> visits = resolution.upcomingVisits().stream()
                 .map(PainVisitService::toPainVisit)
@@ -95,9 +94,8 @@ public class PainVisitService {
         PainVisitStatus status = deriveStatus(visits, referral);
 
         log.debug(
-                "Pain Management visits pipeline completed: dataSource={}, totalMs={}, visits={}, referral={}",
+                "Pain Management visits pipeline completed: dataSource={}, visits={}, referral={}",
                 callContext.dataSource(),
-                totalMs,
                 visits.size(),
                 referral != null);
 
@@ -106,6 +104,11 @@ public class PainVisitService {
 
     /**
      * Loads the patient's compact Pain Management visit summary for the patient home card.
+     *
+     * <p>Invokes {@link #loadVisits(String, FhirCallContext)} directly on {@code this} (bypassing
+     * the Spring AOP proxy), so calling {@code loadSummary} emits a single
+     * {@code spine.pain-management.load-summary} observation rather than a duplicate nested
+     * {@code spine.pain-management.load-visits} span.
      *
      * <p><strong>Preconditions:</strong> {@code fhirPatientId} and {@code callContext} must come
      * from server-side authenticated session state (never from client-supplied request parameters).
@@ -120,6 +123,7 @@ public class PainVisitService {
      * @throws FhirDataUnavailableException if any FHIR read fails with a non-{@code 401} error,
      *     times out, or is interrupted
      */
+    @Observed(name = "spine.pain-management.load-summary")
     public PainVisitsSummary loadSummary(String fhirPatientId, FhirCallContext callContext) {
         PainVisitsOverview overview = loadVisits(fhirPatientId, callContext);
         PainVisit nextVisit = overview.upcomingVisits().isEmpty()

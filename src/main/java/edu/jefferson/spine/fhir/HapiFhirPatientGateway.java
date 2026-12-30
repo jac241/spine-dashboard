@@ -4,8 +4,8 @@ import ca.uhn.fhir.rest.client.api.IGenericClient;
 import ca.uhn.fhir.rest.server.exceptions.AuthenticationException;
 import ca.uhn.fhir.rest.server.exceptions.BaseServerResponseException;
 import edu.jefferson.spine.config.FhirProperties;
+import io.micrometer.observation.annotation.Observed;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 import org.hl7.fhir.r4.model.Coding;
 import org.hl7.fhir.r4.model.HumanName;
 import org.hl7.fhir.r4.model.Identifier;
@@ -22,8 +22,9 @@ import org.springframework.stereotype.Component;
  * <p><strong>Data Provenance:</strong> Live read via {@code GET /Patient/{id}} against
  * {@code spine.fhir.base-url} (with bearer token) for {@link FhirDataSource#EPIC} or
  * {@code spine.demo.fhir-base-url} (with no {@code Authorization} header) for
- * {@link FhirDataSource#DEMO}. Logs contain structural status codes, source enum, boolean flags,
- * and timings only — never bearer tokens, patient IDs, names, MRNs, or raw payloads.
+ * {@link FhirDataSource#DEMO}. Logs contain structural status codes, source enum, and boolean
+ * flags only — never bearer tokens, patient IDs, names, MRNs, or raw payloads. Execution timing is
+ * recorded via {@code @Observed} ({@code SpineTimingObservationHandler}).
  */
 @Component
 public class HapiFhirPatientGateway implements FhirPatientGateway {
@@ -64,25 +65,18 @@ public class HapiFhirPatientGateway implements FhirPatientGateway {
      *     {@code spine.demo.enabled=false}
      */
     @Override
+    @Observed(name = "spine.fhir.fetch-patient")
     public FhirPatientProfile fetchPatient(String fhirPatientId, FhirCallContext callContext) {
-        long startNanos = System.nanoTime();
         IGenericClient client = clientFactory.newClient(callContext);
         Patient patient;
         try {
             patient =
                     client.read().resource(Patient.class).withId(fhirPatientId).execute();
         } catch (AuthenticationException ex) {
-            log.warn(
-                    "FHIR Patient read failed: source={}, status=401, durationMs={}",
-                    callContext.dataSource(),
-                    elapsedMs(startNanos));
+            log.warn("FHIR Patient read failed: source={}, status=401", callContext.dataSource());
             throw new FhirUnauthorizedException("Upstream FHIR returned 401 Unauthorized", ex);
         } catch (RuntimeException ex) {
-            log.warn(
-                    "FHIR Patient read failed: source={}, {}, durationMs={}",
-                    callContext.dataSource(),
-                    failureSummary(ex),
-                    elapsedMs(startNanos));
+            log.warn("FHIR Patient read failed: source={}, {}", callContext.dataSource(), failureSummary(ex));
             throw ex;
         }
 
@@ -91,15 +85,10 @@ public class HapiFhirPatientGateway implements FhirPatientGateway {
         String mrnValue = mrn != null && mrn.hasValue() ? mrn.getValue() : null;
         String displayName = extractDisplayName(patient.getName());
         log.debug(
-                "FHIR Patient read completed: source={}, status=200, mrnFound={}, durationMs={}",
+                "FHIR Patient read completed: source={}, status=200, mrnFound={}",
                 callContext.dataSource(),
-                mrnValue != null,
-                elapsedMs(startNanos));
+                mrnValue != null);
         return new FhirPatientProfile(fhirPatientId, mrnSystem, mrnValue, displayName);
-    }
-
-    private static long elapsedMs(long startNanos) {
-        return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
     }
 
     private static String failureSummary(RuntimeException ex) {

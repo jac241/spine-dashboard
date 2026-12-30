@@ -17,6 +17,7 @@ import edu.jefferson.spine.fhir.FhirReferralSummary;
 import edu.jefferson.spine.fhir.FhirUnauthorizedException;
 import edu.jefferson.spine.fhir.PractitionerDirectory;
 import edu.jefferson.spine.physicaltherapy.PhysicalTherapyHistoryAggregator.MergedCompletedPhysicalTherapySession;
+import io.micrometer.observation.annotation.Observed;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -26,7 +27,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -149,10 +149,10 @@ public class PhysicalTherapyService {
      * @throws FhirDataUnavailableException on non-{@code 401} FHIR errors, timeouts, or
      *     interruption
      */
+    @Observed(name = "spine.physical-therapy.load-summary")
     public PhysicalTherapySummary loadSummary(UUID patientUuid, String fhirPatientId, FhirCallContext callContext) {
         LookbackWindow window = currentLookbackWindow();
 
-        long pipelineStartNanos = System.nanoTime();
         ClassifiedPhysicalTherapyAppointments classifiedAppointments = loadClassifiedAppointmentsWithPractitioners(
                 fhirPatientId, callContext, window.lookbackStartDate(), window.evaluatedAt());
 
@@ -199,14 +199,13 @@ public class PhysicalTherapyService {
                 activeReferral != null && matchedUpcomingAppointments.isEmpty() ? buildReferral(activeReferral) : null;
 
         log.debug(
-                "Physical Therapy summary pipeline completed: dataSource={}, status={}, upcoming={}, completed={}, rated={}, referral={}, totalMs={}",
+                "Physical Therapy summary pipeline completed: dataSource={}, status={}, upcoming={}, completed={}, rated={}, referral={}",
                 callContext.dataSource(),
                 status,
                 matchedUpcomingAppointments.size(),
                 mergedCompletedSessions.size(),
                 latestReliefRating != null,
-                referral != null,
-                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - pipelineStartNanos));
+                referral != null);
 
         return new PhysicalTherapySummary(
                 status,
@@ -238,10 +237,10 @@ public class PhysicalTherapyService {
      * @throws FhirDataUnavailableException on non-{@code 401} FHIR errors, timeouts, or
      *     interruption
      */
+    @Observed(name = "spine.physical-therapy.load-sessions")
     public PhysicalTherapySessions loadSessions(UUID patientUuid, String fhirPatientId, FhirCallContext callContext) {
         LookbackWindow window = currentLookbackWindow();
 
-        long pipelineStartNanos = System.nanoTime();
         ClassifiedPhysicalTherapyAppointments classifiedAppointments = loadClassifiedAppointmentsWithPractitioners(
                 fhirPatientId, callContext, window.lookbackStartDate(), window.evaluatedAt());
 
@@ -309,14 +308,13 @@ public class PhysicalTherapyService {
                 window.clinicZone());
 
         log.debug(
-                "Physical Therapy sessions pipeline completed: dataSource={}, status={}, upcoming={}, completedTotal={}, page1Count={}, suggestions={}, totalMs={}",
+                "Physical Therapy sessions pipeline completed: dataSource={}, status={}, upcoming={}, completedTotal={}, page1Count={}, suggestions={}",
                 callContext.dataSource(),
                 status,
                 upcomingSessions.size(),
                 totalCompleted,
                 firstPage.sessions().size(),
-                suggestions.size(),
-                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - pipelineStartNanos));
+                suggestions.size());
 
         return new PhysicalTherapySessions(
                 status,
@@ -350,13 +348,13 @@ public class PhysicalTherapyService {
      * @throws FhirDataUnavailableException on non-{@code 401} FHIR errors, timeouts, or
      *     interruption
      */
+    @Observed(name = "spine.physical-therapy.load-completed-page")
     public PhysicalTherapyCompletedPage loadCompletedPage(
             UUID patientUuid, String fhirPatientId, FhirCallContext callContext, int requestedPage) {
         LookbackWindow window = currentLookbackWindow();
         int page = Math.max(1, requestedPage);
         int pageSize = physicalTherapyProperties.completedPageSize();
 
-        long pipelineStartNanos = System.nanoTime();
         ClassifiedCompletedPhysicalTherapyAppointments completedAppointments =
                 loadClassifiedCompletedAppointmentsWithPractitioners(
                         fhirPatientId, callContext, window.lookbackStartDate());
@@ -395,12 +393,11 @@ public class PhysicalTherapyService {
                 window.clinicZone());
 
         log.debug(
-                "Physical Therapy completed page pipeline completed: dataSource={}, page={}, sliceCount={}, remaining={}, totalMs={}",
+                "Physical Therapy completed page pipeline completed: dataSource={}, page={}, sliceCount={}, remaining={}",
                 callContext.dataSource(),
                 page,
                 pageResult.sessions().size(),
-                pageResult.remainingCount(),
-                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - pipelineStartNanos));
+                pageResult.remainingCount());
 
         return pageResult;
     }
@@ -409,6 +406,11 @@ public class PhysicalTherapyService {
      * Persists a new manual Physical Therapy session in PostgreSQL, records
      * {@code PHYSICAL_THERAPY_SESSION_LOGGED} with allowlisted non-PHI details, and returns the
      * refreshed full {@link PhysicalTherapySessions} aggregate.
+     *
+     * <p>Invokes {@link #loadSessions(UUID, String, FhirCallContext)} directly on {@code this}
+     * (bypassing the Spring AOP proxy), so this mutation emits a single
+     * {@code spine.physical-therapy.create-manual-session} observation covering both persistence
+     * and the aggregate refresh.
      *
      * <p><strong>Preconditions:</strong> {@code patientUuid}, {@code fhirPatientId},
      * {@code callContext}, and {@code actor} must come from server-side session state. Must not run
@@ -425,6 +427,7 @@ public class PhysicalTherapyService {
      * @throws FhirUnauthorizedException if upstream FHIR returns HTTP {@code 401}
      * @throws FhirDataUnavailableException if upstream FHIR fails while refreshing the aggregate
      */
+    @Observed(name = "spine.physical-therapy.create-manual-session")
     public PhysicalTherapySessions createManualSession(
             UUID patientUuid,
             String fhirPatientId,
@@ -477,6 +480,11 @@ public class PhysicalTherapyService {
      * {@code PHYSICAL_THERAPY_SESSION_UPDATED}, and returns the refreshed full
      * {@link PhysicalTherapySessions} aggregate.
      *
+     * <p>Invokes {@link #loadSessions(UUID, String, FhirCallContext)} directly on {@code this}
+     * (bypassing the Spring AOP proxy), so this mutation emits a single
+     * {@code spine.physical-therapy.update-manual-session} observation covering both persistence
+     * and the aggregate refresh.
+     *
      * <p><strong>Preconditions:</strong> {@code patientUuid}, {@code fhirPatientId},
      * {@code callContext}, and {@code actor} must come from server-side session state.
      *
@@ -493,6 +501,7 @@ public class PhysicalTherapyService {
      * @throws FhirUnauthorizedException if upstream FHIR returns HTTP {@code 401}
      * @throws FhirDataUnavailableException if upstream FHIR fails while refreshing the aggregate
      */
+    @Observed(name = "spine.physical-therapy.update-manual-session")
     public PhysicalTherapySessions updateManualSession(
             UUID patientUuid,
             String fhirPatientId,
@@ -523,6 +532,11 @@ public class PhysicalTherapyService {
      * {@code PHYSICAL_THERAPY_SESSION_DELETED} to {@code audit_events}, and returns the refreshed
      * full {@link PhysicalTherapySessions} aggregate.
      *
+     * <p>Invokes {@link #loadSessions(UUID, String, FhirCallContext)} directly on {@code this}
+     * (bypassing the Spring AOP proxy), so this mutation emits a single
+     * {@code spine.physical-therapy.delete-manual-session} observation covering both persistence
+     * and the aggregate refresh.
+     *
      * <p><strong>Preconditions:</strong> {@code patientUuid}, {@code fhirPatientId},
      * {@code callContext}, and {@code actor} must come from server-side session state.
      *
@@ -536,6 +550,7 @@ public class PhysicalTherapyService {
      * @throws FhirUnauthorizedException if upstream FHIR returns HTTP {@code 401}
      * @throws FhirDataUnavailableException if upstream FHIR fails while refreshing the aggregate
      */
+    @Observed(name = "spine.physical-therapy.delete-manual-session")
     public PhysicalTherapySessions deleteManualSession(
             UUID patientUuid,
             String fhirPatientId,
@@ -576,6 +591,7 @@ public class PhysicalTherapyService {
      * @throws FhirUnauthorizedException if upstream FHIR returns HTTP {@code 401}
      * @throws FhirDataUnavailableException if upstream FHIR fails while recomputing merged stats
      */
+    @Observed(name = "spine.physical-therapy.rate-manual-session")
     public PhysicalTherapyRatingUpdateResult rateManualSession(
             UUID patientUuid,
             String fhirPatientId,
@@ -644,6 +660,7 @@ public class PhysicalTherapyService {
      * @throws FhirUnauthorizedException if upstream FHIR returns HTTP {@code 401}
      * @throws FhirDataUnavailableException if upstream FHIR fails during ownership verification
      */
+    @Observed(name = "spine.physical-therapy.rate-epic-session")
     public PhysicalTherapyRatingUpdateResult rateEpicSession(
             UUID patientUuid,
             String fhirPatientId,

@@ -9,6 +9,7 @@ import edu.jefferson.spine.fhir.FhirOutpatientGateway;
 import edu.jefferson.spine.fhir.FhirPractitionerDetails;
 import edu.jefferson.spine.fhir.FhirProcedureSummary;
 import edu.jefferson.spine.fhir.FhirUnauthorizedException;
+import io.micrometer.observation.annotation.Observed;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -17,7 +18,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.StructuredTaskScope;
-import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -78,8 +78,8 @@ public class PainProcedureService {
      * @throws FhirDataUnavailableException if any FHIR read fails with a non-{@code 401} error,
      *     times out, or is interrupted
      */
+    @Observed(name = "spine.pain-management.load-procedures")
     public List<PainProcedure> loadProcedures(String fhirPatientId, FhirCallContext callContext) {
-        long startNanos = System.nanoTime();
         List<FhirProcedureSummary> rawProcedures = callScope.runSingle(
                 "pain-procedures", () -> outpatientGateway.fetchProcedures(fhirPatientId, callContext));
 
@@ -96,11 +96,9 @@ public class PainProcedureService {
         List<PainProcedure> results =
                 matched.stream().map(proc -> toPainProcedure(proc, enrichment)).toList();
 
-        long totalMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
         log.debug(
-                "Pain Management procedures pipeline completed: dataSource={}, totalMs={}, fetched={}, matched={}, enrichedPractitioners={}, enrichedLocations={}",
+                "Pain Management procedures pipeline completed: dataSource={}, fetched={}, matched={}, enrichedPractitioners={}, enrichedLocations={}",
                 callContext.dataSource(),
-                totalMs,
                 rawProcedures.size(),
                 results.size(),
                 enrichment.practitioners().size(),

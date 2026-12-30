@@ -7,9 +7,9 @@ import edu.jefferson.spine.fhir.FhirDataUnavailableException;
 import edu.jefferson.spine.fhir.FhirMedicationRequestSummary;
 import edu.jefferson.spine.fhir.FhirOutpatientGateway;
 import edu.jefferson.spine.fhir.FhirUnauthorizedException;
+import io.micrometer.observation.annotation.Observed;
 import java.util.Comparator;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -78,8 +78,8 @@ public class PainMedicationService {
      * @throws FhirDataUnavailableException if upstream FHIR fails with a non-{@code 401} error,
      *     times out, or is interrupted
      */
+    @Observed(name = "spine.pain-management.load-medications")
     public List<PainMedication> loadMedications(String fhirPatientId, FhirCallContext callContext) {
-        long startNanos = System.nanoTime();
         List<FhirMedicationRequestSummary> rawMedications = callScope.runSingle(
                 "pain-medications", () -> outpatientGateway.fetchMedicationRequests(fhirPatientId, callContext));
 
@@ -96,11 +96,9 @@ public class PainMedicationService {
                 .map(PainMedicationService::toPainMedication)
                 .toList();
 
-        long totalMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
         log.debug(
-                "Pain Management medications pipeline completed: dataSource={}, totalMs={}, fetched={}, matched={}",
+                "Pain Management medications pipeline completed: dataSource={}, fetched={}, matched={}",
                 callContext.dataSource(),
-                totalMs,
                 rawMedications.size(),
                 results.size());
 

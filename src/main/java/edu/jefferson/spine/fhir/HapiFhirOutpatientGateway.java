@@ -10,6 +10,7 @@ import ca.uhn.fhir.rest.server.exceptions.AuthenticationException;
 import ca.uhn.fhir.rest.server.exceptions.BaseServerResponseException;
 import ca.uhn.fhir.rest.server.exceptions.ResourceNotFoundException;
 import edu.jefferson.spine.config.OutpatientProperties;
+import io.micrometer.observation.annotation.Observed;
 import java.net.URI;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -23,7 +24,6 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import org.hl7.fhir.instance.model.api.IBaseBundle;
 import org.hl7.fhir.instance.model.api.IBaseResource;
 import org.hl7.fhir.r4.model.Address;
@@ -62,8 +62,9 @@ import org.springframework.stereotype.Component;
  * instances routed strictly by {@link FhirCallContext} ({@code spine.fhir.base-url} with bearer
  * token for {@link FhirDataSource#EPIC}; {@code spine.demo.fhir-base-url} with no
  * {@code Authorization} header for {@link FhirDataSource#DEMO}). Logs contain structural counts,
- * source enum, timings, and HTTP status codes only — never bearer tokens, patient names, MRNs,
- * addresses, phones, or raw payloads.
+ * source enum, and HTTP status codes only — never bearer tokens, patient names, MRNs, addresses,
+ * phones, or raw payloads. Execution timing is recorded via {@code @Observed}
+ * ({@code SpineTimingObservationHandler}).
  */
 @Component
 public class HapiFhirOutpatientGateway implements FhirOutpatientGateway {
@@ -93,6 +94,7 @@ public class HapiFhirOutpatientGateway implements FhirOutpatientGateway {
     }
 
     @Override
+    @Observed(name = "spine.fhir.fetch-appointments")
     public List<FhirAppointmentSummary> fetchAppointments(
             String fhirPatientId,
             FhirCallContext callContext,
@@ -108,7 +110,6 @@ public class HapiFhirOutpatientGateway implements FhirOutpatientGateway {
             throw new IllegalArgumentException("At least one appointment status code is required");
         }
 
-        long startNanos = System.nanoTime();
         IGenericClient client = clientFactory.newClient(callContext);
         PaginatedResources<Appointment> paginated;
         try {
@@ -123,41 +124,39 @@ public class HapiFhirOutpatientGateway implements FhirOutpatientGateway {
             paginated = fetchAllPages(client, firstPage, Appointment.class);
         } catch (AuthenticationException ex) {
             log.warn(
-                    "FHIR Appointment search failed: source={}, category={}, status=401, durationMs={}",
+                    "FHIR Appointment search failed: source={}, category={}, status=401",
                     callContext.dataSource(),
-                    serviceCategory,
-                    elapsedMs(startNanos));
+                    serviceCategory);
             throw new FhirUnauthorizedException("Upstream FHIR Appointment search returned 401", ex);
         } catch (RuntimeException ex) {
             log.warn(
-                    "FHIR Appointment search failed: source={}, category={}, {}, durationMs={}",
+                    "FHIR Appointment search failed: source={}, category={}, {}",
                     callContext.dataSource(),
                     serviceCategory,
-                    failureSummary(ex),
-                    elapsedMs(startNanos));
+                    failureSummary(ex));
             throw ex;
         }
 
         List<Appointment> resources = paginated.resources();
         log.debug(
-                "FHIR Appointment search completed: source={}, category={}, status=200, pages={}, count={}, durationMs={}",
+                "FHIR Appointment search completed: source={}, category={}, status=200, pages={}, count={}",
                 callContext.dataSource(),
                 serviceCategory,
                 paginated.pageCount(),
-                resources.size(),
-                elapsedMs(startNanos));
+                resources.size());
         return resources.stream().map(HapiFhirOutpatientGateway::mapAppointment).toList();
     }
 
     @Override
+    @Observed(name = "spine.fhir.fetch-appointments")
     public List<FhirAppointmentSummary> fetchAppointments(
             String fhirPatientId, FhirCallContext callContext, String serviceCategory, LocalDate fromDate) {
         return fetchAppointments(fhirPatientId, callContext, serviceCategory, ACTIVE_APPOINTMENT_STATUSES, fromDate);
     }
 
     @Override
+    @Observed(name = "spine.fhir.fetch-practitioner")
     public Optional<FhirPractitionerDetails> fetchPractitioner(String practitionerId, FhirCallContext callContext) {
-        long startNanos = System.nanoTime();
         IGenericClient client = clientFactory.newClient(callContext);
         Practitioner practitioner;
         try {
@@ -166,37 +165,24 @@ public class HapiFhirOutpatientGateway implements FhirOutpatientGateway {
                     .withId(practitionerId)
                     .execute();
         } catch (AuthenticationException ex) {
-            log.warn(
-                    "FHIR Practitioner read failed: source={}, status=401, durationMs={}",
-                    callContext.dataSource(),
-                    elapsedMs(startNanos));
+            log.warn("FHIR Practitioner read failed: source={}, status=401", callContext.dataSource());
             throw new FhirUnauthorizedException("Upstream FHIR Practitioner read returned 401", ex);
         } catch (ResourceNotFoundException ex) {
-            log.debug(
-                    "FHIR Practitioner read completed: source={}, status=404, found=false, durationMs={}",
-                    callContext.dataSource(),
-                    elapsedMs(startNanos));
+            log.debug("FHIR Practitioner read completed: source={}, status=404, found=false", callContext.dataSource());
             return Optional.empty();
         } catch (RuntimeException ex) {
-            log.warn(
-                    "FHIR Practitioner read failed: source={}, {}, durationMs={}",
-                    callContext.dataSource(),
-                    failureSummary(ex),
-                    elapsedMs(startNanos));
+            log.warn("FHIR Practitioner read failed: source={}, {}", callContext.dataSource(), failureSummary(ex));
             throw ex;
         }
 
-        log.debug(
-                "FHIR Practitioner read completed: source={}, status=200, found=true, durationMs={}",
-                callContext.dataSource(),
-                elapsedMs(startNanos));
+        log.debug("FHIR Practitioner read completed: source={}, status=200, found=true", callContext.dataSource());
         return Optional.of(mapPractitioner(practitionerId, practitioner));
     }
 
     @Override
+    @Observed(name = "spine.fhir.fetch-practitioner-roles")
     public List<FhirPractitionerRoleDetails> fetchPractitionerRoles(
             String practitionerId, FhirCallContext callContext) {
-        long startNanos = System.nanoTime();
         IGenericClient client = clientFactory.newClient(callContext);
         PaginatedResources<PractitionerRole> paginated;
         try {
@@ -207,70 +193,50 @@ public class HapiFhirOutpatientGateway implements FhirOutpatientGateway {
                     .execute();
             paginated = fetchAllPages(client, firstPage, PractitionerRole.class);
         } catch (AuthenticationException ex) {
-            log.warn(
-                    "FHIR PractitionerRole search failed: source={}, status=401, durationMs={}",
-                    callContext.dataSource(),
-                    elapsedMs(startNanos));
+            log.warn("FHIR PractitionerRole search failed: source={}, status=401", callContext.dataSource());
             throw new FhirUnauthorizedException("Upstream FHIR PractitionerRole search returned 401", ex);
         } catch (RuntimeException ex) {
             log.warn(
-                    "FHIR PractitionerRole search failed: source={}, {}, durationMs={}",
-                    callContext.dataSource(),
-                    failureSummary(ex),
-                    elapsedMs(startNanos));
+                    "FHIR PractitionerRole search failed: source={}, {}", callContext.dataSource(), failureSummary(ex));
             throw ex;
         }
 
         List<PractitionerRole> resources = paginated.resources();
         log.debug(
-                "FHIR PractitionerRole search completed: source={}, status=200, pages={}, count={}, durationMs={}",
+                "FHIR PractitionerRole search completed: source={}, status=200, pages={}, count={}",
                 callContext.dataSource(),
                 paginated.pageCount(),
-                resources.size(),
-                elapsedMs(startNanos));
+                resources.size());
         return resources.stream()
                 .map(HapiFhirOutpatientGateway::mapPractitionerRole)
                 .toList();
     }
 
     @Override
+    @Observed(name = "spine.fhir.fetch-location")
     public Optional<FhirLocationDetails> fetchLocation(String locationId, FhirCallContext callContext) {
-        long startNanos = System.nanoTime();
         IGenericClient client = clientFactory.newClient(callContext);
         Location location;
         try {
             location = client.read().resource(Location.class).withId(locationId).execute();
         } catch (AuthenticationException ex) {
-            log.warn(
-                    "FHIR Location read failed: source={}, status=401, durationMs={}",
-                    callContext.dataSource(),
-                    elapsedMs(startNanos));
+            log.warn("FHIR Location read failed: source={}, status=401", callContext.dataSource());
             throw new FhirUnauthorizedException("Upstream FHIR Location read returned 401", ex);
         } catch (ResourceNotFoundException ex) {
-            log.debug(
-                    "FHIR Location read completed: source={}, status=404, found=false, durationMs={}",
-                    callContext.dataSource(),
-                    elapsedMs(startNanos));
+            log.debug("FHIR Location read completed: source={}, status=404, found=false", callContext.dataSource());
             return Optional.empty();
         } catch (RuntimeException ex) {
-            log.warn(
-                    "FHIR Location read failed: source={}, {}, durationMs={}",
-                    callContext.dataSource(),
-                    failureSummary(ex),
-                    elapsedMs(startNanos));
+            log.warn("FHIR Location read failed: source={}, {}", callContext.dataSource(), failureSummary(ex));
             throw ex;
         }
 
-        log.debug(
-                "FHIR Location read completed: source={}, status=200, found=true, durationMs={}",
-                callContext.dataSource(),
-                elapsedMs(startNanos));
+        log.debug("FHIR Location read completed: source={}, status=200, found=true", callContext.dataSource());
         return Optional.of(mapLocation(locationId, location));
     }
 
     @Override
+    @Observed(name = "spine.fhir.fetch-service-requests")
     public List<FhirReferralSummary> fetchActiveReferrals(String fhirPatientId, FhirCallContext callContext) {
-        long startNanos = System.nanoTime();
         IGenericClient client = clientFactory.newClient(callContext);
         PaginatedResources<ServiceRequest> paginated;
         try {
@@ -282,33 +248,25 @@ public class HapiFhirOutpatientGateway implements FhirOutpatientGateway {
                     .execute();
             paginated = fetchAllPages(client, firstPage, ServiceRequest.class);
         } catch (AuthenticationException ex) {
-            log.warn(
-                    "FHIR ServiceRequest search failed: source={}, status=401, durationMs={}",
-                    callContext.dataSource(),
-                    elapsedMs(startNanos));
+            log.warn("FHIR ServiceRequest search failed: source={}, status=401", callContext.dataSource());
             throw new FhirUnauthorizedException("Upstream FHIR ServiceRequest search returned 401", ex);
         } catch (RuntimeException ex) {
-            log.warn(
-                    "FHIR ServiceRequest search failed: source={}, {}, durationMs={}",
-                    callContext.dataSource(),
-                    failureSummary(ex),
-                    elapsedMs(startNanos));
+            log.warn("FHIR ServiceRequest search failed: source={}, {}", callContext.dataSource(), failureSummary(ex));
             throw ex;
         }
 
         List<ServiceRequest> resources = paginated.resources();
         log.debug(
-                "FHIR ServiceRequest search completed: source={}, status=200, pages={}, count={}, durationMs={}",
+                "FHIR ServiceRequest search completed: source={}, status=200, pages={}, count={}",
                 callContext.dataSource(),
                 paginated.pageCount(),
-                resources.size(),
-                elapsedMs(startNanos));
+                resources.size());
         return resources.stream().map(HapiFhirOutpatientGateway::mapReferral).toList();
     }
 
     @Override
+    @Observed(name = "spine.fhir.fetch-procedures")
     public List<FhirProcedureSummary> fetchProcedures(String fhirPatientId, FhirCallContext callContext) {
-        long startNanos = System.nanoTime();
         IGenericClient client = clientFactory.newClient(callContext);
         URI serverBaseUri = normalizeServerBaseUri(client.getServerBase());
         ZoneId clinicZone = outpatientProperties.clinicTimezone();
@@ -321,36 +279,28 @@ public class HapiFhirOutpatientGateway implements FhirOutpatientGateway {
                     .execute();
             paginated = fetchAllPages(client, firstPage, Procedure.class);
         } catch (AuthenticationException ex) {
-            log.warn(
-                    "FHIR Procedure search failed: source={}, status=401, durationMs={}",
-                    callContext.dataSource(),
-                    elapsedMs(startNanos));
+            log.warn("FHIR Procedure search failed: source={}, status=401", callContext.dataSource());
             throw new FhirUnauthorizedException("Upstream FHIR Procedure search returned 401", ex);
         } catch (RuntimeException ex) {
-            log.warn(
-                    "FHIR Procedure search failed: source={}, {}, durationMs={}",
-                    callContext.dataSource(),
-                    failureSummary(ex),
-                    elapsedMs(startNanos));
+            log.warn("FHIR Procedure search failed: source={}, {}", callContext.dataSource(), failureSummary(ex));
             throw ex;
         }
 
         List<Procedure> resources = paginated.resources();
         log.debug(
-                "FHIR Procedure search completed: source={}, status=200, pages={}, count={}, durationMs={}",
+                "FHIR Procedure search completed: source={}, status=200, pages={}, count={}",
                 callContext.dataSource(),
                 paginated.pageCount(),
-                resources.size(),
-                elapsedMs(startNanos));
+                resources.size());
         return resources.stream()
                 .map(procedure -> mapProcedure(procedure, serverBaseUri, clinicZone))
                 .toList();
     }
 
     @Override
+    @Observed(name = "spine.fhir.fetch-medication-requests")
     public List<FhirMedicationRequestSummary> fetchMedicationRequests(
             String fhirPatientId, FhirCallContext callContext) {
-        long startNanos = System.nanoTime();
         IGenericClient client = clientFactory.newClient(callContext);
         ZoneId clinicZone = outpatientProperties.clinicTimezone();
         PaginatedResources<MedicationRequest> paginated;
@@ -364,27 +314,22 @@ public class HapiFhirOutpatientGateway implements FhirOutpatientGateway {
                     .execute();
             paginated = fetchAllPages(client, firstPage, MedicationRequest.class);
         } catch (AuthenticationException ex) {
-            log.warn(
-                    "FHIR MedicationRequest search failed: source={}, status=401, durationMs={}",
-                    callContext.dataSource(),
-                    elapsedMs(startNanos));
+            log.warn("FHIR MedicationRequest search failed: source={}, status=401", callContext.dataSource());
             throw new FhirUnauthorizedException("Upstream FHIR MedicationRequest search returned 401", ex);
         } catch (RuntimeException ex) {
             log.warn(
-                    "FHIR MedicationRequest search failed: source={}, {}, durationMs={}",
+                    "FHIR MedicationRequest search failed: source={}, {}",
                     callContext.dataSource(),
-                    failureSummary(ex),
-                    elapsedMs(startNanos));
+                    failureSummary(ex));
             throw ex;
         }
 
         List<MedicationRequest> resources = paginated.resources();
         log.debug(
-                "FHIR MedicationRequest search completed: source={}, status=200, pages={}, count={}, durationMs={}",
+                "FHIR MedicationRequest search completed: source={}, status=200, pages={}, count={}",
                 callContext.dataSource(),
                 paginated.pageCount(),
-                resources.size(),
-                elapsedMs(startNanos));
+                resources.size());
         return resources.stream()
                 .map(request -> mapMedicationRequest(request, clinicZone))
                 .toList();
@@ -503,10 +448,6 @@ public class HapiFhirOutpatientGateway implements FhirOutpatientGateway {
     }
 
     private record PaginatedResources<T>(List<T> resources, int pageCount) {}
-
-    private static long elapsedMs(long startNanos) {
-        return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
-    }
 
     private static String failureSummary(RuntimeException ex) {
         if (ex instanceof BaseServerResponseException serverEx) {
