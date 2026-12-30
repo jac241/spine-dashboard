@@ -344,6 +344,12 @@ class FhirAppointmentLoaderTest {
         }
 
         @Override
+        public List<FhirMedicationRequestSummary> fetchMedicationRequests(
+                String fhirPatientId, FhirCallContext callContext) {
+            return List.of();
+        }
+
+        @Override
         public List<FhirAppointmentSummary> fetchAppointments(
                 String fhirPatientId,
                 FhirCallContext callContext,

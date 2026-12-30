@@ -9,8 +9,9 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
  * Configuration properties governing read-only Pain Management scheduling fallback contact,
- * configurable Pain Management / PM&amp;R visit classification rules, and spine pain procedure
- * classification rules with higher-precedence exclusions.
+ * configurable Pain Management / PM&amp;R visit classification rules, spine pain procedure
+ * classification rules, and spine pain medication classification rules with higher-precedence
+ * exclusions.
  *
  * <p><strong>Data Provenance:</strong> Bound from application configuration
  * ({@code spine.outpatient.pain.*}) and environment variables. Contains clinic configuration only
@@ -24,13 +25,18 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *     keywords used to classify FHIR Pain Management and PM&amp;R appointments and active referrals
  * @param procedures OR-match inclusion keywords and higher-precedence exclusion keywords used to
  *     classify FHIR {@code Procedure} records as spine pain injections or nerve blocks
+ * @param medications OR-match inclusion keywords and higher-precedence exclusion keywords used to
+ *     classify active {@code community}/{@code discharge} FHIR {@code MedicationRequest} records as
+ *     spine pain medications including Schedule II opioids (never used to auto-compute
+ *     anticoagulant holds)
  */
 @ConfigurationProperties(prefix = "spine.outpatient.pain")
 public record PainManagementProperties(
         @DefaultValue("1-800-JEFF-NOW") String schedulingPhone,
         @DefaultValue("18005333669") String schedulingPhoneHref,
         @DefaultValue Classification classification,
-        @DefaultValue Procedures procedures) {
+        @DefaultValue Procedures procedures,
+        @DefaultValue Medications medications) {
 
     public static final String DEFAULT_SCHEDULING_PHONE = "1-800-JEFF-NOW";
     public static final String DEFAULT_SCHEDULING_PHONE_HREF = "18005333669";
@@ -48,17 +54,32 @@ public record PainManagementProperties(
         schedulingPhoneHref = isBlank(schedulingPhoneHref) ? DEFAULT_SCHEDULING_PHONE_HREF : schedulingPhoneHref.trim();
         classification = classification == null ? Classification.defaults() : classification;
         procedures = procedures == null ? Procedures.defaults() : procedures;
+        medications = medications == null ? Medications.defaults() : medications;
     }
 
     /**
-     * Convenience constructor defaulting {@code procedures} to {@link Procedures#defaults()}.
+     * Convenience constructor defaulting {@code procedures} to {@link Procedures#defaults()} and
+     * {@code medications} to {@link Medications#defaults()}.
      *
      * @param schedulingPhone human-readable scheduling phone label fallback
      * @param schedulingPhoneHref dialable {@code tel:} digits matching {@code schedulingPhone}
      * @param classification visit and referral classification rules
      */
     public PainManagementProperties(String schedulingPhone, String schedulingPhoneHref, Classification classification) {
-        this(schedulingPhone, schedulingPhoneHref, classification, Procedures.defaults());
+        this(schedulingPhone, schedulingPhoneHref, classification, Procedures.defaults(), Medications.defaults());
+    }
+
+    /**
+     * Convenience constructor defaulting {@code medications} to {@link Medications#defaults()}.
+     *
+     * @param schedulingPhone human-readable scheduling phone label fallback
+     * @param schedulingPhoneHref dialable {@code tel:} digits matching {@code schedulingPhone}
+     * @param classification visit and referral classification rules
+     * @param procedures spine pain procedure classification rules
+     */
+    public PainManagementProperties(
+            String schedulingPhone, String schedulingPhoneHref, Classification classification, Procedures procedures) {
+        this(schedulingPhone, schedulingPhoneHref, classification, procedures, Medications.defaults());
     }
 
     public static PainManagementProperties defaults() {
@@ -66,7 +87,8 @@ public record PainManagementProperties(
                 DEFAULT_SCHEDULING_PHONE,
                 DEFAULT_SCHEDULING_PHONE_HREF,
                 Classification.defaults(),
-                Procedures.defaults());
+                Procedures.defaults(),
+                Medications.defaults());
     }
 
     /**
@@ -340,6 +362,190 @@ public record PainManagementProperties(
                             "Physical Therapy",
                             "PT",
                             "Cataract"));
+        }
+    }
+
+    /**
+     * Configurable OR-match inclusion keywords and higher-precedence exclusions for classifying
+     * active {@code community}/{@code discharge} FHIR R4 {@code MedicationRequest} resources as
+     * spine pain pharmacotherapy.
+     *
+     * <p><strong>Data Provenance:</strong> Bound from {@code spine.outpatient.pain.medications.*}.
+     * Contains clinic classification rules only — no patient PHI is stored here. Default
+     * inclusions cover spine pain pharmacotherapy including Schedule II opioids for chronic spine
+     * pain patients; exclusions (including {@code Aspirin}, anticoagulants, antiplatelets, and
+     * unrelated maintenance medications) always take precedence over inclusions. Never used to
+     * auto-compute pre-operative medication holds.
+     *
+     * @param keywords OR-match inclusion keywords evaluated against medication display and
+     *     classification labels (49 generic and brand defaults, including Schedule II opioids)
+     * @param exclusions higher-precedence exclusion keywords suppressing anticoagulants,
+     *     antiplatelets, aspirin combinations, and unrelated maintenance medications (22 defaults)
+     */
+    public record Medications(
+            @DefaultValue({
+                "Gabapentin",
+                "Neurontin",
+                "Pregabalin",
+                "Lyrica",
+                "Duloxetine",
+                "Cymbalta",
+                "Meloxicam",
+                "Mobic",
+                "Ibuprofen",
+                "Advil",
+                "Motrin",
+                "Naproxen",
+                "Aleve",
+                "Celecoxib",
+                "Celebrex",
+                "Diclofenac",
+                "Voltaren",
+                "Ketorolac",
+                "Toradol",
+                "Methylprednisolone",
+                "Medrol",
+                "Prednisone",
+                "Dexamethasone",
+                "Cyclobenzaprine",
+                "Flexeril",
+                "Tizanidine",
+                "Zanaflex",
+                "Methocarbamol",
+                "Robaxin",
+                "Baclofen",
+                "Acetaminophen",
+                "Tylenol",
+                "Tramadol",
+                "Lidocaine",
+                "Oxycodone",
+                "OxyContin",
+                "Percocet",
+                "Hydrocodone",
+                "Norco",
+                "Vicodin",
+                "Hydromorphone",
+                "Dilaudid",
+                "Morphine",
+                "MS Contin",
+                "Fentanyl",
+                "Methadone",
+                "Tapentadol",
+                "Nucynta",
+                "Oxymorphone"
+            })
+            List<String> keywords,
+
+            @DefaultValue({
+                "Apixaban",
+                "Eliquis",
+                "Warfarin",
+                "Coumadin",
+                "Rivaroxaban",
+                "Xarelto",
+                "Dabigatran",
+                "Pradaxa",
+                "Enoxaparin",
+                "Lovenox",
+                "Clopidogrel",
+                "Plavix",
+                "Ticagrelor",
+                "Brilinta",
+                "Prasugrel",
+                "Effient",
+                "Heparin",
+                "Aspirin",
+                "Atorvastatin",
+                "Lisinopril",
+                "Metformin",
+                "Cetirizine"
+            })
+            List<String> exclusions) {
+
+        /**
+         * Compact constructor trimming each entry, discarding blanks, and producing immutable
+         * lists safe for concurrent read access.
+         */
+        public Medications {
+            keywords = normalize(keywords);
+            exclusions = normalize(exclusions);
+        }
+
+        public static Medications defaults() {
+            return new Medications(
+                    List.of(
+                            "Gabapentin",
+                            "Neurontin",
+                            "Pregabalin",
+                            "Lyrica",
+                            "Duloxetine",
+                            "Cymbalta",
+                            "Meloxicam",
+                            "Mobic",
+                            "Ibuprofen",
+                            "Advil",
+                            "Motrin",
+                            "Naproxen",
+                            "Aleve",
+                            "Celecoxib",
+                            "Celebrex",
+                            "Diclofenac",
+                            "Voltaren",
+                            "Ketorolac",
+                            "Toradol",
+                            "Methylprednisolone",
+                            "Medrol",
+                            "Prednisone",
+                            "Dexamethasone",
+                            "Cyclobenzaprine",
+                            "Flexeril",
+                            "Tizanidine",
+                            "Zanaflex",
+                            "Methocarbamol",
+                            "Robaxin",
+                            "Baclofen",
+                            "Acetaminophen",
+                            "Tylenol",
+                            "Tramadol",
+                            "Lidocaine",
+                            "Oxycodone",
+                            "OxyContin",
+                            "Percocet",
+                            "Hydrocodone",
+                            "Norco",
+                            "Vicodin",
+                            "Hydromorphone",
+                            "Dilaudid",
+                            "Morphine",
+                            "MS Contin",
+                            "Fentanyl",
+                            "Methadone",
+                            "Tapentadol",
+                            "Nucynta",
+                            "Oxymorphone"),
+                    List.of(
+                            "Apixaban",
+                            "Eliquis",
+                            "Warfarin",
+                            "Coumadin",
+                            "Rivaroxaban",
+                            "Xarelto",
+                            "Dabigatran",
+                            "Pradaxa",
+                            "Enoxaparin",
+                            "Lovenox",
+                            "Clopidogrel",
+                            "Plavix",
+                            "Ticagrelor",
+                            "Brilinta",
+                            "Prasugrel",
+                            "Effient",
+                            "Heparin",
+                            "Aspirin",
+                            "Atorvastatin",
+                            "Lisinopril",
+                            "Metformin",
+                            "Cetirizine"));
         }
     }
 

@@ -9,14 +9,15 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Narrow six-method infrastructure gateway isolating outbound FHIR R4 outpatient reads from
+ * Narrow seven-method infrastructure gateway isolating outbound FHIR R4 outpatient reads from
  * classification, concurrency orchestration, and web controllers.
  *
  * <p><strong>Data Provenance:</strong> Reads from live Epic FHIR R4 API endpoints
  * ({@code Appointment}, {@code Practitioner}, {@code PractitionerRole}, {@code Location},
- * {@code ServiceRequest}, {@code Procedure}) for {@link FhirDataSource#EPIC} contexts, or from the
- * seeded loopback HAPI FHIR R4 demo server for {@link FhirDataSource#DEMO} contexts when
- * {@code spine.demo.enabled=true}. None of these resources are persisted locally in PostgreSQL.
+ * {@code ServiceRequest}, {@code Procedure}, {@code MedicationRequest}) for
+ * {@link FhirDataSource#EPIC} contexts, or from the seeded loopback HAPI FHIR R4 demo server for
+ * {@link FhirDataSource#DEMO} contexts when {@code spine.demo.enabled=true}. None of these
+ * resources are persisted locally in PostgreSQL.
  */
 public interface FhirOutpatientGateway {
 
@@ -226,4 +227,35 @@ public interface FhirOutpatientGateway {
      *     encounters a cyclic, interrupted, or over-limit {@code Bundle.link[relation="next"]} URL
      */
     List<FhirProcedureSummary> fetchProcedures(String fhirPatientId, FhirCallContext callContext);
+
+    /**
+     * Searches active {@code community} and {@code discharge} FHIR R4 {@code MedicationRequest}
+     * records for a patient.
+     *
+     * <p><strong>Data Provenance:</strong> FHIR R4
+     * {@code GET /MedicationRequest?patient={id}&status=active&category=community,discharge} via
+     * {@link FhirClientFactory}. Resolves {@code #contained} {@code Medication} references in
+     * memory without issuing follow-up {@code GET /Medication/{id}} reads. Never used to
+     * auto-compute anticoagulant or pre-operative medication holds.
+     *
+     * <p><strong>Preconditions:</strong> {@code fhirPatientId} must be non-blank;
+     * {@link FhirDataSource#EPIC} contexts must carry {@code patient/MedicationRequest.read} scope.
+     *
+     * @param fhirPatientId server-resolved FHIR {@code Patient.id}
+     * @param callContext immutable per-call routing and authorization context
+     * @return medication request summaries, ignoring {@code include}/{@code outcome} bundle entries
+     * @throws FhirUnauthorizedException when upstream FHIR returns HTTP {@code 401 Unauthorized}
+     * @throws IllegalStateException if {@link FhirDataSource#DEMO} is requested when
+     *     {@code spine.demo.enabled=false}
+     * @throws BaseServerResponseException when upstream FHIR returns a non-{@code 401} HTTP error
+     *     status (for example, HTTP {@code 500} or {@code 503})
+     * @throws FhirClientConnectionException when a transport error or timeout occurs calling FHIR,
+     *     or when HTTP {@code 200} returns malformed FHIR JSON that cannot be parsed
+     * @throws NonFhirResponseException when upstream returns a non-FHIR payload (for example,
+     *     HTTP {@code 200} HTML from a proxy/gateway error page)
+     * @throws FhirDataUnavailableException when search or pagination returns an empty ({@code null}
+     *     / HTTP {@code 204}) bundle, declares a {@code next} link with a missing/blank URL, or
+     *     encounters a cyclic, interrupted, or over-limit {@code Bundle.link[relation="next"]} URL
+     */
+    List<FhirMedicationRequestSummary> fetchMedicationRequests(String fhirPatientId, FhirCallContext callContext);
 }

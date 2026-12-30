@@ -28,17 +28,22 @@ import org.hl7.fhir.instance.model.api.IBaseBundle;
 import org.hl7.fhir.instance.model.api.IBaseResource;
 import org.hl7.fhir.r4.model.Address;
 import org.hl7.fhir.r4.model.Appointment;
+import org.hl7.fhir.r4.model.BooleanType;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.CodeableConcept;
 import org.hl7.fhir.r4.model.Coding;
 import org.hl7.fhir.r4.model.ContactPoint;
 import org.hl7.fhir.r4.model.DateTimeType;
+import org.hl7.fhir.r4.model.Dosage;
 import org.hl7.fhir.r4.model.HumanName;
 import org.hl7.fhir.r4.model.Location;
+import org.hl7.fhir.r4.model.Medication;
+import org.hl7.fhir.r4.model.MedicationRequest;
 import org.hl7.fhir.r4.model.Practitioner;
 import org.hl7.fhir.r4.model.PractitionerRole;
 import org.hl7.fhir.r4.model.Procedure;
 import org.hl7.fhir.r4.model.Reference;
+import org.hl7.fhir.r4.model.Resource;
 import org.hl7.fhir.r4.model.ServiceRequest;
 import org.hl7.fhir.r4.model.StringType;
 import org.jspecify.annotations.Nullable;
@@ -53,12 +58,12 @@ import org.springframework.stereotype.Component;
  *
  * <p><strong>Data Provenance:</strong> Live reads via FHIR R4 API ({@code Appointment},
  * {@code Practitioner}, {@code PractitionerRole}, {@code Location}, {@code ServiceRequest},
- * {@code Procedure}) using lightweight per-call {@link IGenericClient} instances routed strictly by
- * {@link FhirCallContext} ({@code spine.fhir.base-url} with bearer token for
- * {@link FhirDataSource#EPIC}; {@code spine.demo.fhir-base-url} with no {@code Authorization}
- * header for {@link FhirDataSource#DEMO}). Logs contain structural counts, source enum, timings,
- * and HTTP status codes only — never bearer tokens, patient names, MRNs, addresses, phones, or raw
- * payloads.
+ * {@code Procedure}, {@code MedicationRequest}) using lightweight per-call {@link IGenericClient}
+ * instances routed strictly by {@link FhirCallContext} ({@code spine.fhir.base-url} with bearer
+ * token for {@link FhirDataSource#EPIC}; {@code spine.demo.fhir-base-url} with no
+ * {@code Authorization} header for {@link FhirDataSource#DEMO}). Logs contain structural counts,
+ * source enum, timings, and HTTP status codes only — never bearer tokens, patient names, MRNs,
+ * addresses, phones, or raw payloads.
  */
 @Component
 public class HapiFhirOutpatientGateway implements FhirOutpatientGateway {
@@ -339,6 +344,49 @@ public class HapiFhirOutpatientGateway implements FhirOutpatientGateway {
                 elapsedMs(startNanos));
         return resources.stream()
                 .map(procedure -> mapProcedure(procedure, serverBaseUri, clinicZone))
+                .toList();
+    }
+
+    @Override
+    public List<FhirMedicationRequestSummary> fetchMedicationRequests(
+            String fhirPatientId, FhirCallContext callContext) {
+        long startNanos = System.nanoTime();
+        IGenericClient client = clientFactory.newClient(callContext);
+        ZoneId clinicZone = outpatientProperties.clinicTimezone();
+        PaginatedResources<MedicationRequest> paginated;
+        try {
+            Bundle firstPage = client.search()
+                    .forResource(MedicationRequest.class)
+                    .where(new ReferenceClientParam("patient").hasId(fhirPatientId))
+                    .and(new TokenClientParam("status").exactly().code("active"))
+                    .and(new TokenClientParam("category").exactly().codes("community", "discharge"))
+                    .returnBundle(Bundle.class)
+                    .execute();
+            paginated = fetchAllPages(client, firstPage, MedicationRequest.class);
+        } catch (AuthenticationException ex) {
+            log.warn(
+                    "FHIR MedicationRequest search failed: source={}, status=401, durationMs={}",
+                    callContext.dataSource(),
+                    elapsedMs(startNanos));
+            throw new FhirUnauthorizedException("Upstream FHIR MedicationRequest search returned 401", ex);
+        } catch (RuntimeException ex) {
+            log.warn(
+                    "FHIR MedicationRequest search failed: source={}, {}, durationMs={}",
+                    callContext.dataSource(),
+                    failureSummary(ex),
+                    elapsedMs(startNanos));
+            throw ex;
+        }
+
+        List<MedicationRequest> resources = paginated.resources();
+        log.debug(
+                "FHIR MedicationRequest search completed: source={}, status=200, pages={}, count={}, durationMs={}",
+                callContext.dataSource(),
+                paginated.pageCount(),
+                resources.size(),
+                elapsedMs(startNanos));
+        return resources.stream()
+                .map(request -> mapMedicationRequest(request, clinicZone))
                 .toList();
     }
 
@@ -746,6 +794,173 @@ public class HapiFhirOutpatientGateway implements FhirOutpatientGateway {
                 .locationDisplay(locationDisplay)
                 .bodySites(bodySites)
                 .build();
+    }
+
+    private static FhirMedicationRequestSummary mapMedicationRequest(MedicationRequest request, ZoneId clinicZone) {
+        String id = idPart(request.getIdElement().getIdPart());
+        MedicationRequest.MedicationRequestStatus rawStatus = request.getStatus();
+        String status = rawStatus != null ? normalizeCode(rawStatus.toCode()) : "";
+        MedicationRequest.MedicationRequestIntent rawIntent = request.getIntent();
+        String intent = rawIntent != null ? normalizeCode(rawIntent.toCode()) : null;
+        BooleanType doNotPerformElement = request.getDoNotPerformElement();
+        boolean doNotPerform = doNotPerformElement != null && Boolean.TRUE.equals(doNotPerformElement.getValue());
+
+        Set<String> categories = new LinkedHashSet<>();
+        for (CodeableConcept category : request.getCategory()) {
+            boolean addedCategoryValue = false;
+            for (Coding coding : category.getCoding()) {
+                String code = cleanText(coding.getCode());
+                if (code != null) {
+                    categories.add(normalizeCode(code));
+                    addedCategoryValue = true;
+                }
+            }
+            if (!addedCategoryValue) {
+                for (Coding coding : category.getCoding()) {
+                    String display = cleanText(coding.getDisplay());
+                    if (display != null) {
+                        categories.add(normalizeCode(display));
+                        addedCategoryValue = true;
+                    }
+                }
+            }
+            if (!addedCategoryValue) {
+                String categoryText = cleanText(category.getText());
+                if (categoryText != null) {
+                    categories.add(normalizeCode(categoryText));
+                }
+            }
+        }
+
+        Set<String> medicationLabels = new LinkedHashSet<>();
+        String medicationDisplay = null;
+        if (request.hasMedicationCodeableConcept()) {
+            CodeableConcept concept = request.getMedicationCodeableConcept();
+            addConceptClassificationLabels(concept, medicationLabels);
+            medicationDisplay = extractPreferredConceptDisplay(concept);
+        } else if (request.hasMedicationReference()) {
+            Reference medRef = request.getMedicationReference();
+            String refDisplay = cleanText(medRef.getDisplay());
+            if (refDisplay != null) {
+                medicationLabels.add(refDisplay);
+            }
+            Medication containedMed = resolveContainedMedication(request, medRef);
+            String containedDisplay = null;
+            if (containedMed != null && containedMed.hasCode()) {
+                CodeableConcept containedCode = containedMed.getCode();
+                addConceptClassificationLabels(containedCode, medicationLabels);
+                containedDisplay = extractPreferredConceptDisplay(containedCode);
+            }
+            medicationDisplay = firstNonBlank(cleanDisplayText(medRef.getDisplay()), containedDisplay);
+        }
+
+        String dosageInstruction = extractDosageInstruction(request.getDosageInstruction());
+        Instant authoredOn = dateTimeToInstant(request.getAuthoredOnElement(), clinicZone);
+        String requesterDisplay =
+                request.hasRequester() ? cleanText(request.getRequester().getDisplay()) : null;
+
+        return FhirMedicationRequestSummary.builder(id, status)
+                .intent(intent)
+                .categories(List.copyOf(categories))
+                .medicationLabels(List.copyOf(medicationLabels))
+                .medicationDisplay(medicationDisplay)
+                .dosageInstruction(dosageInstruction)
+                .authoredOn(authoredOn)
+                .requesterDisplay(requesterDisplay)
+                .doNotPerform(doNotPerform)
+                .build();
+    }
+
+    private static @Nullable Medication resolveContainedMedication(MedicationRequest request, Reference medRef) {
+        String rawRef = cleanText(medRef.getReference());
+        if (rawRef == null || !rawRef.startsWith("#")) {
+            return null;
+        }
+        String targetId = rawRef.substring(1).trim();
+        if (targetId.isEmpty()) {
+            return null;
+        }
+        if (medRef.getResource() instanceof Medication inlineMed) {
+            return inlineMed;
+        }
+        for (Resource contained : request.getContained()) {
+            if (contained instanceof Medication med) {
+                String idPartValue = stripLeadingHash(idPart(med.getIdElement().getIdPart()));
+                String rawId = stripLeadingHash(idPart(med.getId()));
+                if (targetId.equals(idPartValue) || targetId.equals(rawId)) {
+                    return med;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String stripLeadingHash(String value) {
+        return value.startsWith("#") ? value.substring(1).trim() : value;
+    }
+
+    private static void addConceptClassificationLabels(CodeableConcept concept, Set<String> target) {
+        String text = cleanText(concept.getText());
+        if (text != null) {
+            target.add(text);
+        }
+        for (Coding coding : concept.getCoding()) {
+            String display = cleanText(coding.getDisplay());
+            if (display != null) {
+                target.add(display);
+            }
+            String code = cleanText(coding.getCode());
+            if (code != null) {
+                target.add(code);
+            }
+        }
+    }
+
+    private static @Nullable String extractPreferredConceptDisplay(CodeableConcept concept) {
+        String text = cleanDisplayText(concept.getText());
+        if (text != null) {
+            return text;
+        }
+        for (Coding coding : concept.getCoding()) {
+            String display = cleanDisplayText(coding.getDisplay());
+            if (display != null) {
+                return display;
+            }
+        }
+        return null;
+    }
+
+    private static @Nullable String cleanDisplayText(@Nullable String value) {
+        String cleaned = cleanText(value);
+        return isHumanReadableDisplay(cleaned) ? cleaned : null;
+    }
+
+    private static boolean isHumanReadableDisplay(@Nullable String value) {
+        if (value == null || value.isBlank()) {
+            return false;
+        }
+        for (int i = 0; i < value.length(); i++) {
+            if (Character.isLetter(value.charAt(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static @Nullable String extractDosageInstruction(List<Dosage> dosages) {
+        for (Dosage dosage : dosages) {
+            String patientInstruction = cleanText(dosage.getPatientInstruction());
+            if (patientInstruction != null) {
+                return patientInstruction;
+            }
+        }
+        for (Dosage dosage : dosages) {
+            String text = cleanText(dosage.getText());
+            if (text != null) {
+                return text;
+            }
+        }
+        return null;
     }
 
     private static @Nullable Instant extractProcedurePerformedAt(Procedure procedure, ZoneId clinicZone) {

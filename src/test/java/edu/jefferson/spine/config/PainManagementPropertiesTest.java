@@ -115,6 +115,84 @@ class PainManagementPropertiesTest {
                             "Physical Therapy",
                             "PT",
                             "Cataract");
+
+            assertThat(props.medications().keywords())
+                    .hasSize(49)
+                    .containsExactly(
+                            "Gabapentin",
+                            "Neurontin",
+                            "Pregabalin",
+                            "Lyrica",
+                            "Duloxetine",
+                            "Cymbalta",
+                            "Meloxicam",
+                            "Mobic",
+                            "Ibuprofen",
+                            "Advil",
+                            "Motrin",
+                            "Naproxen",
+                            "Aleve",
+                            "Celecoxib",
+                            "Celebrex",
+                            "Diclofenac",
+                            "Voltaren",
+                            "Ketorolac",
+                            "Toradol",
+                            "Methylprednisolone",
+                            "Medrol",
+                            "Prednisone",
+                            "Dexamethasone",
+                            "Cyclobenzaprine",
+                            "Flexeril",
+                            "Tizanidine",
+                            "Zanaflex",
+                            "Methocarbamol",
+                            "Robaxin",
+                            "Baclofen",
+                            "Acetaminophen",
+                            "Tylenol",
+                            "Tramadol",
+                            "Lidocaine",
+                            "Oxycodone",
+                            "OxyContin",
+                            "Percocet",
+                            "Hydrocodone",
+                            "Norco",
+                            "Vicodin",
+                            "Hydromorphone",
+                            "Dilaudid",
+                            "Morphine",
+                            "MS Contin",
+                            "Fentanyl",
+                            "Methadone",
+                            "Tapentadol",
+                            "Nucynta",
+                            "Oxymorphone");
+            assertThat(props.medications().exclusions())
+                    .hasSize(22)
+                    .containsExactly(
+                            "Apixaban",
+                            "Eliquis",
+                            "Warfarin",
+                            "Coumadin",
+                            "Rivaroxaban",
+                            "Xarelto",
+                            "Dabigatran",
+                            "Pradaxa",
+                            "Enoxaparin",
+                            "Lovenox",
+                            "Clopidogrel",
+                            "Plavix",
+                            "Ticagrelor",
+                            "Brilinta",
+                            "Prasugrel",
+                            "Effient",
+                            "Heparin",
+                            "Aspirin",
+                            "Atorvastatin",
+                            "Lisinopril",
+                            "Metformin",
+                            "Cetirizine");
         });
     }
 
@@ -127,7 +205,9 @@ class PainManagementPropertiesTest {
                         "spine.outpatient.pain.classification.location-ids=loc-pain-1, loc-pain-2",
                         "spine.outpatient.pain.classification.exclusions=PT,OT,PAT,Cardiology",
                         "spine.outpatient.pain.procedures.keywords=Epidural, Nerve Block",
-                        "spine.outpatient.pain.procedures.exclusions=Colonoscopy, ECG")
+                        "spine.outpatient.pain.procedures.exclusions=Colonoscopy, ECG",
+                        "spine.outpatient.pain.medications.keywords=Gabapentin, Meloxicam",
+                        "spine.outpatient.pain.medications.exclusions=Aspirin, Apixaban")
                 .run(context -> {
                     PainManagementProperties props = context.getBean(PainManagementProperties.class);
                     assertThat(props.schedulingPhone()).isEqualTo("215-555-0188");
@@ -136,6 +216,8 @@ class PainManagementPropertiesTest {
                     assertThat(props.classification().exclusions()).containsExactly("PT", "OT", "PAT", "Cardiology");
                     assertThat(props.procedures().keywords()).containsExactly("Epidural", "Nerve Block");
                     assertThat(props.procedures().exclusions()).containsExactly("Colonoscopy", "ECG");
+                    assertThat(props.medications().keywords()).containsExactly("Gabapentin", "Meloxicam");
+                    assertThat(props.medications().exclusions()).containsExactly("Aspirin", "Apixaban");
                 });
 
         PainManagementProperties normalized = new PainManagementProperties(
@@ -151,17 +233,28 @@ class PainManagementPropertiesTest {
                         List.of(),
                         List.of("PAT", " "),
                         List.of()),
-                new PainManagementProperties.Procedures(List.of("  RFA  ", " "), List.of("  ECG ", "")));
+                new PainManagementProperties.Procedures(List.of("  RFA  ", " "), List.of("  ECG ", "")),
+                new PainManagementProperties.Medications(List.of("  Mobic  ", " "), List.of("  Aspirin ", "")));
         assertThat(normalized.schedulingPhone()).isEqualTo("1-800-JEFF-NOW");
         assertThat(normalized.schedulingPhoneHref()).isEqualTo("18005333669");
         assertThat(normalized.classification().departmentNames()).containsExactly("Pain Center");
         assertThat(normalized.classification().exclusions()).containsExactly("PAT");
         assertThat(normalized.procedures().keywords()).containsExactly("RFA");
         assertThat(normalized.procedures().exclusions()).containsExactly("ECG");
+        assertThat(normalized.medications().keywords()).containsExactly("Mobic");
+        assertThat(normalized.medications().exclusions()).containsExactly("Aspirin");
 
-        PainManagementProperties convenience = new PainManagementProperties(
+        PainManagementProperties threeArg = new PainManagementProperties(
                 "215-555-0199", "2155550199", PainManagementProperties.Classification.defaults());
-        assertThat(convenience.procedures()).isEqualTo(PainManagementProperties.Procedures.defaults());
+        assertThat(threeArg.procedures()).isEqualTo(PainManagementProperties.Procedures.defaults());
+        assertThat(threeArg.medications()).isEqualTo(PainManagementProperties.Medications.defaults());
+
+        PainManagementProperties fourArg = new PainManagementProperties(
+                "215-555-0199",
+                "2155550199",
+                PainManagementProperties.Classification.defaults(),
+                PainManagementProperties.Procedures.defaults());
+        assertThat(fourArg.medications()).isEqualTo(PainManagementProperties.Medications.defaults());
     }
 
     @Configuration

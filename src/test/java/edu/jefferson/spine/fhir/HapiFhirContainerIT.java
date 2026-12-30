@@ -21,6 +21,9 @@ import edu.jefferson.spine.outpatient.OutpatientStatus;
 import edu.jefferson.spine.outpatient.SpineVisit;
 import edu.jefferson.spine.outpatient.SpineVisitClassifier;
 import edu.jefferson.spine.painmanagement.PainManagementVisitClassifier;
+import edu.jefferson.spine.painmanagement.PainMedication;
+import edu.jefferson.spine.painmanagement.PainMedicationClassifier;
+import edu.jefferson.spine.painmanagement.PainMedicationService;
 import edu.jefferson.spine.painmanagement.PainProcedure;
 import edu.jefferson.spine.painmanagement.PainProcedureClassifier;
 import edu.jefferson.spine.painmanagement.PainProcedureService;
@@ -138,6 +141,8 @@ class HapiFhirContainerIT {
                 appointmentLoader, new PainManagementVisitClassifier(painProperties), outpatientProperties, clock);
         PainProcedureService painProcedureService =
                 new PainProcedureService(outpatientGateway, callScope, new PainProcedureClassifier(painProperties));
+        PainMedicationService painMedicationService =
+                new PainMedicationService(outpatientGateway, callScope, new PainMedicationClassifier(painProperties));
         UUID elenaUuid = UUID.randomUUID();
         UUID jordanUuid = UUID.randomUUID();
         UUID robertUuid = UUID.randomUUID();
@@ -269,10 +274,29 @@ class HapiFhirContainerIT {
                         DemoPersonaFixtures.MOCK_NO_PT_PATIENT_FHIR_ID, FhirCallContext.demo()))
                 .isEmpty();
 
+        // Pain Management active medications across Elena Vance and Maya Brooks
+        List<PainMedication> elenaMedications =
+                painMedicationService.loadMedications(DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID, FhirCallContext.demo());
+        assertThat(elenaMedications)
+                .extracting(PainMedication::title)
+                .containsExactly("Gabapentin 300 mg oral capsule", "Meloxicam 15 mg oral tablet");
+        assertThat(elenaMedications.getFirst().dosageInstruction()).isNotBlank();
+        assertThat(elenaMedications.getFirst().authoredOn()).isNotNull();
+        assertThat(elenaMedications.getFirst().requesterDisplay()).isEqualTo("Dr. Priya Nair, MD");
+        assertThat(elenaMedications.get(1).dosageInstruction()).isNotBlank();
+        assertThat(elenaMedications.get(1).authoredOn()).isNotNull();
+        assertThat(elenaMedications.get(1).requesterDisplay()).isEqualTo("Dr. Priya Nair, MD");
+        assertThat(elenaMedications.getFirst().authoredOn())
+                .isAfter(elenaMedications.get(1).authoredOn());
+
+        assertThat(painMedicationService.loadMedications(
+                        DemoPersonaFixtures.MOCK_NO_PT_PATIENT_FHIR_ID, FhirCallContext.demo()))
+                .isEmpty();
+
         // Verify remaining clinical resource categories are searchable by patient on real HAPI JPA
         IGenericClient demoClient = clientFactory.newClient(FhirCallContext.demo());
         assertThat(countByPatient(demoClient, MedicationRequest.class, DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID))
-                .isEqualTo(3);
+                .isEqualTo(6);
         assertThat(countByPatient(demoClient, DiagnosticReport.class, DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID))
                 .isEqualTo(3);
         assertThat(countByPatient(demoClient, Observation.class, DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID))

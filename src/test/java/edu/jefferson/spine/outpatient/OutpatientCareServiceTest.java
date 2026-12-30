@@ -12,6 +12,7 @@ import edu.jefferson.spine.fhir.FhirCallScope;
 import edu.jefferson.spine.fhir.FhirDataSource;
 import edu.jefferson.spine.fhir.FhirDataUnavailableException;
 import edu.jefferson.spine.fhir.FhirLocationDetails;
+import edu.jefferson.spine.fhir.FhirMedicationRequestSummary;
 import edu.jefferson.spine.fhir.FhirOutpatientGateway;
 import edu.jefferson.spine.fhir.FhirPractitionerDetails;
 import edu.jefferson.spine.fhir.FhirPractitionerRoleDetails;
@@ -694,6 +695,12 @@ class OutpatientCareServiceTest {
 
         @Override
         public List<FhirProcedureSummary> fetchProcedures(String fhirPatientId, FhirCallContext callContext) {
+            return List.of();
+        }
+
+        @Override
+        public List<FhirMedicationRequestSummary> fetchMedicationRequests(
+                String fhirPatientId, FhirCallContext callContext) {
             return List.of();
         }
 

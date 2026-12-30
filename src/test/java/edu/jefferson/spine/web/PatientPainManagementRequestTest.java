@@ -47,7 +47,8 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 /**
  * End-to-end request and WireMock integration tests for read-only Pain Management endpoints:
  * {@code GET /patient/pain-management}, {@code GET /patient/pain-management/visits},
- * {@code GET /patient/pain-management/procedures}, and
+ * {@code GET /patient/pain-management/procedures},
+ * {@code GET /patient/pain-management/medications}, and
  * {@code GET /patient/pain-management/summary}.
  */
 class PatientPainManagementRequestTest extends AbstractWebIntegrationTest {
@@ -79,6 +80,10 @@ class PatientPainManagementRequestTest extends AbstractWebIntegrationTest {
                 .hasStatus(401)
                 .headers()
                 .hasValue("HX-Redirect", "/login");
+        assertThat(mockMvc.get().uri("/patient/pain-management/medications").header("HX-Request", "true"))
+                .hasStatus(401)
+                .headers()
+                .hasValue("HX-Redirect", "/login");
         assertThat(mockMvc.get().uri("/patient/pain-management/summary").header("HX-Request", "true"))
                 .hasStatus(401)
                 .headers()
@@ -92,6 +97,9 @@ class PatientPainManagementRequestTest extends AbstractWebIntegrationTest {
                 .hasStatus3xxRedirection()
                 .hasRedirectedUrl("/patient/pain-management");
         assertThat(mockMvc.get().uri("/patient/pain-management/procedures").cookie(session.cookie()))
+                .hasStatus3xxRedirection()
+                .hasRedirectedUrl("/patient/pain-management");
+        assertThat(mockMvc.get().uri("/patient/pain-management/medications").cookie(session.cookie()))
                 .hasStatus3xxRedirection()
                 .hasRedirectedUrl("/patient/pain-management");
         assertThat(mockMvc.get().uri("/patient/pain-management/summary").cookie(session.cookie()))
@@ -136,13 +144,14 @@ class PatientPainManagementRequestTest extends AbstractWebIntegrationTest {
         assertThat(doc.select("#pain-procedures").attr("hx-get")).isEqualTo("/patient/pain-management/procedures");
         assertThat(doc.select("#pain-procedures").attr("hx-trigger")).isEqualTo("load");
         assertThat(doc.select("[data-pain-procedures-skeleton]")).hasSize(1);
+        assertThat(doc.select("#pain-medications").attr("hx-get")).isEqualTo("/patient/pain-management/medications");
+        assertThat(doc.select("#pain-medications").attr("hx-trigger")).isEqualTo("load");
+        assertThat(doc.select("[data-pain-medications-skeleton]")).hasSize(1);
         assertThat(doc.select("noscript")).hasSize(1);
         assertThat(doc.select("noscript a[href=/patient]")).hasSize(1);
-        assertThat(doc.select("[data-pain-coming-soon-card]")).hasSize(1);
-        assertThat(doc.select("[data-pain-coming-soon-card=procedures]")).isEmpty();
-        assertThat(doc.select("[data-pain-coming-soon-card=medications]").text())
-                .contains("Medications Tried")
-                .contains("Coming Soon");
+        assertThat(html.indexOf("id=\"pain-medications\"")).isLessThan(html.indexOf("<noscript>"));
+        assertThat(doc.select("[data-pain-coming-soon-section]")).isEmpty();
+        assertThat(doc.select("[data-pain-coming-soon-card]")).isEmpty();
 
         assertThat(doc.select("script:not([src])")).isEmpty();
         assertThat(doc.select("[onclick], [oninput], [onfocus], [onmousedown], [onchange]"))
@@ -730,6 +739,259 @@ class PatientPainManagementRequestTest extends AbstractWebIntegrationTest {
                 .contains("No upcoming pain management visits scheduled");
     }
 
+    @Test
+    void medicationsEndpointIgnoresClientPatientIdRendersCardsWithoutBadgesOrRatingsAndExcludesNoise()
+            throws Exception {
+        SpineUserPrincipal patient = persistedEpicPatient("Elena Vance");
+        PersistedEpicSession session =
+                persistEpicSession(patient, "pain-med-tok", Instant.now().plusSeconds(600));
+
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/MedicationRequest"))
+                .withQueryParam("patient", equalTo(patient.fhirPatientId()))
+                .withQueryParam("status", equalTo("active"))
+                .withQueryParam("category", equalTo("community,discharge"))
+                .willReturn(jsonOk(medicationBundle(
+                        medicationJson(
+                                "med-meloxicam",
+                                "active",
+                                "plan",
+                                "community",
+                                "Meloxicam 15 mg oral tablet",
+                                "Take 1 tablet by mouth once daily with food.",
+                                "2026-11-20T15:00:00Z",
+                                "Dr. Priya Nair, MD"),
+                        "{\"resource\":{\"resourceType\":\"MedicationRequest\",\"id\":\"med-gabapentin\",\"status\":\"active\",\"intent\":\"order\",\"category\":[{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/medicationrequest-category\",\"code\":\"community\"}]}],\"medicationCodeableConcept\":{\"text\":\"310431\",\"coding\":[{\"system\":\"http://www.nlm.nih.gov/research/umls/rxnorm\",\"code\":\"310431\",\"display\":\"Gabapentin 300 mg oral capsule\"}]},\"dosageInstruction\":[{\"patientInstruction\":\"Take 1 capsule by mouth three times daily for nerve pain.\"}],\"authoredOn\":\"2026-12-10T15:00:00Z\",\"requester\":{\"display\":\"Dr. Priya Nair, MD\"}}}",
+                        medicationJson(
+                                "med-apixaban",
+                                "active",
+                                "order",
+                                "community",
+                                "Apixaban (Eliquis) 5 mg oral tablet",
+                                "Take 1 tablet twice daily.",
+                                "2026-12-15T15:00:00Z",
+                                "Dr. Hannah Lee, MD"),
+                        medicationJson(
+                                "med-atorvastatin",
+                                "active",
+                                "order",
+                                "community",
+                                "Atorvastatin 20 mg oral tablet",
+                                "Take 1 tablet nightly.",
+                                "2026-12-15T15:00:00Z",
+                                "Dr. Hannah Lee, MD"),
+                        medicationJson(
+                                "med-aspirin-combo",
+                                "active",
+                                "order",
+                                "community",
+                                "Acetaminophen / Aspirin / Caffeine",
+                                "Take as directed.",
+                                "2026-12-15T15:00:00Z",
+                                "Dr. Hannah Lee, MD"),
+                        medicationJson(
+                                "med-oxycodone",
+                                "active",
+                                "order",
+                                "community",
+                                "Oxycodone 5 mg oral tablet",
+                                "Take as directed.",
+                                "2026-12-15T15:00:00Z",
+                                "Dr. Priya Nair, MD"),
+                        "{\"resource\":{\"resourceType\":\"MedicationRequest\",\"id\":\"med-negated-ibuprofen\",\"status\":\"active\",\"intent\":\"order\",\"doNotPerform\":true,\"category\":[{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/medicationrequest-category\",\"code\":\"community\"}]}],\"medicationCodeableConcept\":{\"text\":\"Ibuprofen 400 mg oral tablet\"},\"authoredOn\":\"2026-12-18T15:00:00Z\",\"requester\":{\"display\":\"Dr. Priya Nair, MD\"}}}",
+                        medicationJson(
+                                "med-completed",
+                                "completed",
+                                "order",
+                                "community",
+                                "Methylprednisolone Dosepak",
+                                "6-day taper.",
+                                "2026-12-18T15:00:00Z",
+                                "Dr. Priya Nair, MD"),
+                        "{\"resource\":{\"resourceType\":\"MedicationRequest\",\"id\":\"med-inpatient-text-only\",\"status\":\"active\",\"intent\":\"order\",\"category\":[{\"text\":\"Inpatient\"}],\"medicationCodeableConcept\":{\"text\":\"Ketorolac 30 mg IV\"},\"dosageInstruction\":[{\"patientInstruction\":\"Inpatient only.\"}],\"authoredOn\":\"2026-12-18T15:00:00Z\",\"requester\":{\"display\":\"Dr. Priya Nair, MD\"}}}",
+                        medicationJson(
+                                "med-proposal",
+                                "active",
+                                "proposal",
+                                "community",
+                                "Celecoxib 200 mg capsule",
+                                "Proposed.",
+                                "2026-12-18T15:00:00Z",
+                                "Dr. Priya Nair, MD")))));
+
+        MvcTestResult result = mockMvc.get()
+                .uri("/patient/pain-management/medications")
+                .param("patientId", "attacker-other-patient")
+                .header("HX-Request", "true")
+                .cookie(session.cookie())
+                .exchange();
+        assertThat(result).hasStatusOk();
+
+        WIRE_MOCK.verify(
+                1,
+                getRequestedFor(urlPathEqualTo("/epic/FHIR/R4/MedicationRequest"))
+                        .withQueryParam("patient", equalTo(patient.fhirPatientId()))
+                        .withQueryParam("status", equalTo("active"))
+                        .withQueryParam("category", equalTo("community,discharge")));
+        WIRE_MOCK.verify(
+                0,
+                getRequestedFor(urlPathEqualTo("/epic/FHIR/R4/MedicationRequest"))
+                        .withQueryParam("patient", equalTo("attacker-other-patient")));
+
+        String html = result.getResponse().getContentAsString();
+        Document doc = JsoupAssertions.parseHtml(html);
+        assertThat(doc.select("#pain-medications-heading > span:not(.material-symbols-outlined)")
+                        .text())
+                .isEqualTo("Active Pain Medications");
+        assertThat(doc.select("[data-pain-medications-count]").text()).isEqualTo("3");
+        assertThat(doc.select("[data-pain-medication-card]")).hasSize(3);
+
+        String firstCardText = doc.select("[data-pain-medication-card]").get(0).text();
+        assertThat(firstCardText)
+                .contains("Oxycodone 5 mg oral tablet")
+                .contains("Take as directed.")
+                .contains("Dec 15, 2026")
+                .contains("Dr. Priya Nair, MD")
+                .doesNotContain("Epic Synced")
+                .doesNotContain("Active")
+                .doesNotContainIgnoringCase("relief");
+
+        String secondCardText = doc.select("[data-pain-medication-card]").get(1).text();
+        assertThat(secondCardText)
+                .contains("Gabapentin 300 mg oral capsule")
+                .contains("Take 1 capsule by mouth three times daily for nerve pain.")
+                .contains("Dec 10, 2026")
+                .contains("Dr. Priya Nair, MD")
+                .doesNotContain("310431")
+                .doesNotContain("Epic Synced")
+                .doesNotContain("Active")
+                .doesNotContainIgnoringCase("relief");
+        assertThat(doc.select("[data-pain-medication-card]").get(1).select("[data-pain-medication-date]"))
+                .allMatch(el -> el.hasClass("font-label") && el.hasClass("tabular-nums"));
+
+        String thirdCardText = doc.select("[data-pain-medication-card]").get(2).text();
+        assertThat(thirdCardText)
+                .contains("Meloxicam 15 mg oral tablet")
+                .contains("Take 1 tablet by mouth once daily with food.")
+                .contains("Nov 20, 2026")
+                .contains("Dr. Priya Nair, MD")
+                .doesNotContain("Epic Synced")
+                .doesNotContain("Active");
+
+        assertThat(doc.select("button")).isEmpty();
+        assertThat(doc.select("script:not([src])")).isEmpty();
+        assertThat(doc.select("[onclick], [oninput], [onfocus], [onmousedown], [onchange]"))
+                .isEmpty();
+        assertThat(html)
+                .doesNotContain("Apixaban")
+                .doesNotContain("Atorvastatin")
+                .doesNotContain("Aspirin")
+                .doesNotContain("Ibuprofen")
+                .doesNotContain("310431")
+                .doesNotContain("Methylprednisolone")
+                .doesNotContain("Ketorolac")
+                .doesNotContain("Celecoxib")
+                .doesNotContain("Epic Synced")
+                .doesNotContain("attacker-other-patient")
+                .doesNotContainIgnoringCase("surgery");
+    }
+
+    @Test
+    void medicationsEmptyStateAndErrorIsolationAnd401SessionInvalidation() throws Exception {
+        SpineUserPrincipal emptyPatient = persistedEpicPatient("Maya Brooks");
+        PersistedEpicSession emptySession = persistEpicSession(
+                emptyPatient, "pain-med-empty-tok", Instant.now().plusSeconds(600));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/MedicationRequest")).willReturn(jsonOk(emptyBundle())));
+
+        MvcTestResult emptyResult = mockMvc.get()
+                .uri("/patient/pain-management/medications")
+                .header("HX-Request", "true")
+                .cookie(emptySession.cookie())
+                .exchange();
+        assertThat(emptyResult).hasStatusOk();
+        String emptyHtml = emptyResult.getResponse().getContentAsString();
+        Document emptyDoc = JsoupAssertions.parseHtml(emptyHtml);
+        assertThat(emptyDoc.select("[data-pain-medications-empty]")).hasSize(1);
+        assertThat(emptyDoc.select("[data-pain-medication-card]")).isEmpty();
+        assertThat(emptyDoc.select("button")).isEmpty();
+        assertThat(emptyHtml)
+                .contains("No active pain medications synced from Epic")
+                .doesNotContain("Epic Synced")
+                .doesNotContainIgnoringCase("surgery");
+
+        ClientRegistration reg = registration();
+        assertThat(mockMvc.get()
+                        .uri("/patient/pain-management/medications")
+                        .header("HX-Request", "true")
+                        .with(oidcLogin().oidcUser(emptyPatient).clientRegistration(reg)))
+                .hasStatus(401)
+                .headers()
+                .hasValue("HX-Redirect", "/login?error=session_expired");
+
+        PersistedEpicSession expiredSession = persistEpicSession(
+                emptyPatient, "expired-pain-med-tok", Instant.now().minusSeconds(60));
+        assertThat(mockMvc.get()
+                        .uri("/patient/pain-management/medications")
+                        .header("HX-Request", "true")
+                        .cookie(expiredSession.cookie()))
+                .hasStatus(401)
+                .headers()
+                .hasValue("HX-Redirect", "/login?error=session_expired");
+        assertThat(sessionRepository.findById(expiredSession.sessionId())).isNull();
+
+        WIRE_MOCK.resetAll();
+        PersistedEpicSession session401 = persistEpicSession(
+                emptyPatient, "pain-med-401-tok", Instant.now().plusSeconds(600));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/MedicationRequest"))
+                .willReturn(aResponse().withStatus(401)));
+        assertThat(mockMvc.get()
+                        .uri("/patient/pain-management/medications")
+                        .header("HX-Request", "true")
+                        .cookie(session401.cookie()))
+                .hasStatus(401)
+                .headers()
+                .hasValue("HX-Redirect", "/login?error=session_expired");
+        assertThat(sessionRepository.findById(session401.sessionId())).isNull();
+
+        // MedicationRequest 500 renders calm retry banner without failing /visits or /procedures
+        WIRE_MOCK.resetAll();
+        PersistedEpicSession session500 = persistEpicSession(
+                emptyPatient, "secret-med-tok-500", Instant.now().plusSeconds(600));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/MedicationRequest"))
+                .willReturn(aResponse().withStatus(500).withBody("RAW_MED_FAILURE")));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Appointment")).willReturn(jsonOk(emptyBundle())));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/ServiceRequest")).willReturn(jsonOk(emptyBundle())));
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Procedure")).willReturn(jsonOk(emptyBundle())));
+
+        MvcTestResult errMed = mockMvc.get()
+                .uri("/patient/pain-management/medications")
+                .header("HX-Request", "true")
+                .cookie(session500.cookie())
+                .exchange();
+        assertThat(errMed).hasStatusOk();
+        String errMedHtml = errMed.getResponse().getContentAsString();
+        Document errMedDoc = JsoupAssertions.parseHtml(errMedHtml);
+        assertThat(errMedDoc.select("[data-pain-medications-error]")).hasSize(1);
+        assertThat(errMedDoc.select("button[hx-get=/patient/pain-management/medications][hx-disabled-elt=this]"))
+                .hasSize(1);
+        assertThat(errMedDoc.select("button[hx-get=/patient/pain-management/medications] .btn-spinner"))
+                .hasSize(1);
+        assertThat(errMedHtml)
+                .contains("We could not load your pain medications right now")
+                .doesNotContain("RAW_MED_FAILURE")
+                .doesNotContain("secret-med-tok-500");
+
+        assertThat(mockMvc.get()
+                        .uri("/patient/pain-management/visits")
+                        .header("HX-Request", "true")
+                        .cookie(session500.cookie()))
+                .hasStatusOk();
+        assertThat(mockMvc.get()
+                        .uri("/patient/pain-management/procedures")
+                        .header("HX-Request", "true")
+                        .cookie(session500.cookie()))
+                .hasStatusOk();
+    }
+
     private SpineUserPrincipal persistedEpicPatient(String name) {
         String fhirId = "fhir-pain-" + UUID.randomUUID();
         PatientEntity entity = patientRepository.saveAndFlush(
@@ -887,6 +1149,38 @@ class PatientPainManagementRequestTest extends AbstractWebIntegrationTest {
 
     private static String procedureBundle(String... entries) {
         return "{\"resourceType\":\"Bundle\",\"type\":\"searchset\",\"entry\":[" + String.join(",", entries) + "]}";
+    }
+
+    private static String medicationBundle(String... entries) {
+        return "{\"resourceType\":\"Bundle\",\"type\":\"searchset\",\"entry\":[" + String.join(",", entries) + "]}";
+    }
+
+    private static String medicationJson(
+            String id,
+            String status,
+            String intent,
+            String category,
+            String medicationText,
+            String patientInstruction,
+            String authoredOn,
+            String requesterDisplay) {
+        return "{\"resource\":{\"resourceType\":\"MedicationRequest\",\"id\":\""
+                + id
+                + "\",\"status\":\""
+                + status
+                + "\",\"intent\":\""
+                + intent
+                + "\",\"category\":[{\"coding\":[{\"system\":\"http://terminology.hl7.org/CodeSystem/medicationrequest-category\",\"code\":\""
+                + category
+                + "\"}]}],\"medicationCodeableConcept\":{\"text\":\""
+                + medicationText
+                + "\"},\"dosageInstruction\":[{\"patientInstruction\":\""
+                + patientInstruction
+                + "\"}],\"authoredOn\":\""
+                + authoredOn
+                + "\",\"requester\":{\"display\":\""
+                + requesterDisplay
+                + "\"}}}";
     }
 
     private static String procedureJson(

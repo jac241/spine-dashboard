@@ -16,6 +16,7 @@ import org.hl7.fhir.r4.model.CodeableConcept;
 import org.hl7.fhir.r4.model.Coding;
 import org.hl7.fhir.r4.model.ContactPoint;
 import org.hl7.fhir.r4.model.DiagnosticReport;
+import org.hl7.fhir.r4.model.Dosage;
 import org.hl7.fhir.r4.model.HumanName;
 import org.hl7.fhir.r4.model.Identifier;
 import org.hl7.fhir.r4.model.Location;
@@ -55,6 +56,8 @@ public class DemoFhirSeedBundleBuilder {
     private static final String APPOINTMENT_TYPE_SYSTEM = "http://terminology.hl7.org/CodeSystem/v2-0276";
     private static final String LOCATION_PHYSICAL_TYPE_SYSTEM =
             "http://terminology.hl7.org/CodeSystem/location-physical-type";
+    private static final String MEDICATION_REQUEST_CATEGORY_SYSTEM =
+            "http://terminology.hl7.org/CodeSystem/medicationrequest-category";
     private static final String UCUM_SYSTEM = "http://unitsofmeasure.org";
 
     private final Clock clock;
@@ -793,7 +796,50 @@ public class DemoFhirSeedBundleBuilder {
 
     private static void addElenaClinicalRecords(Bundle bundle, LocalDate baseDate, ZoneId zone) {
         String elenaId = DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID;
-        put(bundle, medication("mock-med-elena-gabapentin", elenaId, "Gabapentin 300 mg oral capsule"));
+        put(
+                bundle,
+                medication(
+                        "mock-med-elena-gabapentin",
+                        elenaId,
+                        "Gabapentin 300 mg oral capsule",
+                        MedicationRequest.MedicationRequestStatus.ACTIVE,
+                        at(baseDate, -14, 10, 0, zone),
+                        "Take 1 capsule by mouth three times daily for nerve pain.",
+                        DemoPersonaFixtures.PRAC_NAIR_ID,
+                        "Dr. Priya Nair, MD"));
+        put(
+                bundle,
+                medication(
+                        "mock-med-elena-meloxicam",
+                        elenaId,
+                        "Meloxicam 15 mg oral tablet",
+                        MedicationRequest.MedicationRequestStatus.ACTIVE,
+                        at(baseDate, -30, 11, 15, zone),
+                        "Take 1 tablet by mouth once daily with food.",
+                        DemoPersonaFixtures.PRAC_NAIR_ID,
+                        "Dr. Priya Nair, MD"));
+        put(
+                bundle,
+                medication(
+                        "mock-med-elena-methylprednisolone",
+                        elenaId,
+                        "Methylprednisolone Dosepak",
+                        MedicationRequest.MedicationRequestStatus.COMPLETED,
+                        at(baseDate, -60, 9, 30, zone),
+                        "Take as directed on the 6-day taper pack.",
+                        DemoPersonaFixtures.PRAC_NAIR_ID,
+                        "Dr. Priya Nair, MD"));
+        put(
+                bundle,
+                medication(
+                        "mock-med-elena-cyclobenzaprine",
+                        elenaId,
+                        "Cyclobenzaprine 5 mg oral tablet",
+                        MedicationRequest.MedicationRequestStatus.STOPPED,
+                        at(baseDate, -75, 14, 0, zone),
+                        "Take 1 tablet by mouth at bedtime as needed for muscle spasm.",
+                        DemoPersonaFixtures.PRAC_LEE_ID,
+                        "Dr. Hannah Lee, MD"));
         put(bundle, medication("mock-med-elena-apixaban", elenaId, "Apixaban (Eliquis) 5 mg oral tablet"));
         put(bundle, medication("mock-med-elena-atorvastatin", elenaId, "Atorvastatin 20 mg oral tablet"));
 
@@ -995,7 +1041,7 @@ public class DemoFhirSeedBundleBuilder {
 
     private static void addMayaClinicalRecords(Bundle bundle, LocalDate baseDate, ZoneId zone) {
         String mayaId = DemoPersonaFixtures.MOCK_NO_PT_PATIENT_FHIR_ID;
-        put(bundle, medication("mock-med-maya-ibuprofen", mayaId, "Ibuprofen 400 mg oral tablet"));
+        put(bundle, medication("mock-med-maya-vitamind", mayaId, "Vitamin D3 1000 IU oral capsule"));
         put(bundle, medication("mock-med-maya-cetirizine", mayaId, "Cetirizine 10 mg oral tablet"));
 
         put(
@@ -1207,12 +1253,47 @@ public class DemoFhirSeedBundleBuilder {
     }
 
     private static MedicationRequest medication(String id, String patientId, String medicationText) {
+        return medication(
+                id,
+                patientId,
+                medicationText,
+                MedicationRequest.MedicationRequestStatus.ACTIVE,
+                null,
+                null,
+                null,
+                null);
+    }
+
+    private static MedicationRequest medication(
+            String id,
+            String patientId,
+            String medicationText,
+            MedicationRequest.MedicationRequestStatus status,
+            @Nullable Instant authoredOn,
+            @Nullable String dosageInstruction,
+            @Nullable String requesterId,
+            @Nullable String requesterDisplay) {
         MedicationRequest request = new MedicationRequest();
         request.setId(id);
-        request.setStatus(MedicationRequest.MedicationRequestStatus.ACTIVE);
+        request.setStatus(status);
         request.setIntent(MedicationRequest.MedicationRequestIntent.ORDER);
+        request.addCategory(new CodeableConcept()
+                .addCoding(new Coding(MEDICATION_REQUEST_CATEGORY_SYSTEM, "community", "Community"))
+                .setText("Community"));
         request.setMedication(concept(medicationText));
         request.setSubject(ref("Patient", patientId, null));
+        if (authoredOn != null) {
+            request.setAuthoredOn(Date.from(authoredOn));
+        }
+        if (dosageInstruction != null && !dosageInstruction.isBlank()) {
+            request.addDosageInstruction(
+                    new Dosage().setPatientInstruction(dosageInstruction).setText(dosageInstruction));
+        }
+        if (requesterId != null && !requesterId.isBlank()) {
+            request.setRequester(ref("Practitioner", requesterId, requesterDisplay));
+        } else if (requesterDisplay != null && !requesterDisplay.isBlank()) {
+            request.setRequester(new Reference().setDisplay(requesterDisplay));
+        }
         return request;
     }
 

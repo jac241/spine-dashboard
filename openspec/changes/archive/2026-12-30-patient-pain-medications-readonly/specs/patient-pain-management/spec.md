@@ -45,22 +45,23 @@ The system SHALL expose `GET /patient/pain-management/medications` (`ROLE_PATIEN
 - **THEN** the server redirects (`302`) to `/patient/pain-management`
 
 ### Requirement: Configurable Spine Pain Medication Classification and Clinical Safety
-`PainMedicationClassifier` SHALL filter active `community`/`discharge` `MedicationRequest` resources using configurable `keywords` and higher-precedence `exclusions`, excluding non-pain, inpatient, and clinic-administered orders, and SHALL NEVER auto-compute medication holds. Cards SHALL show title, dosage, `authoredOn`, and prescriber without `Epic Synced` badges, `Active` pills, or fabricated ratings.
+`PainMedicationClassifier` SHALL filter active, non-negated (`doNotPerform != true`) `community`/`discharge` `MedicationRequest` resources using configurable `keywords` (including Schedule II opioids) and higher-precedence `exclusions`, excluding inpatient/outpatient orders (including text-only categories), skipping numeric-only displays, and never auto-computing holds. Cards SHALL show title, verbatim dosage, `authoredOn`, and prescriber without badges, pills, or ratings.
 
-#### Scenario: Non-opioid generic and brand pain meds match while aspirin combos, blood thinners, and maintenance meds are excluded
-- **WHEN** `GET /MedicationRequest?patient={id}&status=active&category=community,discharge` returns `Gabapentin 300 mg`, `Mobic 15 mg`, `Medrol Dosepak`, `Apixaban (Eliquis) 5 mg`, `Acetaminophen / Aspirin / Caffeine`, `Dabigatran`, `Enoxaparin`, `Atorvastatin 20 mg`, and `Oxycodone 5 mg`
-- **THEN** only `Gabapentin 300 mg`, `Mobic 15 mg`, and `Medrol Dosepak` are displayed while `Apixaban`, aspirin combos, `Dabigatran`, `Enoxaparin`, `Atorvastatin`, and `Oxycodone` are excluded, and zero hold/stop instructions are computed or rendered
+#### Scenario: Generic, brand, and Schedule II opioid pain meds match while aspirin combos, blood thinners, and maintenance meds are excluded
+- **WHEN** `GET /MedicationRequest?patient={id}&status=active&category=community,discharge` returns `Gabapentin 300 mg`, `Mobic 15 mg`, `Medrol Dosepak`, `Oxycodone 5 mg`, `Oxycodone-Acetaminophen 5 mg-325 mg`, `Apixaban (Eliquis) 5 mg`, `Acetaminophen / Aspirin / Caffeine`, `Dabigatran`, `Enoxaparin`, and `Atorvastatin 20 mg`
+- **THEN** only `Gabapentin 300 mg`, `Mobic 15 mg`, `Medrol Dosepak`, `Oxycodone 5 mg`, and `Oxycodone-Acetaminophen 5 mg-325 mg` are displayed while `Apixaban`, aspirin combos, `Dabigatran`, `Enoxaparin`, and `Atorvastatin` are excluded, and zero app-computed hold/stop instructions are generated
 
-#### Scenario: Non-active statuses, inpatient/outpatient categories, and proposal/option intents are excluded while active plan intents and 1:1 renewals are preserved
-- **WHEN** upstream responses include `completed`, `stopped`, `on-hold`, `cancelled`, `draft`, or `entered-in-error` pain meds, `inpatient`-only or `outpatient`-only pain meds, `proposal`/`option` intents, an active `plan`-intent pain med, and two separate active `Gabapentin` orders (`100 mg` and `300 mg`)
+#### Scenario: Non-active statuses, doNotPerform negations, inpatient/outpatient categories (including text-only), and proposal/option intents are excluded while active plan intents and 1:1 renewals are preserved
+- **WHEN** upstream responses include `completed`, `stopped`, `on-hold`, `cancelled`, `draft`, or `entered-in-error` pain meds, an active `doNotPerform=true` pain med, `inpatient`-only or `outpatient`-only pain meds (including text-only `{"text":"Inpatient"}` without coding codes), `proposal`/`option` intents, an active `plan`-intent pain med, and two separate active `Gabapentin` orders (`100 mg` and `300 mg`)
 - **THEN** only the active `plan`-intent pain med and both active `Gabapentin` orders (1:1 without name collapsing) are displayed, ordered by `authoredOn` descending (nulls last) then FHIR ID
 
-#### Scenario: Contained Medication references resolve in memory without GET /Medication reads
-- **WHEN** a `MedicationRequest` omits `medicationCodeableConcept` and references `#med1` inside `contained` (with or without `medicationReference.display`)
+#### Scenario: Contained Medication references resolve in memory without GET /Medication reads and numeric-only displays are skipped
+- **WHEN** a `MedicationRequest` omits `medicationCodeableConcept` and references `#med1` inside `contained` (with or without `medicationReference.display`), or carries numeric-only `text`/`display` values (such as RxNorm `"310431"`) alongside a human-readable `coding.display`
 - **THEN** classification labels and patient-facing display text resolve from `medicationReference.display` and `contained[id=med1].code` in memory without issuing `GET /Medication/{id}`
+- **AND** numeric-only display candidates are skipped in favor of the next human-readable label (or omitted when none exist)
 
 #### Scenario: Active Pain Medications cards display authentic FHIR fields without badges, pills, or fabricated ratings
 - **WHEN** `Elena Vance` loads `#pain-medications`
-- **THEN** the section renders heading `Active Pain Medications` with a count badge when `> 1`, and each card shows medication title, dosage instruction (`patientInstruction` preferring over `text`, when present), `authoredOn` date (`tabular-nums`, when present), and prescriber (`requesterDisplay`, when present), with zero `Epic Synced` badges, zero `Active` pills, zero fabricated relief ratings, and zero rating-cycle buttons
+- **THEN** the section renders heading `Active Pain Medications` with a count badge when `> 1`, and each card shows medication title, verbatim prescriber dosage instruction (`patientInstruction` preferring over `text`, when present), `authoredOn` date (`tabular-nums`, when present), and prescriber (`requesterDisplay`, when present), with zero `Epic Synced` badges, zero `Active` pills, zero fabricated relief ratings, and zero rating-cycle buttons
 - **WHEN** a patient has zero matched active Epic pain medications (such as `Maya Brooks`)
 - **THEN** `#pain-medications` displays a calm empty notice (`"No active pain medications synced from Epic"`)

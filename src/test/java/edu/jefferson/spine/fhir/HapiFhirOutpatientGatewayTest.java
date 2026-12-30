@@ -38,7 +38,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;
 
 /**
- * WireMock contract tests covering all six operations of {@link HapiFhirOutpatientGateway} across
+ * WireMock contract tests covering all seven operations of {@link HapiFhirOutpatientGateway} across
  * both {@link FhirCallContext#epic(String)} and {@link FhirCallContext#demo()}.
  */
 class HapiFhirOutpatientGatewayTest {
@@ -995,10 +995,13 @@ class HapiFhirOutpatientGatewayTest {
                     .willReturn(aResponse().withStatus(401).withHeader("Content-Type", "application/fhir+json")));
             wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/Procedure"))
                     .willReturn(jsonOk("{\"resourceType\":\"Bundle\",\"type\":\"searchset\",\"entry\":[]}")));
+            wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/MedicationRequest"))
+                    .willReturn(jsonOk("{\"resourceType\":\"Bundle\",\"type\":\"searchset\",\"entry\":[]}")));
 
             FhirCallContext ctx = FhirCallContext.epic("super-secret-bearer");
             gateway.fetchAppointments("pat-secret-id", ctx, "appointment", LocalDate.of(2027, 1, 1));
             gateway.fetchProcedures("pat-secret-id", ctx);
+            gateway.fetchMedicationRequests("pat-secret-id", ctx);
             assertThat(gateway.fetchPractitioner("prac-missing-secret", ctx)).isEmpty();
             assertThatThrownBy(() -> gateway.fetchLocation("loc-unauth-secret", ctx))
                     .isInstanceOf(FhirUnauthorizedException.class);
@@ -1012,6 +1015,10 @@ class HapiFhirOutpatientGatewayTest {
                             && m.contains("status=200")
                             && m.contains("durationMs="))
                     .anyMatch(m -> m.contains("FHIR Procedure search completed:")
+                            && m.contains("source=EPIC")
+                            && m.contains("status=200")
+                            && m.contains("durationMs="))
+                    .anyMatch(m -> m.contains("FHIR MedicationRequest search completed:")
                             && m.contains("source=EPIC")
                             && m.contains("status=200")
                             && m.contains("durationMs="))
@@ -1030,6 +1037,523 @@ class HapiFhirOutpatientGatewayTest {
             logger.detachAppender(appender);
             logger.setLevel(previousLevel);
         }
+    }
+
+    @Test
+    void fetchMedicationRequestsMapsFieldsContainedMedicationPartialDatesAndRoutesDemoAnd401() {
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/MedicationRequest"))
+                .withQueryParam("patient", equalTo("pat-meds"))
+                .withQueryParam("status", equalTo("active"))
+                .withQueryParam("category", equalTo("community,discharge"))
+                .willReturn(jsonOk("""
+                        {
+                          "resourceType": "Bundle",
+                          "type": "searchset",
+                          "entry": [
+                            {
+                              "search": {"mode": "match"},
+                              "resource": {
+                                "resourceType": "MedicationRequest",
+                                "id": "med-concept-full",
+                                "status": "active",
+                                "intent": "plan",
+                                "category": [
+                                  {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/medicationrequest-category", "code": "Community"}]}
+                                ],
+                                "medicationCodeableConcept": {
+                                  "text": "Gabapentin 300 mg oral capsule",
+                                  "coding": [{"system": "http://www.nlm.nih.gov/research/umls/rxnorm", "code": "310431", "display": "gabapentin 300 MG Oral Capsule"}]
+                                },
+                                "authoredOn": "2026-12-10T15:30:00Z",
+                                "requester": {"reference": "Practitioner/prac-nair", "display": "Dr. Priya Nair, MD"},
+                                "dosageInstruction": [
+                                  {"text": "300 mg PO TID", "patientInstruction": "Take 1 capsule three times daily for nerve pain."}
+                                ]
+                              }
+                            },
+                            {
+                              "resource": {
+                                "resourceType": "MedicationRequest",
+                                "id": "med-coding-display-only",
+                                "status": "active",
+                                "intent": "order",
+                                "category": [
+                                  {"coding": [{"code": "discharge"}]}
+                                ],
+                                "medicationCodeableConcept": {
+                                  "coding": [{"system": "http://www.nlm.nih.gov/research/umls/rxnorm", "code": "200031", "display": "Meloxicam 15 mg oral tablet"}]
+                                },
+                                "authoredOn": "2026-11-20",
+                                "dosageInstruction": [
+                                  {"text": "Take 1 tablet daily with food."}
+                                ],
+                                "requester": {
+                                  "_display": {
+                                    "extension": [{
+                                      "url": "http://hl7.org/fhir/StructureDefinition/data-absent-reason",
+                                      "valueCode": "unknown"
+                                    }]
+                                  }
+                                }
+                              }
+                            },
+                            {
+                              "resource": {
+                                "resourceType": "MedicationRequest",
+                                "id": "med-raw-code-only",
+                                "status": "active",
+                                "medicationCodeableConcept": {
+                                  "coding": [{"system": "http://www.nlm.nih.gov/research/umls/rxnorm", "code": "310431"}]
+                                },
+                                "authoredOn": "2024-03"
+                              }
+                            },
+                            {
+                              "resource": {
+                                "resourceType": "MedicationRequest",
+                                "id": "med-contained-no-ref-display",
+                                "status": "active",
+                                "intent": "order",
+                                "contained": [
+                                  {
+                                    "resourceType": "Medication",
+                                    "id": "med1",
+                                    "code": {
+                                      "text": "Cyclobenzaprine 5 mg oral tablet",
+                                      "coding": [{"system": "http://www.nlm.nih.gov/research/umls/rxnorm", "code": "966529", "display": "Cyclobenzaprine 5 mg"}]
+                                    }
+                                  }
+                                ],
+                                "medicationReference": {"reference": "#med1"},
+                                "authoredOn": "2025"
+                              }
+                            },
+                            {
+                              "resource": {
+                                "resourceType": "MedicationRequest",
+                                "id": "med-contained-with-ref-display",
+                                "status": "active",
+                                "intent": "order",
+                                "contained": [
+                                  {
+                                    "resourceType": "Medication",
+                                    "id": "med2",
+                                    "code": {
+                                      "coding": [{"system": "http://www.nlm.nih.gov/research/umls/rxnorm", "code": "836358", "display": "Pregabalin 75 mg"}]
+                                    }
+                                  }
+                                ],
+                                "medicationReference": {"reference": "#med2", "display": "Lyrica 75 mg capsule"}
+                              }
+                            },
+                            {
+                              "resource": {
+                                "resourceType": "MedicationRequest",
+                                "id": "med-external-ref",
+                                "status": "active",
+                                "intent": "order",
+                                "medicationReference": {
+                                  "reference": "Medication/ext-med-123",
+                                  "display": "Lidocaine 5% patch"
+                                }
+                              }
+                            },
+                            {
+                              "resource": {
+                                "resourceType": "MedicationRequest",
+                                "id": "med-ext-primitives",
+                                "_status": {
+                                  "extension": [{
+                                    "url": "http://hl7.org/fhir/StructureDefinition/data-absent-reason",
+                                    "valueCode": "unknown"
+                                  }]
+                                },
+                                "_intent": {
+                                  "extension": [{
+                                    "url": "http://hl7.org/fhir/StructureDefinition/data-absent-reason",
+                                    "valueCode": "unknown"
+                                  }]
+                                },
+                                "medicationCodeableConcept": {"text": "Baclofen 10 mg oral tablet"}
+                              }
+                            },
+                            {
+                              "search": {"mode": "include"},
+                              "resource": {
+                                "resourceType": "MedicationRequest",
+                                "id": "med-include-skip",
+                                "status": "active",
+                                "medicationCodeableConcept": {"text": "Included noise"}
+                              }
+                            },
+                            {
+                              "search": {"mode": "outcome"},
+                              "resource": {
+                                "resourceType": "OperationOutcome",
+                                "issue": [{"severity": "information", "code": "informational"}]
+                              }
+                            }
+                          ]
+                        }
+                        """)));
+
+        List<FhirMedicationRequestSummary> meds =
+                gateway.fetchMedicationRequests("pat-meds", FhirCallContext.epic("med-bearer-tok"));
+
+        assertThat(meds).hasSize(7);
+        wireMock.verify(
+                1,
+                getRequestedFor(urlPathEqualTo("/epic/FHIR/R4/MedicationRequest"))
+                        .withHeader("Authorization", equalTo("Bearer med-bearer-tok"))
+                        .withQueryParam("patient", equalTo("pat-meds"))
+                        .withQueryParam("status", equalTo("active"))
+                        .withQueryParam("category", equalTo("community,discharge")));
+        wireMock.verify(0, getRequestedFor(urlPathEqualTo("/epic/FHIR/R4/Medication/ext-med-123")));
+        wireMock.verify(0, getRequestedFor(urlPathEqualTo("/epic/FHIR/R4/Medication/med1")));
+        wireMock.verify(0, getRequestedFor(urlPathEqualTo("/epic/FHIR/R4/Medication/med2")));
+
+        FhirMedicationRequestSummary full = meds.get(0);
+        assertThat(full.fhirId()).isEqualTo("med-concept-full");
+        assertThat(full.status()).isEqualTo("active");
+        assertThat(full.intent()).isEqualTo("plan");
+        assertThat(full.categories()).containsExactly("community");
+        assertThat(full.medicationDisplay()).isEqualTo("Gabapentin 300 mg oral capsule");
+        assertThat(full.medicationLabels())
+                .containsExactly("Gabapentin 300 mg oral capsule", "gabapentin 300 MG Oral Capsule", "310431");
+        assertThat(full.dosageInstruction()).isEqualTo("Take 1 capsule three times daily for nerve pain.");
+        assertThat(full.authoredOn()).isEqualTo(Instant.parse("2026-12-10T15:30:00Z"));
+        assertThat(full.requesterDisplay()).isEqualTo("Dr. Priya Nair, MD");
+
+        FhirMedicationRequestSummary codingOnly = meds.get(1);
+        assertThat(codingOnly.categories()).containsExactly("discharge");
+        assertThat(codingOnly.medicationDisplay()).isEqualTo("Meloxicam 15 mg oral tablet");
+        assertThat(codingOnly.dosageInstruction()).isEqualTo("Take 1 tablet daily with food.");
+        assertThat(codingOnly.requesterDisplay()).isNull();
+        ClinicalDisplayFormatter nyFormatter =
+                new ClinicalDisplayFormatter(OutpatientProperties.defaults(), new MyChartProperties(null));
+        assertThat(codingOnly.authoredOn()).isNotNull();
+        assertThat(nyFormatter.formatDate(codingOnly.authoredOn())).isEqualTo("Nov 20, 2026");
+
+        FhirMedicationRequestSummary rawCode = meds.get(2);
+        assertThat(rawCode.medicationDisplay()).isNull();
+        assertThat(rawCode.medicationLabels()).containsExactly("310431");
+        assertThat(rawCode.authoredOn()).isNull();
+
+        FhirMedicationRequestSummary containedNoDisplay = meds.get(3);
+        assertThat(containedNoDisplay.medicationDisplay()).isEqualTo("Cyclobenzaprine 5 mg oral tablet");
+        assertThat(containedNoDisplay.medicationLabels())
+                .containsExactly("Cyclobenzaprine 5 mg oral tablet", "Cyclobenzaprine 5 mg", "966529");
+        assertThat(containedNoDisplay.authoredOn()).isNull();
+
+        FhirMedicationRequestSummary containedWithDisplay = meds.get(4);
+        assertThat(containedWithDisplay.medicationDisplay()).isEqualTo("Lyrica 75 mg capsule");
+        assertThat(containedWithDisplay.medicationLabels())
+                .containsExactly("Lyrica 75 mg capsule", "Pregabalin 75 mg", "836358");
+
+        FhirMedicationRequestSummary externalRef = meds.get(5);
+        assertThat(externalRef.medicationDisplay()).isEqualTo("Lidocaine 5% patch");
+        assertThat(externalRef.medicationLabels()).containsExactly("Lidocaine 5% patch");
+
+        FhirMedicationRequestSummary extPrimitives = meds.get(6);
+        assertThat(extPrimitives.status()).isEmpty();
+        assertThat(extPrimitives.intent()).isNull();
+
+        // Demo routing omits Authorization header and hits demo base URL
+        wireMock.stubFor(get(urlPathEqualTo("/demo/FHIR/R4/MedicationRequest"))
+                .withQueryParam("patient", equalTo(DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID))
+                .withQueryParam("status", equalTo("active"))
+                .withQueryParam("category", equalTo("community,discharge"))
+                .willReturn(jsonOk("{\"resourceType\":\"Bundle\",\"type\":\"searchset\",\"entry\":[]}")));
+        assertThat(gateway.fetchMedicationRequests(DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID, FhirCallContext.demo()))
+                .isEmpty();
+        wireMock.verify(
+                1,
+                getRequestedFor(urlPathEqualTo("/demo/FHIR/R4/MedicationRequest"))
+                        .withHeader("Authorization", absent()));
+
+        // Date-only authoredOn anchors in configured clinic timezone
+        ZoneId aucklandZone = ZoneId.of("Pacific/Auckland");
+        OutpatientProperties aucklandProps = new OutpatientProperties(
+                aucklandZone, "1-800-JEFF-NOW", "18005333669", OutpatientProperties.Classification.defaults());
+        HapiFhirOutpatientGateway aucklandGateway = new HapiFhirOutpatientGateway(clientFactory, aucklandProps);
+        ClinicalDisplayFormatter aucklandFormatter =
+                new ClinicalDisplayFormatter(aucklandProps, new MyChartProperties(null));
+        Instant aucklandAuthored = aucklandGateway
+                .fetchMedicationRequests("pat-meds", FhirCallContext.epic("med-bearer-tok"))
+                .get(1)
+                .authoredOn();
+        assertThat(aucklandAuthored).isNotNull();
+        assertThat(aucklandFormatter.formatDate(aucklandAuthored)).isEqualTo("Nov 20, 2026");
+
+        // HTTP 401 maps to FhirUnauthorizedException
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/MedicationRequest"))
+                .withQueryParam("patient", equalTo("pat-med-401"))
+                .willReturn(aResponse().withStatus(401)));
+        assertThatThrownBy(() -> gateway.fetchMedicationRequests("pat-med-401", FhirCallContext.epic("expired-tok")))
+                .isInstanceOf(FhirUnauthorizedException.class);
+    }
+
+    @Test
+    void fetchMedicationRequestsHandlesDoNotPerformTextOnlyCategoriesAndNumericDisplays() {
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/MedicationRequest"))
+                .withQueryParam("patient", equalTo("pat-med-safety"))
+                .withQueryParam("status", equalTo("active"))
+                .withQueryParam("category", equalTo("community,discharge"))
+                .willReturn(jsonOk("""
+                        {
+                          "resourceType": "Bundle",
+                          "type": "searchset",
+                          "entry": [
+                            {
+                              "resource": {
+                                "resourceType": "MedicationRequest",
+                                "id": "med-do-not-perform-true",
+                                "status": "active",
+                                "intent": "order",
+                                "doNotPerform": true,
+                                "category": [{"coding": [{"code": "community"}]}],
+                                "medicationCodeableConcept": {"text": "Ibuprofen 400 mg oral tablet"}
+                              }
+                            },
+                            {
+                              "resource": {
+                                "resourceType": "MedicationRequest",
+                                "id": "med-do-not-perform-false",
+                                "status": "active",
+                                "intent": "order",
+                                "doNotPerform": false,
+                                "category": [{"text": "Inpatient"}],
+                                "medicationCodeableConcept": {
+                                  "text": "310431",
+                                  "coding": [
+                                    {"system": "http://www.nlm.nih.gov/research/umls/rxnorm", "code": "310431", "display": "00071-0805-24"},
+                                    {"system": "http://www.nlm.nih.gov/research/umls/rxnorm", "code": "310431", "display": "Gabapentin 300 mg oral capsule"}
+                                  ]
+                                }
+                              }
+                            },
+                            {
+                              "resource": {
+                                "resourceType": "MedicationRequest",
+                                "id": "med-do-not-perform-ext",
+                                "status": "active",
+                                "intent": "order",
+                                "_doNotPerform": {
+                                  "extension": [{
+                                    "url": "http://hl7.org/fhir/StructureDefinition/data-absent-reason",
+                                    "valueCode": "unknown"
+                                  }]
+                                },
+                                "category": [{"coding": [{"display": "Outpatient"}]}],
+                                "contained": [
+                                  {
+                                    "resourceType": "Medication",
+                                    "id": "med-num",
+                                    "code": {
+                                      "text": "966529",
+                                      "coding": [{"code": "966529", "display": "Cyclobenzaprine 5 mg oral tablet"}]
+                                    }
+                                  }
+                                ],
+                                "medicationReference": {"reference": "#med-num", "display": "966529"}
+                              }
+                            },
+                            {
+                              "resource": {
+                                "resourceType": "MedicationRequest",
+                                "id": "med-numeric-only-no-display",
+                                "status": "active",
+                                "intent": "order",
+                                "medicationCodeableConcept": {
+                                  "text": "00071-0805-24",
+                                  "coding": [{"code": "310431", "display": "310431"}]
+                                }
+                              }
+                            }
+                          ]
+                        }
+                        """)));
+
+        List<FhirMedicationRequestSummary> meds =
+                gateway.fetchMedicationRequests("pat-med-safety", FhirCallContext.epic("tok"));
+        assertThat(meds).hasSize(4);
+
+        FhirMedicationRequestSummary negated = meds.get(0);
+        assertThat(negated.doNotPerform()).isTrue();
+        assertThat(negated.categories()).containsExactly("community");
+
+        FhirMedicationRequestSummary textCategoryAndNumericConcept = meds.get(1);
+        assertThat(textCategoryAndNumericConcept.doNotPerform()).isFalse();
+        assertThat(textCategoryAndNumericConcept.categories()).containsExactly("inpatient");
+        assertThat(textCategoryAndNumericConcept.medicationDisplay()).isEqualTo("Gabapentin 300 mg oral capsule");
+        assertThat(textCategoryAndNumericConcept.medicationLabels())
+                .contains("310431", "00071-0805-24", "Gabapentin 300 mg oral capsule");
+
+        FhirMedicationRequestSummary extDoNotPerformAndNumericRef = meds.get(2);
+        assertThat(extDoNotPerformAndNumericRef.doNotPerform()).isFalse();
+        assertThat(extDoNotPerformAndNumericRef.categories()).containsExactly("outpatient");
+        assertThat(extDoNotPerformAndNumericRef.medicationDisplay()).isEqualTo("Cyclobenzaprine 5 mg oral tablet");
+        assertThat(extDoNotPerformAndNumericRef.medicationLabels())
+                .contains("966529", "Cyclobenzaprine 5 mg oral tablet");
+
+        FhirMedicationRequestSummary numericOnly = meds.get(3);
+        assertThat(numericOnly.categories()).isEmpty();
+        assertThat(numericOnly.medicationDisplay()).isNull();
+        assertThat(numericOnly.medicationLabels()).containsExactly("00071-0805-24", "310431");
+    }
+
+    @Test
+    void fetchMedicationRequestsPaginatesDeduplicatesAndFailsClosed() {
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/MedicationRequest"))
+                .withQueryParam("patient", equalTo("pat-med-pages"))
+                .withQueryParam("status", equalTo("active"))
+                .withQueryParam("category", equalTo("community,discharge"))
+                .willReturn(jsonOk("""
+                        {
+                          "resourceType": "Bundle",
+                          "type": "searchset",
+                          "link": [{"relation": "next", "url": "%s/epic/FHIR/R4/MedicationRequest?patient=pat-med-pages&page=2"}],
+                          "entry": [
+                            {
+                              "search": {"mode": "match"},
+                              "resource": {
+                                "resourceType": "MedicationRequest",
+                                "id": "med-p1",
+                                "status": "active",
+                                "medicationCodeableConcept": {"text": "Gabapentin 300 mg"}
+                              }
+                            },
+                            {
+                              "search": {"mode": "include"},
+                              "resource": {
+                                "resourceType": "MedicationRequest",
+                                "id": "med-included",
+                                "status": "active",
+                                "medicationCodeableConcept": {"text": "Included noise"}
+                              }
+                            }
+                          ]
+                        }
+                        """.formatted(wireMock.baseUrl()))));
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/MedicationRequest"))
+                .withQueryParam("patient", equalTo("pat-med-pages"))
+                .withQueryParam("page", equalTo("2"))
+                .willReturn(jsonOk("""
+                        {
+                          "resourceType": "Bundle",
+                          "type": "searchset",
+                          "entry": [
+                            {
+                              "search": {"mode": "match"},
+                              "resource": {
+                                "resourceType": "MedicationRequest",
+                                "id": "med-p1",
+                                "status": "active",
+                                "medicationCodeableConcept": {"text": "Gabapentin 300 mg"}
+                              }
+                            },
+                            {
+                              "search": {"mode": "match"},
+                              "resource": {
+                                "resourceType": "MedicationRequest",
+                                "id": "med-p2",
+                                "status": "active",
+                                "medicationCodeableConcept": {"text": "Meloxicam 15 mg"}
+                              }
+                            }
+                          ]
+                        }
+                        """)));
+
+        assertThat(gateway.fetchMedicationRequests("pat-med-pages", FhirCallContext.epic("page-tok")))
+                .extracting(FhirMedicationRequestSummary::fhirId)
+                .containsExactly("med-p1", "med-p2");
+
+        // Page 2 HTTP 401 propagates FhirUnauthorizedException
+        wireMock.resetAll();
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/MedicationRequest"))
+                .withQueryParam("patient", equalTo("pat-med-p2-401"))
+                .willReturn(jsonOk("""
+                        {
+                          "resourceType": "Bundle",
+                          "type": "searchset",
+                          "link": [{"relation": "next", "url": "%s/epic/FHIR/R4/MedicationRequest?patient=pat-med-p2-401&page=2"}],
+                          "entry": []
+                        }
+                        """.formatted(wireMock.baseUrl()))));
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/MedicationRequest"))
+                .withQueryParam("patient", equalTo("pat-med-p2-401"))
+                .withQueryParam("page", equalTo("2"))
+                .willReturn(aResponse().withStatus(401)));
+        assertThatThrownBy(() -> gateway.fetchMedicationRequests("pat-med-p2-401", FhirCallContext.epic("tok")))
+                .isInstanceOf(FhirUnauthorizedException.class);
+
+        // Blank next.url fails closed
+        wireMock.resetAll();
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/MedicationRequest")).willReturn(jsonOk("""
+                        {
+                          "resourceType": "Bundle",
+                          "type": "searchset",
+                          "link": [{"relation": "next", "url": "   "}],
+                          "entry": []
+                        }
+                        """)));
+        assertThatThrownBy(() -> gateway.fetchMedicationRequests("pat-med-blank", FhirCallContext.epic("tok")))
+                .isInstanceOf(FhirDataUnavailableException.class)
+                .hasMessageContaining("missing a URL");
+
+        // Cyclic next link fails closed
+        wireMock.resetAll();
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/MedicationRequest"))
+                .willReturn(jsonOk("""
+                        {
+                          "resourceType": "Bundle",
+                          "type": "searchset",
+                          "link": [{"relation": "next", "url": "%s/epic/FHIR/R4/MedicationRequest?page=loop"}],
+                          "entry": []
+                        }
+                        """.formatted(wireMock.baseUrl()))));
+        assertThatThrownBy(() -> gateway.fetchMedicationRequests("pat-med-loop", FhirCallContext.epic("tok")))
+                .isInstanceOf(FhirDataUnavailableException.class)
+                .hasMessageContaining("cyclic");
+
+        // Exceeding 20 pages fails closed
+        wireMock.resetAll();
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/MedicationRequest"))
+                .withQueryParam("patient", equalTo("pat-med-cap"))
+                .willReturn(jsonOk("""
+                        {
+                          "resourceType": "Bundle",
+                          "type": "searchset",
+                          "link": [{"relation": "next", "url": "%s/epic/FHIR/R4/MedicationRequest?patient=pat-med-cap&page=2"}],
+                          "entry": []
+                        }
+                        """.formatted(wireMock.baseUrl()))));
+        for (int page = 2; page <= 21; page++) {
+            wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/MedicationRequest"))
+                    .withQueryParam("patient", equalTo("pat-med-cap"))
+                    .withQueryParam("page", equalTo(String.valueOf(page)))
+                    .willReturn(jsonOk("""
+                            {
+                              "resourceType": "Bundle",
+                              "type": "searchset",
+                              "link": [{"relation": "next", "url": "%s/epic/FHIR/R4/MedicationRequest?patient=pat-med-cap&page=%d"}],
+                              "entry": []
+                            }
+                            """.formatted(wireMock.baseUrl(), page + 1))));
+        }
+        assertThatThrownBy(() -> gateway.fetchMedicationRequests("pat-med-cap", FhirCallContext.epic("tok")))
+                .isInstanceOf(FhirDataUnavailableException.class)
+                .hasMessageContaining("20");
+
+        // HTTP 204 fails closed
+        wireMock.resetAll();
+        wireMock.stubFor(get(urlPathEqualTo("/epic/FHIR/R4/MedicationRequest"))
+                .withQueryParam("patient", equalTo("pat-med-204"))
+                .willReturn(aResponse().withStatus(204)));
+        assertThatThrownBy(() -> gateway.fetchMedicationRequests("pat-med-204", FhirCallContext.epic("tok")))
+                .isInstanceOf(FhirDataUnavailableException.class)
+                .hasMessageContaining("empty bundle");
     }
 
     private static String loadFixture(String path) throws IOException {

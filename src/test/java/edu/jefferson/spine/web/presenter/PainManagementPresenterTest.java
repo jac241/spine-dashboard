@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import edu.jefferson.spine.config.MyChartProperties;
 import edu.jefferson.spine.config.OutpatientProperties;
 import edu.jefferson.spine.config.PainManagementProperties;
+import edu.jefferson.spine.painmanagement.PainMedication;
 import edu.jefferson.spine.painmanagement.PainProcedure;
 import edu.jefferson.spine.painmanagement.PainReferral;
 import edu.jefferson.spine.painmanagement.PainVisit;
@@ -199,6 +200,50 @@ class PainManagementPresenterTest {
         assertThat(cardComponents).noneMatch(name -> {
             String lower = name.toLowerCase(Locale.ROOT);
             return lower.contains("relief") || lower.contains("duration") || lower.contains("delta");
+        });
+    }
+
+    @Test
+    void formatsMedicationsInClinicTimezoneWithoutInventingDatesOrHoldOrReliefFields() {
+        PainManagementPresenter p = presenter(null);
+        List<PainMedication> medications = List.of(
+                new PainMedication(
+                        "med-gaba",
+                        "Gabapentin 300 mg oral capsule",
+                        "Take 1 capsule by mouth three times daily for nerve pain.",
+                        Instant.parse("2026-12-10T02:00:00Z"),
+                        "Dr. Priya Nair, MD"),
+                new PainMedication("med-no-meta", "Meloxicam 15 mg oral tablet", null, null, null));
+
+        PainMedicationsView view = p.presentMedications(medications);
+        assertThat(view.isEmpty()).isFalse();
+        assertThat(view.medicationCount()).isEqualTo(2);
+
+        PainMedicationCardView first = view.medications().getFirst();
+        assertThat(first.fhirMedicationRequestId()).isEqualTo("med-gaba");
+        assertThat(first.title()).isEqualTo("Gabapentin 300 mg oral capsule");
+        assertThat(first.dosageInstruction()).isEqualTo("Take 1 capsule by mouth three times daily for nerve pain.");
+        assertThat(first.authoredDateFormatted()).isEqualTo("Dec 9, 2026");
+        assertThat(first.requesterDisplay()).isEqualTo("Dr. Priya Nair, MD");
+
+        PainMedicationCardView second = view.medications().get(1);
+        assertThat(second.dosageInstruction()).isNull();
+        assertThat(second.authoredDateFormatted()).isNull();
+        assertThat(second.requesterDisplay()).isNull();
+
+        PainMedicationsView empty = p.presentMedications(List.of());
+        assertThat(empty.isEmpty()).isTrue();
+        assertThat(empty.medicationCount()).isZero();
+
+        List<String> cardComponents = Arrays.stream(PainMedicationCardView.class.getRecordComponents())
+                .map(RecordComponent::getName)
+                .toList();
+        assertThat(cardComponents).noneMatch(name -> {
+            String lower = name.toLowerCase(Locale.ROOT);
+            return lower.contains("relief")
+                    || lower.contains("hold")
+                    || lower.contains("badge")
+                    || lower.contains("status");
         });
     }
 

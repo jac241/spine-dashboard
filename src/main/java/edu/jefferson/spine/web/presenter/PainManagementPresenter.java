@@ -1,6 +1,7 @@
 package edu.jefferson.spine.web.presenter;
 
 import edu.jefferson.spine.config.PainManagementProperties;
+import edu.jefferson.spine.painmanagement.PainMedication;
 import edu.jefferson.spine.painmanagement.PainProcedure;
 import edu.jefferson.spine.painmanagement.PainReferral;
 import edu.jefferson.spine.painmanagement.PainVisit;
@@ -11,15 +12,15 @@ import java.util.List;
 import org.springframework.stereotype.Component;
 
 /**
- * Web-layer presenter translating pure domain Pain Management visit and procedure models into
- * immutable JTE-ready view models.
+ * Web-layer presenter translating pure domain Pain Management visit, procedure, and medication
+ * models into immutable JTE-ready view models.
  *
  * <p><strong>Data Provenance:</strong> Formats transient domain records returned by
- * {@code PainVisitService} and {@code PainProcedureService} (live Epic FHIR R4 or loopback demo
- * HAPI FHIR R4) using {@link ClinicalDisplayFormatter} and {@link PainManagementProperties}
- * scheduling phone fallbacks. Stores no state, performs no network or database calls, and emits
- * zero placeholder procedure counts on {@link PainManagementSummaryView} or fabricated medication
- * or relief data.
+ * {@code PainVisitService}, {@code PainProcedureService}, and {@code PainMedicationService} (live
+ * Epic FHIR R4 or loopback demo HAPI FHIR R4) using {@link ClinicalDisplayFormatter} and
+ * {@link PainManagementProperties} scheduling phone fallbacks. Stores no state, performs no network
+ * or database calls, and emits zero placeholder procedure or medication counts on
+ * {@link PainManagementSummaryView} or fabricated relief or hold data.
  */
 @Component
 public class PainManagementPresenter {
@@ -105,6 +106,31 @@ public class PainManagementPresenter {
                 procedure.performerName(),
                 procedure.locationName(),
                 procedure.bodySite());
+    }
+
+    /**
+     * Formats active {@link PainMedication} records into an immutable {@link PainMedicationsView}
+     * for the read-only {@code #pain-medications} fragment without altering
+     * {@link PainManagementSummaryView}.
+     *
+     * @param medications pure domain active spine pain medications ordered newest-first
+     * @return immutable {@link PainMedicationsView} ready for JTE rendering
+     */
+    public PainMedicationsView presentMedications(List<PainMedication> medications) {
+        List<PainMedicationCardView> cards =
+                medications.stream().map(this::presentMedicationCard).toList();
+        return new PainMedicationsView(cards.size(), cards);
+    }
+
+    private PainMedicationCardView presentMedicationCard(PainMedication medication) {
+        String authoredFormatted =
+                medication.authoredOn() != null ? formatter.formatDate(medication.authoredOn()) : null;
+        return new PainMedicationCardView(
+                medication.fhirMedicationRequestId(),
+                medication.title(),
+                medication.dosageInstruction(),
+                authoredFormatted,
+                medication.requesterDisplay());
     }
 
     private PainVisitCardView presentVisitCard(PainVisit visit) {

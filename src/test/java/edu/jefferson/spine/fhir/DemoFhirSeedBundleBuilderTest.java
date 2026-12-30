@@ -205,8 +205,72 @@ class DemoFhirSeedBundleBuilderTest {
             assertThat(ptClassifier.matchesReferral(summary)).isFalse();
         }
 
-        assertThat(resourcesOfType(bundle, MedicationRequest.class))
-                .allSatisfy(r -> assertThat(r.getSubject().getReference()).startsWith("Patient/"));
+        List<MedicationRequest> medications = resourcesOfType(bundle, MedicationRequest.class);
+        assertThat(medications).allSatisfy(r -> {
+            assertThat(r.getSubject().getReference()).startsWith("Patient/");
+            assertThat(r.getCategory())
+                    .anyMatch(cc -> cc.getCoding().stream()
+                            .anyMatch(c -> "http://terminology.hl7.org/CodeSystem/medicationrequest-category"
+                                            .equals(c.getSystem())
+                                    && "community".equals(c.getCode())));
+        });
+
+        List<MedicationRequest> elenaMeds = medications.stream()
+                .filter(m -> ("Patient/" + DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID)
+                        .equals(m.getSubject().getReference()))
+                .toList();
+        assertThat(elenaMeds)
+                .extracting(m -> m.getIdElement().getIdPart())
+                .containsExactlyInAnyOrder(
+                        "mock-med-elena-gabapentin",
+                        "mock-med-elena-meloxicam",
+                        "mock-med-elena-methylprednisolone",
+                        "mock-med-elena-cyclobenzaprine",
+                        "mock-med-elena-apixaban",
+                        "mock-med-elena-atorvastatin");
+        MedicationRequest gabapentin = elenaMeds.stream()
+                .filter(m -> "mock-med-elena-gabapentin".equals(m.getIdElement().getIdPart()))
+                .findFirst()
+                .orElseThrow();
+        MedicationRequest meloxicam = elenaMeds.stream()
+                .filter(m -> "mock-med-elena-meloxicam".equals(m.getIdElement().getIdPart()))
+                .findFirst()
+                .orElseThrow();
+        MedicationRequest methylpred = elenaMeds.stream()
+                .filter(m -> "mock-med-elena-methylprednisolone"
+                        .equals(m.getIdElement().getIdPart()))
+                .findFirst()
+                .orElseThrow();
+        MedicationRequest cyclobenzaprine = elenaMeds.stream()
+                .filter(m ->
+                        "mock-med-elena-cyclobenzaprine".equals(m.getIdElement().getIdPart()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(gabapentin.getStatus()).isEqualTo(MedicationRequest.MedicationRequestStatus.ACTIVE);
+        assertThat(meloxicam.getStatus()).isEqualTo(MedicationRequest.MedicationRequestStatus.ACTIVE);
+        assertThat(methylpred.getStatus()).isEqualTo(MedicationRequest.MedicationRequestStatus.COMPLETED);
+        assertThat(cyclobenzaprine.getStatus()).isEqualTo(MedicationRequest.MedicationRequestStatus.STOPPED);
+        assertThat(gabapentin.getAuthoredOn().toInstant())
+                .isBefore(FIXED_CLOCK.instant())
+                .isAfter(meloxicam.getAuthoredOn().toInstant());
+        assertThat(gabapentin.getDosageInstructionFirstRep().getPatientInstruction())
+                .isNotBlank();
+        assertThat(gabapentin.getRequester().getDisplay()).isEqualTo("Dr. Priya Nair, MD");
+        assertThat(meloxicam.getDosageInstructionFirstRep().getPatientInstruction())
+                .isNotBlank();
+        assertThat(meloxicam.getRequester().getDisplay()).isEqualTo("Dr. Priya Nair, MD");
+
+        List<MedicationRequest> mayaMeds = medications.stream()
+                .filter(m -> ("Patient/" + DemoPersonaFixtures.MOCK_NO_PT_PATIENT_FHIR_ID)
+                        .equals(m.getSubject().getReference()))
+                .toList();
+        assertThat(mayaMeds)
+                .extracting(m -> m.getIdElement().getIdPart())
+                .containsExactlyInAnyOrder("mock-med-maya-vitamind", "mock-med-maya-cetirizine")
+                .doesNotContain("mock-med-maya-ibuprofen");
+        assertThat(mayaMeds)
+                .extracting(m -> m.getMedicationCodeableConcept().getText())
+                .contains("Vitamin D3 1000 IU oral capsule");
         assertThat(resourcesOfType(bundle, DiagnosticReport.class))
                 .allSatisfy(r -> assertThat(r.getSubject().getReference()).startsWith("Patient/"));
         assertThat(resourcesOfType(bundle, Observation.class))
