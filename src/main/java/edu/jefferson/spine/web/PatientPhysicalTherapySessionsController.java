@@ -1,10 +1,10 @@
 package edu.jefferson.spine.web;
 
+import edu.jefferson.spine.audit.AuditActor;
 import edu.jefferson.spine.config.PhysicalTherapyProperties;
 import edu.jefferson.spine.fhir.FhirDataUnavailableException;
 import edu.jefferson.spine.fhir.FhirUnauthorizedException;
 import edu.jefferson.spine.identity.SpineUserPrincipal;
-import edu.jefferson.spine.physicaltherapy.PhysicalTherapyAuditActor;
 import edu.jefferson.spine.physicaltherapy.PhysicalTherapyCompletedPage;
 import edu.jefferson.spine.physicaltherapy.PhysicalTherapyManualSessionEntity;
 import edu.jefferson.spine.physicaltherapy.PhysicalTherapyManualSessionInput;
@@ -184,7 +184,7 @@ public class PatientPhysicalTherapySessionsController {
                     resolved.fhirPatientId(),
                     resolved.callContext(),
                     input,
-                    actorFrom(principal, request));
+                    AuditActor.fromPrincipal(principal, request.getRemoteAddr()));
             if (!htmxRequest) {
                 response.setStatus(HttpServletResponse.SC_SEE_OTHER);
                 response.setHeader("Location", "/patient/physical-therapy/sessions");
@@ -298,7 +298,7 @@ public class PatientPhysicalTherapySessionsController {
                     resolved.callContext(),
                     sessionId,
                     input,
-                    actorFrom(principal, request));
+                    AuditActor.fromPrincipal(principal, request.getRemoteAddr()));
             populateFragment(sessions, principal.displayName(), model);
             model.addAttribute("toastMessageKey", "patient.pt.toast.updated");
             return "patient/physicalTherapy/fragment";
@@ -345,7 +345,7 @@ public class PatientPhysicalTherapySessionsController {
                     resolved.fhirPatientId(),
                     resolved.callContext(),
                     sessionId,
-                    actorFrom(principal, request));
+                    AuditActor.fromPrincipal(principal, request.getRemoteAddr()));
             populateFragment(sessions, principal.displayName(), model);
             model.addAttribute("toastMessageKey", "patient.pt.toast.deleted");
             return "patient/physicalTherapy/fragment";
@@ -437,14 +437,5 @@ public class PatientPhysicalTherapySessionsController {
         model.addAttribute("minVisitDateIso", minDate.toString());
         model.addAttribute("maxVisitDateIso", maxDate.toString());
         model.addAttribute("modalities", ALL_MODALITIES);
-    }
-
-    private static PhysicalTherapyAuditActor actorFrom(SpineUserPrincipal principal, HttpServletRequest request) {
-        return new PhysicalTherapyAuditActor(
-                principal.actorIssuer(),
-                principal.actorSubject(),
-                principal.actorFhirUser(),
-                principal.role(),
-                request.getRemoteAddr());
     }
 }

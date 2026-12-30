@@ -20,6 +20,7 @@ import static edu.jefferson.spine.support.FhirWireMockStubs.stubReferrals;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import edu.jefferson.spine.audit.AuditActor;
 import edu.jefferson.spine.audit.AuditEventEntity;
 import edu.jefferson.spine.audit.AuditEventRepository;
 import edu.jefferson.spine.audit.AuditEventType;
@@ -54,8 +55,8 @@ class PhysicalTherapyServiceTest extends AbstractWebIntegrationTest {
     private static final Instant FIXED_NOW = Instant.parse("2027-01-01T15:00:00Z"); // Jan 1, 10:00 AM EST
     private static final ZoneId CLINIC_ZONE = ZoneId.of("America/New_York");
     private static final LocalDate TODAY = LocalDate.ofInstant(FIXED_NOW, CLINIC_ZONE);
-    private static final PhysicalTherapyAuditActor ACTOR = new PhysicalTherapyAuditActor(
-            "urn:spine:demo", "actor-proxy-1", "Patient/mock-elena-vance", "ROLE_PATIENT", "127.0.0.1");
+    private static final AuditActor ACTOR =
+            new AuditActor("urn:spine:demo", "actor-proxy-1", "Patient/mock-elena-vance", "ROLE_PATIENT", "127.0.0.1");
 
     @Autowired
     private PhysicalTherapyService physicalTherapyService;

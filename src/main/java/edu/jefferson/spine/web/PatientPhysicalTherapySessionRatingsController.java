@@ -1,9 +1,9 @@
 package edu.jefferson.spine.web;
 
+import edu.jefferson.spine.audit.AuditActor;
 import edu.jefferson.spine.fhir.FhirDataUnavailableException;
 import edu.jefferson.spine.fhir.FhirUnauthorizedException;
 import edu.jefferson.spine.identity.SpineUserPrincipal;
-import edu.jefferson.spine.physicaltherapy.PhysicalTherapyAuditActor;
 import edu.jefferson.spine.physicaltherapy.PhysicalTherapyRatingUpdateResult;
 import edu.jefferson.spine.physicaltherapy.PhysicalTherapyReliefRating;
 import edu.jefferson.spine.physicaltherapy.PhysicalTherapyService;
@@ -113,7 +113,7 @@ public class PatientPhysicalTherapySessionRatingsController {
                     resolved.callContext(),
                     sessionId,
                     rating,
-                    actorFrom(principal, request));
+                    AuditActor.fromPrincipal(principal, request.getRemoteAddr()));
             populateCardWithReliefOob(result, model);
             model.addAttribute("toastMessageKey", "patient.pt.toast.relief_saved");
             return "patient/physicalTherapy/cardWithReliefOob";
@@ -175,7 +175,7 @@ public class PatientPhysicalTherapySessionRatingsController {
                     resolved.callContext(),
                     fhirAppointmentId,
                     rating,
-                    actorFrom(principal, request));
+                    AuditActor.fromPrincipal(principal, request.getRemoteAddr()));
             populateCardWithReliefOob(result, model);
             model.addAttribute("toastMessageKey", "patient.pt.toast.relief_saved");
             return "patient/physicalTherapy/cardWithReliefOob";
@@ -214,14 +214,5 @@ public class PatientPhysicalTherapySessionRatingsController {
         response.setHeader("HX-Reswap", "innerHTML");
         model.addAttribute("loadError", true);
         return "patient/physicalTherapy/fragment";
-    }
-
-    private static PhysicalTherapyAuditActor actorFrom(SpineUserPrincipal principal, HttpServletRequest request) {
-        return new PhysicalTherapyAuditActor(
-                principal.actorIssuer(),
-                principal.actorSubject(),
-                principal.actorFhirUser(),
-                principal.role(),
-                request.getRemoteAddr());
     }
 }

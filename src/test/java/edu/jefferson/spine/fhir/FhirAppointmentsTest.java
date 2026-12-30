@@ -169,6 +169,11 @@ class FhirAppointmentsTest {
         assertThat(FhirAppointments.firstNonBlank(null, " ")).isNull();
         assertThat(FhirAppointments.blankToNull(" ")).isNull();
         assertThat(FhirAppointments.blankToNull("value")).isEqualTo("value");
+        assertThat(FhirAppointments.stripToNull(null)).isNull();
+        assertThat(FhirAppointments.stripToNull(" \u2003\u00A0 ")).isNull();
+        assertThat(FhirAppointments.stripToNull("\u2003Dr. Nair\u00A0")).isEqualTo("Dr. Nair");
+        assertThat(FhirAppointments.normalizeClinicKey("\u00A0\u2003Jefferson\u00A0\u00A0Pain   Center\u00A0 "))
+                .isEqualTo("jefferson pain center");
     }
 
     @Test

@@ -331,6 +331,49 @@ public final class FhirAppointments {
         return value != null && !value.isBlank() ? value : null;
     }
 
+    /**
+     * Strips leading and trailing Unicode whitespace (including space separators such as
+     * non-breaking space {@code U+00A0}) from {@code value}, returning {@code null} when
+     * {@code value} is {@code null} or blank.
+     *
+     * @param value candidate string
+     * @return Unicode-stripped non-empty string, or {@code null}
+     */
+    public static @Nullable String stripToNull(@Nullable String value) {
+        if (value == null) {
+            return null;
+        }
+        int start = 0;
+        int end = value.length();
+        while (start < end) {
+            int cp = value.codePointAt(start);
+            if (!Character.isWhitespace(cp) && !Character.isSpaceChar(cp)) {
+                break;
+            }
+            start += Character.charCount(cp);
+        }
+        while (end > start) {
+            int cp = value.codePointBefore(end);
+            if (!Character.isWhitespace(cp) && !Character.isSpaceChar(cp)) {
+                break;
+            }
+            end -= Character.charCount(cp);
+        }
+        return start == end ? null : value.substring(start, end);
+    }
+
+    /**
+     * Produces a canonical clinic-name lookup key by collapsing all Unicode whitespace and space
+     * separators ({@code [\s\p{Z}]+}) to single ASCII spaces, stripping edges, and lowercasing
+     * with {@link Locale#ROOT}.
+     *
+     * @param clinicName non-null clinic or location name
+     * @return normalized deduplication key
+     */
+    public static String normalizeClinicKey(String clinicName) {
+        return clinicName.replaceAll("[\\s\\p{Z}]+", " ").strip().toLowerCase(Locale.ROOT);
+    }
+
     private static @Nullable String firstPresent(List<String> values) {
         for (String value : values) {
             if (!value.isBlank()) {

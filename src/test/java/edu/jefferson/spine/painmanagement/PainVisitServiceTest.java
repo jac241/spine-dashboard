@@ -22,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
 
+import edu.jefferson.spine.audit.AuditActor;
 import edu.jefferson.spine.audit.AuditEventEntity;
 import edu.jefferson.spine.audit.AuditEventRepository;
 import edu.jefferson.spine.audit.AuditEventType;
@@ -53,8 +54,8 @@ class PainVisitServiceTest extends AbstractWebIntegrationTest {
 
     private static final Instant FIXED_NOW = Instant.parse("2027-01-06T15:00:00Z"); // Jan 6, 10:00 AM EST
     private static final LocalDate CLINIC_TODAY = LocalDate.of(2027, 1, 6);
-    private static final PainManagementAuditActor ACTOR =
-            new PainManagementAuditActor("urn:spine:demo", "actor-sub-1", "Patient/pat-1", "ROLE_PATIENT", "127.0.0.1");
+    private static final AuditActor ACTOR =
+            new AuditActor("urn:spine:demo", "actor-sub-1", "Patient/pat-1", "ROLE_PATIENT", "127.0.0.1");
 
     @Autowired
     private PainVisitService painVisitService;

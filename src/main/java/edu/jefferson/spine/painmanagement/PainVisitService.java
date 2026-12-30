@@ -1,10 +1,12 @@
 package edu.jefferson.spine.painmanagement;
 
+import edu.jefferson.spine.audit.AuditActor;
 import edu.jefferson.spine.audit.AuditEventType;
 import edu.jefferson.spine.audit.AuditService;
 import edu.jefferson.spine.config.OutpatientProperties;
 import edu.jefferson.spine.config.PainManagementProperties;
 import edu.jefferson.spine.fhir.FhirAppointmentLoader;
+import edu.jefferson.spine.fhir.FhirAppointments;
 import edu.jefferson.spine.fhir.FhirCallContext;
 import edu.jefferson.spine.fhir.FhirDataSource;
 import edu.jefferson.spine.fhir.FhirDataUnavailableException;
@@ -288,7 +290,7 @@ public class PainVisitService {
             String fhirPatientId,
             FhirCallContext callContext,
             PainManagementManualVisitInput input,
-            PainManagementAuditActor actor) {
+            AuditActor actor) {
         EvaluationWindow window = currentEvaluationWindow();
         PainManagementManualVisitInput normalized = validateAndNormalizeInput(input, window);
 
@@ -352,7 +354,7 @@ public class PainVisitService {
             FhirCallContext callContext,
             UUID visitId,
             PainManagementManualVisitInput input,
-            PainManagementAuditActor actor) {
+            AuditActor actor) {
         EvaluationWindow window = currentEvaluationWindow();
 
         transactionTemplate.executeWithoutResult(_ -> {
@@ -406,11 +408,7 @@ public class PainVisitService {
      */
     @Observed(name = "spine.pain-management.delete-manual-visit")
     public PainVisitsOverview deleteManualVisit(
-            UUID patientUuid,
-            String fhirPatientId,
-            FhirCallContext callContext,
-            UUID visitId,
-            PainManagementAuditActor actor) {
+            UUID patientUuid, String fhirPatientId, FhirCallContext callContext, UUID visitId, AuditActor actor) {
         EvaluationWindow window = currentEvaluationWindow();
 
         transactionTemplate.executeWithoutResult(_ -> {
@@ -429,10 +427,6 @@ public class PainVisitService {
         });
 
         return loadVisits(patientUuid, fhirPatientId, callContext);
-    }
-
-    private void executeInWriteTransaction(Runnable action) {
-        transactionTemplate.executeWithoutResult(status -> action.run());
     }
 
     private EvaluationWindow currentEvaluationWindow() {
@@ -464,26 +458,7 @@ public class PainVisitService {
         }
 
         String clinicName = input.clinicName().strip();
-        String specialistName = getSpecialistName(input, clinicName);
-
-        String rawNotes = input.notes();
-        String notes = null;
-        if (rawNotes != null && !rawNotes.isBlank()) {
-            String stripped = rawNotes.strip();
-            if (stripped.length() > PainManagementManualVisitInput.MAX_NOTES_LENGTH) {
-                throw new PainManagementVisitValidationException(
-                        "notes",
-                        "Visit focus or notes must be " + PainManagementManualVisitInput.MAX_NOTES_LENGTH
-                                + " characters or fewer.");
-            }
-            notes = stripped;
-        }
-
-        return new PainManagementManualVisitInput(visitDate, visitTime, clinicName, specialistName, notes);
-    }
-
-    private static @Nullable String getSpecialistName(PainManagementManualVisitInput input, String clinicName) {
-        if (clinicName.isBlank()) {
+        if (clinicName.isEmpty()) {
             throw new PainManagementVisitValidationException("clinicName", "Pain clinic or location is required.");
         }
         if (clinicName.length() > PainManagementManualVisitInput.MAX_CLINIC_LENGTH) {
@@ -493,35 +468,31 @@ public class PainVisitService {
                             + " characters or fewer.");
         }
 
-        String rawSpecialist = input.specialistName();
-        String specialistName = null;
-        if (rawSpecialist != null && !rawSpecialist.isBlank()) {
-            String stripped = rawSpecialist.strip();
-            if (stripped.length() > PainManagementManualVisitInput.MAX_SPECIALIST_LENGTH) {
-                throw new PainManagementVisitValidationException(
-                        "specialistName",
-                        "Specialist or provider must be " + PainManagementManualVisitInput.MAX_SPECIALIST_LENGTH
-                                + " characters or fewer.");
-            }
-            specialistName = stripped;
+        String specialistName = FhirAppointments.stripToNull(input.specialistName());
+        if (specialistName != null && specialistName.length() > PainManagementManualVisitInput.MAX_SPECIALIST_LENGTH) {
+            throw new PainManagementVisitValidationException(
+                    "specialistName",
+                    "Specialist or provider must be " + PainManagementManualVisitInput.MAX_SPECIALIST_LENGTH
+                            + " characters or fewer.");
         }
-        return specialistName;
+
+        String notes = FhirAppointments.stripToNull(input.notes());
+        if (notes != null && notes.length() > PainManagementManualVisitInput.MAX_NOTES_LENGTH) {
+            throw new PainManagementVisitValidationException(
+                    "notes",
+                    "Visit focus or notes must be " + PainManagementManualVisitInput.MAX_NOTES_LENGTH
+                            + " characters or fewer.");
+        }
+
+        return new PainManagementManualVisitInput(visitDate, visitTime, clinicName, specialistName, notes);
     }
 
     private void recordAuditInTransaction(
-            AuditEventType eventType,
-            UUID patientUuid,
-            PainManagementAuditActor actor,
-            UUID visitId,
-            PainVisitTiming timing) {
+            AuditEventType eventType, UUID patientUuid, AuditActor actor, UUID visitId, PainVisitTiming timing) {
         auditService.recordInCurrentTransaction(
                 eventType,
-                actor.issuer(),
-                actor.subject(),
-                actor.fhirUser(),
-                actor.role(),
+                actor,
                 patientUuid,
-                actor.remoteIp(),
                 Map.of(
                         "visitId", visitId.toString(),
                         "visitTiming", timing.name(),

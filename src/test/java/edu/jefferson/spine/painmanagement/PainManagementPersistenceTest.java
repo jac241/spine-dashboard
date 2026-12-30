@@ -3,6 +3,7 @@ package edu.jefferson.spine.painmanagement;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import edu.jefferson.spine.audit.AuditActor;
 import edu.jefferson.spine.audit.AuditEventRepository;
 import edu.jefferson.spine.fhir.FhirCallContext;
 import edu.jefferson.spine.identity.PatientEntity;
@@ -171,7 +172,7 @@ class PainManagementPersistenceTest extends AbstractWebIntegrationTest {
                         visitId,
                         new PainManagementManualVisitInput(
                                 visitDate, LocalTime.of(11, 0), "Updated Clinic", "Dr. B", null),
-                        new PainManagementAuditActor("urn:test", "race-actor", null, "ROLE_PATIENT", "127.0.0.1")))
+                        new AuditActor("urn:test", "race-actor", null, "ROLE_PATIENT", "127.0.0.1")))
                 .isInstanceOf(PainManagementVisitNotFoundException.class);
         assertThat(manualVisitRepository.findByIdAndPatientId(visitId, patient.getId()))
                 .isEmpty();

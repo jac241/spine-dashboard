@@ -132,11 +132,11 @@ public final class PhysicalTherapyManualSessionForm {
     }
 
     private @Nullable String validateClinicName(BindingResult bindingResult) {
-        if (clinicName == null || clinicName.trim().isEmpty()) {
+        if (clinicName == null || clinicName.isBlank()) {
             bindingResult.rejectValue("clinicName", "required", "PT clinic or location is required.");
             return null;
         }
-        String trimmed = clinicName.trim();
+        String trimmed = clinicName.strip();
         if (trimmed.length() > PhysicalTherapyManualSessionInput.MAX_CLINIC_LENGTH) {
             bindingResult.rejectValue(
                     "clinicName",
@@ -149,10 +149,10 @@ public final class PhysicalTherapyManualSessionForm {
     }
 
     private @Nullable String validateTherapistName(BindingResult bindingResult) {
-        if (therapistName == null || therapistName.trim().isEmpty()) {
+        if (therapistName == null || therapistName.isBlank()) {
             return null;
         }
-        String trimmed = therapistName.trim();
+        String trimmed = therapistName.strip();
         if (trimmed.length() > PhysicalTherapyManualSessionInput.MAX_THERAPIST_LENGTH) {
             bindingResult.rejectValue(
                     "therapistName",

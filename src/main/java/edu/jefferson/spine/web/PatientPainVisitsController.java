@@ -1,9 +1,9 @@
 package edu.jefferson.spine.web;
 
+import edu.jefferson.spine.audit.AuditActor;
 import edu.jefferson.spine.fhir.FhirDataUnavailableException;
 import edu.jefferson.spine.fhir.FhirUnauthorizedException;
 import edu.jefferson.spine.identity.SpineUserPrincipal;
-import edu.jefferson.spine.painmanagement.PainManagementAuditActor;
 import edu.jefferson.spine.painmanagement.PainManagementManualVisitEntity;
 import edu.jefferson.spine.painmanagement.PainManagementManualVisitInput;
 import edu.jefferson.spine.painmanagement.PainManagementVisitNotFoundException;
@@ -155,7 +155,7 @@ public class PatientPainVisitsController {
                     resolved.fhirPatientId(),
                     resolved.callContext(),
                     input,
-                    actorFrom(principal, request));
+                    AuditActor.fromPrincipal(principal, request.getRemoteAddr()));
             if (!htmxRequest) {
                 response.setStatus(HttpServletResponse.SC_SEE_OTHER);
                 response.setHeader("Location", "/patient/pain-management");
@@ -269,7 +269,7 @@ public class PatientPainVisitsController {
                     resolved.callContext(),
                     visitId,
                     input,
-                    actorFrom(principal, request));
+                    AuditActor.fromPrincipal(principal, request.getRemoteAddr()));
             populateVisitsFragment(overview, "patient.pain.toast.updated", model);
             return "patient/painManagement/visits";
         } catch (PainManagementVisitValidationException ex) {
@@ -316,7 +316,7 @@ public class PatientPainVisitsController {
                     resolved.fhirPatientId(),
                     resolved.callContext(),
                     visitId,
-                    actorFrom(principal, request));
+                    AuditActor.fromPrincipal(principal, request.getRemoteAddr()));
             populateVisitsFragment(overview, "patient.pain.toast.deleted", model);
         } catch (FhirDataUnavailableException ex) {
             model.addAttribute("loadError", true);
@@ -390,14 +390,5 @@ public class PatientPainVisitsController {
         model.addAttribute("validation", validation);
         model.addAttribute("minVisitDateIso", minDate.toString());
         model.addAttribute("maxVisitDateIso", maxDate.toString());
-    }
-
-    private static PainManagementAuditActor actorFrom(SpineUserPrincipal principal, HttpServletRequest request) {
-        return new PainManagementAuditActor(
-                principal.actorIssuer(),
-                principal.actorSubject(),
-                principal.actorFhirUser(),
-                principal.role(),
-                request.getRemoteAddr());
     }
 }

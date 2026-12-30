@@ -11,7 +11,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -170,7 +169,7 @@ final class PhysicalTherapyHistoryAggregator {
             String therapist = resolvedClinician.isBlank() ? null : resolvedClinician;
             Instant start = FhirAppointments.requireStart(appt);
             LocalDate visitDate = LocalDate.ofInstant(start, clinicZone);
-            grouped.computeIfAbsent(normalizeClinicKey(clinicName), ignored -> new ArrayList<>())
+            grouped.computeIfAbsent(FhirAppointments.normalizeClinicKey(clinicName), ignored -> new ArrayList<>())
                     .add(new ClinicVisitObservation(
                             clinicName, streetAddress, therapist, visitDate, start, PhysicalTherapySessionSource.EPIC));
         });
@@ -180,7 +179,7 @@ final class PhysicalTherapyHistoryAggregator {
             if (clinicName == null) {
                 continue;
             }
-            grouped.computeIfAbsent(normalizeClinicKey(clinicName), ignored -> new ArrayList<>())
+            grouped.computeIfAbsent(FhirAppointments.normalizeClinicKey(clinicName), ignored -> new ArrayList<>())
                     .add(new ClinicVisitObservation(
                             clinicName,
                             null,
@@ -225,10 +224,6 @@ final class PhysicalTherapyHistoryAggregator {
                         .thenComparingInt(s -> s.source() == PhysicalTherapySessionSource.EPIC ? 0 : 1)
                         .thenComparing(PhysicalTherapyLocationSuggestion::clinicName, String.CASE_INSENSITIVE_ORDER));
         return List.copyOf(suggestions);
-    }
-
-    private static String normalizeClinicKey(String clinicName) {
-        return clinicName.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
     }
 
     private record ClinicVisitObservation(

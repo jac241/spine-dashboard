@@ -239,4 +239,44 @@ class AuditServiceTest extends AbstractWebIntegrationTest {
                     .doesNotContainKeys("specialistName", "notes");
         });
     }
+
+    @Test
+    void recordInCurrentTransactionAcceptsAuditActorFromPrincipalAndPreservesProxyFields() {
+        UUID patientId = jdbcTemplate.queryForObject("""
+                INSERT INTO patients (id, fhir_patient_id, mrn_system, mrn_value, display_name, created_at, updated_at, created_by, updated_by)
+                VALUES (?, 'fhir-audit-actor', 'urn:oid:jefferson', 'MRN-AUD-ACT', 'Elena Vance', now(), now(), 'system', 'system')
+                RETURNING id
+                """, UUID.class, UUID.randomUUID());
+        assertThat(patientId).isNotNull();
+
+        SpineUserPrincipal principal = SpineUserPrincipal.forMockPersona(
+                patientId, "fhir-audit-actor", "proxy-actor-sub", SpineUserPrincipal.ROLE_PATIENT, "Elena Vance");
+        AuditActor actor = AuditActor.fromPrincipal(principal, "10.0.0.5");
+        UUID visitId = UUID.randomUUID();
+
+        tx.executeWithoutResult(status -> auditService.recordInCurrentTransaction(
+                AuditEventType.PAIN_MANAGEMENT_VISIT_LOGGED,
+                actor,
+                patientId,
+                Map.of(
+                        "visitId", visitId.toString(),
+                        "visitTiming", "UPCOMING",
+                        "visitSource", "MANUAL",
+                        "clinicName", "MUST_BE_STRIPPED")));
+
+        assertThat(auditEventRepository.findAll()).singleElement().satisfies(event -> {
+            assertThat(event.getEventType()).isEqualTo(AuditEventType.PAIN_MANAGEMENT_VISIT_LOGGED);
+            assertThat(event.getPatientId()).isEqualTo(patientId);
+            assertThat(event.getActorIssuer()).isEqualTo(principal.actorIssuer());
+            assertThat(event.getActorSubject()).isEqualTo("proxy-actor-sub");
+            assertThat(event.getActorFhirUser()).isEqualTo(principal.actorFhirUser());
+            assertThat(event.getActorRole()).isEqualTo(SpineUserPrincipal.ROLE_PATIENT);
+            assertThat(event.getRemoteIp()).isEqualTo("10.0.0.5");
+            assertThat(event.getDetails())
+                    .containsEntry("visitId", visitId.toString())
+                    .containsEntry("visitTiming", "UPCOMING")
+                    .containsEntry("visitSource", "MANUAL")
+                    .doesNotContainKey("clinicName");
+        });
+    }
 }

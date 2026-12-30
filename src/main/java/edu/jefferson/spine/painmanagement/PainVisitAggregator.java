@@ -12,7 +12,6 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -140,7 +139,7 @@ final class PainVisitAggregator {
             LocalDate visitDate = LocalDate.ofInstant(visit.start(), clinicZone);
             LocalTime visitTime = LocalTime.ofInstant(visit.start(), clinicZone);
             epicByKey
-                    .computeIfAbsent(normalizeClinicKey(clinicName), ignored -> new ArrayList<>())
+                    .computeIfAbsent(FhirAppointments.normalizeClinicKey(clinicName), ignored -> new ArrayList<>())
                     .add(new ClinicObservation(
                             clinicName, streetAddress, specialist, visitDate, visitTime, visit.start(), true));
         }
@@ -152,7 +151,8 @@ final class PainVisitAggregator {
                 LocalDate authoredDate =
                         activeReferral.authoredOn() != null ? LocalDate.ofInstant(authored, clinicZone) : LocalDate.MIN;
                 epicByKey
-                        .computeIfAbsent(normalizeClinicKey(targetClinic), ignored -> new ArrayList<>())
+                        .computeIfAbsent(
+                                FhirAppointments.normalizeClinicKey(targetClinic), ignored -> new ArrayList<>())
                         .add(new ClinicObservation(targetClinic, null, null, authoredDate, null, authored, false));
             }
         }
@@ -164,7 +164,7 @@ final class PainVisitAggregator {
             }
             String specialist = FhirAppointments.blankToNull(entity.getSpecialistName());
             recentByKey
-                    .computeIfAbsent(normalizeClinicKey(clinicName), ignored -> new ArrayList<>())
+                    .computeIfAbsent(FhirAppointments.normalizeClinicKey(clinicName), ignored -> new ArrayList<>())
                     .add(new ClinicObservation(
                             clinicName,
                             null,
@@ -244,7 +244,7 @@ final class PainVisitAggregator {
                 continue;
             }
             String trimmed = configured.strip();
-            if (seenKeys.add(normalizeClinicKey(trimmed))) {
+            if (seenKeys.add(FhirAppointments.normalizeClinicKey(trimmed))) {
                 result.add(new PainClinicSuggestion(trimmed, null, null, PainClinicSuggestion.Source.SUGGESTED));
             }
         }
@@ -310,10 +310,6 @@ final class PainVisitAggregator {
                 .thenComparing(ClinicObservation::visitTime, Comparator.nullsLast(Comparator.reverseOrder()))
                 .thenComparing(ClinicObservation::sortInstant, Comparator.reverseOrder()));
         return copy;
-    }
-
-    private static String normalizeClinicKey(String clinicName) {
-        return clinicName.strip().toLowerCase(Locale.ROOT).replaceAll("[\\s\\p{Z}]+", " ");
     }
 
     private record SortableUpcomingVisit(

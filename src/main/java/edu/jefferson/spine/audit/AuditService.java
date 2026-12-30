@@ -109,6 +109,38 @@ public class AuditService {
                 eventType, actorIssuer, actorSubject, actorFhirUser, actorRole, patientId, remoteIp, details);
     }
 
+    /**
+     * Convenience overload of {@link #recordInCurrentTransaction(AuditEventType, String, String,
+     * String, String, UUID, String, Map)} accepting a structured {@link AuditActor} so callers
+     * cannot accidentally omit or transpose proxy actor attributes.
+     *
+     * <p><strong>Preconditions:</strong> {@code actor} must come from server-side authenticated
+     * session state ({@link AuditActor#fromPrincipal}); keys outside the non-PHI allowlist are
+     * dropped automatically.
+     *
+     * @param eventType event category
+     * @param actor server-side caller identity (kept separate from {@code patientId})
+     * @param patientId optional local {@code patients.id} surrogate UUID
+     * @param details optional metadata map filtered through the allowlist
+     * @return persisted {@link AuditEventEntity}
+     */
+    @Transactional(propagation = Propagation.REQUIRED)
+    public AuditEventEntity recordInCurrentTransaction(
+            AuditEventType eventType,
+            AuditActor actor,
+            @Nullable UUID patientId,
+            @Nullable Map<String, Object> details) {
+        return saveFilteredEvent(
+                eventType,
+                actor.issuer(),
+                actor.subject(),
+                actor.fhirUser(),
+                actor.role(),
+                patientId,
+                actor.remoteIp(),
+                details);
+    }
+
     private AuditEventEntity saveFilteredEvent(
             AuditEventType eventType,
             @Nullable String actorIssuer,
