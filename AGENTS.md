@@ -11,6 +11,12 @@ Engineering standards, documentation requirements, null-safety rules, and securi
 - Propose, justify, and explain to the user any changes that will be made to the database schema. Require verification before implementing schema changes.
 - **Never edit an already-applied Flyway migration**: Once a `V*__*.sql` migration exists and may have been applied locally or in another environment, always add a new forward migration (`V(N+1)__*.sql`) rather than modifying the existing file (to avoid Flyway checksum mismatches).
 
+## Persistence, Transactions & Auditing
+
+- **Short DB-only transactions (never hold DB connections across FHIR HTTP)**: Never place `@Transactional` on service methods that perform outbound Epic FHIR reads. Wrap only the PostgreSQL read/write and mutation audit in a short `TransactionTemplate` block so the transaction commits and releases its connection before any FHIR refresh runs.
+- **Prevent deleted-row resurrection on UUID entities**: For updates and deletes of entities with application-assigned `UUID` IDs, load the row inside the write transaction via an ownership-scoped `@Lock(LockModeType.PESSIMISTIC_WRITE)` query (e.g., `findLockedByIdAndPatientId`) rather than saving a previously detached entity.
+- **Atomic mutation audits vs. standalone security audits**: Record create/update/delete/rating audits inside the same write transaction via `AuditService.recordInCurrentTransaction(AuditEventType, AuditActor, ...)` (`Propagation.REQUIRED`) using `AuditActor.fromPrincipal(principal, remoteIp)`. Reserve `AuditService.record(...)` (`REQUIRES_NEW`) for standalone security/auth events that must persist even if the surrounding operation fails.
+
 ## Project Scope & Preserved Assets
 
 - Hybrid architecture combining **Epic FHIR R4** reads (via HAPI FHIR client) with **local PostgreSQL** persistence for app-owned clinical workflows, identity linking, and append-only auditing.
@@ -44,6 +50,7 @@ Simple, self-describing members that add no provenance, precondition, or `@throw
 - **Prefer explicit, self-describing names**: Name helper methods, internal records, and accessors for the exact entity or query they represent (e.g., `loadClassifiedCompletedAppointmentsWithPractitioners`, `matchedUpcomingAppointments`, `MergedCompletedPhysicalTherapySession`) rather than terse or generic labels (`loadClassifiedCompleted`, `matchedUpcoming`, `MergedCompletedEntry`).
 - **Keep visibility minimal without unrequested API churn**: Default new internal helpers and collaborators to `private` or package-private; only make methods `public` when callers outside the package need them, and do not change existing public method signatures/calling patterns unless explicitly asked.
 - **Reuse and separate pure logic**: Deduplicate shared service pipelines and validation constants, and extract pure merging/sorting/aggregation logic into focused package-private collaborators (e.g., `*Aggregator`) so services stay focused on orchestration.
+- **Reuse shared cross-domain primitives & Unicode-aware text normalization**: Share cross-cutting types instead of duplicating per-domain copies (`AuditActor`, `FhirAppointmentLoader`, `FhirAppointments.stripToNull` / `normalizeClinicKey`). For user-submitted text and matching keys, use `FhirAppointments.stripToNull` / `normalizeClinicKey` (which handle both `Character.isWhitespace` and `Character.isSpaceChar` / `\p{Z}`, including NBSP `U+00A0`) rather than bare `String.strip()` / `String.isBlank()`.
 - **Spring constructor bindings & compatibility**: When adding an overloaded convenience constructor to a `@ConfigurationProperties` Java `record`, annotate the canonical constructor with `@org.springframework.boot.context.properties.bind.ConstructorBinding`. `@Service` beans MUST declare a single Spring DI constructor with non-null persistence, audit, and `TransactionTemplate` collaborators — never add test-only compatibility constructors or `@Nullable TransactionTemplate` fallbacks.
 
 ## Formatting, Linting & Architecture Guardrails
@@ -80,7 +87,8 @@ Simple, self-describing members that add no provenance, precondition, or `@throw
 
 - **In-flight feedback on all server actions**: Every button that triggers a server request (HTMX or standard form `POST`) MUST disable itself while in flight (`hx-disabled-elt` or `.is-submitting`) and include `@template.components.buttonSpinner()`.
 - **Form & inline edit controls**: Pair save actions with a neutral (non-primary) `Cancel` button and use concise labels (e.g., `Save` rather than repeating the section name).
-- **Save confirmation toasts**: Successful HTMX create/update/delete/rating mutations SHOULD emit a localized, non-PHI out-of-band toast via `@template.components.toastOob(...)` targeting `#toast-region`.
+- **Save confirmation toasts**: Successful HTMX create/update/delete/rating mutations SHOULD emit a localized, non-PHI out-of-band toast via `@template.components.toastOob(...)` targeting `#toast-region` — including when the PostgreSQL write commits but a post-commit FHIR refresh fails and renders a degraded/warning fragment.
+- **Paired combobox autofill & keyboard access**: When selecting a clinic/location suggestion auto-populates a paired specialist/therapist input, track auto-filled values with `dataset.autofilledValue` so switching options updates or clears prior auto-filled values without overwriting user-typed input, and support keyboard selection (`click`/Enter/Space) and `focusout` dismissal in addition to pointer `mousedown`.
 - **No `data:` URIs in CSS**: Because `Content-Security-Policy` enforces `default-src 'self'` without relaxing `img-src`, never rely on `data:image/svg+xml` URLs (including Tailwind plugin defaults like `@tailwindcss/forms`); override them with self-hosted SVGs under `/css/`.
 
 ## TDD & Standard Commands
