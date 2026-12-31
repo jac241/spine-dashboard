@@ -1,20 +1,31 @@
 # Tasks
 
-## 1. Schema Approval Gate & Migration
+## 1. Approved V6 Migration, Entity & Locked Repository
 
-- [ ] 1.1 **Schema Approval Gate:** Present proposed `V6__create_pain_management_manual_procedures.sql` DDL and column/index justifications to the user and record explicit approval before creating any migration file.
-- [ ] 1.2 Create `src/main/resources/db/migration/V6__create_pain_management_manual_procedures.sql` (never editing `V1`–`V5`), add `PainManagementManualProcedureEntity` and `PainManagementManualProcedureRepository` with Javadoc provenance/preconditions, and verify persistence, row auditing, and index via a Testcontainers PostgreSQL repository test.
+- [ ] 1.1 Create approved `src/main/resources/db/migration/V6__create_pain_management_manual_procedures.sql` (never editing `V1`–`V5`) with `chk_pain_management_manual_procedure_duration` and `idx_pain_management_manual_procedures_patient_date`; extend `SchemaMigrationTest` to verify the table, columns, constraint, and index.
+- [ ] 1.2 Add `PainManagementManualProcedureEntity` and `PainManagementManualProcedureRepository` (including ownership-scoped `@Lock(LockModeType.PESSIMISTIC_WRITE)` `findLockedByIdAndPatientId`) with Javadoc provenance/preconditions, and verify persistence, row auditing, and valid/invalid duration `CHECK` constraint cases via a Testcontainers PostgreSQL repository test (`PainManagementPersistenceTest`).
 
-## 2. Enums, Auditing & Service Merge
+## 2. Enums, Epic Procedure Keywords, Auditing & Pure Aggregator
 
-- [ ] 2.1 Add `PainProcedureType`, `SpinalLaterality`, `PainReliefDuration`, `PainReliefLevel`, `PainProcedureSource`, and audit events `PAIN_MANAGEMENT_PROCEDURE_LOGGED`/`UPDATED`/`DELETED` (allowlisting `procedureId`, `procedureSource`, `reliefLevel`); verify enum validation and non-PHI filtering in unit tests (`AuditServiceTest`).
-- [ ] 2.2 Extend `PainProcedureService` with create/find/update/delete and newest-first merging with read-only Epic `Procedure` records; verify via `PainProcedureServiceTest`.
+- [ ] 2.1 Add `PainProcedureType` (9 options including `SACROILIAC_JOINT_INJECTION`, `MILD_PROCEDURE`, `INTRACEPT_PROCEDURE`, and `UNSURE`), `SpinalLaterality`, `PainReliefLevel`, `PainReliefDurationUnit` (`DAYS`, `WEEKS`, `MONTHS`), `PainProcedureSource`, and `PainManagementManualProcedureInput`; add `"Sacroiliac Joint Injection"`, `"Minimally Invasive Lumbar Decompression"`, `"MILD Procedure"`, `"Intracept"`, and `"Basivertebral Nerve Ablation"` to `PainManagementProperties.Procedures.keywords` (avoiding bare `"MILD"`) and verify in `PainManagementPropertiesTest` and `PainProcedureClassifierTest`.
+- [ ] 2.2 Add `PAIN_MANAGEMENT_PROCEDURE_LOGGED`, `PAIN_MANAGEMENT_PROCEDURE_UPDATED`, and `PAIN_MANAGEMENT_PROCEDURE_DELETED` to `AuditEventType` and extend `AuditService` allowlist strictly with `procedureId`, `procedureSource`, and `reliefLevel` (dropping `procedureType`, `spinalLevel`, `laterality`, `clinicName`, `performerName`, and duration); verify in `AuditServiceTest`.
+- [ ] 2.3 Extract package-private `PainProcedureAggregator` for newest-first calendar-date merging (null Epic dates last; deterministic tie-breakers: `EPIC` before `MANUAL`, timestamp desc, ID asc) and decoupled clinic suggestions (`Epic Procedure` > `Recent` local manual procedures + manual pain visits > `Suggested` using `FhirAppointments.normalizeClinicKey`), with fast unit tests in `PainProcedureAggregatorTest`.
 
-## 3. Controller, Templates & Verification
+## 3. Hardened `PainProcedureService` & Spring-Context Integration Tests
 
-- [ ] 3.1 Extend `PatientPainProceduresController` with `POST /patient/pain-management/procedures`, `GET .../procedures/{procedureId}/edit`, `PATCH .../procedures/{procedureId}`, and `DELETE .../procedures/{procedureId}` (`200` + `toastOob`, `422`, `404`); verify security, CSRF, `422`, and `404` in `PatientPainManagementRequestTest`.
-- [ ] 3.2 Add `procedureForm.jte`, update `procedures.jte`, `/js/pain-management.js`, and `messages.properties` (with `Cancel` button, `hx-disabled-elt`, `buttonSpinner`, two-step inline delete, zero inline scripts/`on*` handlers); verify via Jsoup in `PatientPainManagementRequestTest`.
-- [ ] 3.3 Run `./mvnw spotless:apply && ./mvnw verify` and verify clean build, JTE precompile, NullAway, Spotless, ArchUnit, Testcontainers PostgreSQL tests, and Javadoc doclint.
+- [ ] 3.1 Extend `PainProcedureService` (single Spring DI constructor, non-null `TransactionTemplate`, `@Observed` spans invoking `loadProcedures` on `this`, `FhirAppointments.stripToNull`, fail-closed on FHIR outage) with `loadProcedures(UUID, String, FhirCallContext)` returning `PainProceduresOverview`, `loadManualProcedureForEdit`, `createManualProcedure`, `updateManualProcedure`, and `deleteManualProcedure` using short DB-only `TransactionTemplate` blocks, `PESSIMISTIC_WRITE` locks, and atomic `AuditService.recordInCurrentTransaction` with shared `AuditActor`.
+- [ ] 3.2 Update Spring-context `PainProcedureServiceTest` (`AbstractWebIntegrationTest` + Testcontainers PostgreSQL + WireMock + `MutableTestClock`), `DemoModeDisabledTest`, and `HapiFhirContainerIT` covering merged ordering, cross-field duration validation, ownership isolation, row locking, atomic non-PHI audits, and fail-closed FHIR outages.
+
+## 4. Controller, Form, Presenter, Templates, JS & `"Entered by you"` Badges
+
+- [ ] 4.1 Add `PainManagementManualProcedureForm`, `PainManagementProcedureNotFoundException`, `PainManagementProcedureValidationException`, and extend `PatientPainProceduresController` with `POST`, `GET /{procedureId}/edit`, `PATCH /{procedureId}`, and `DELETE /{procedureId}` (`200` + `toastOob`, post-commit FHIR outage `toastOob`, non-HTMX `303 See Other`, `422` with `HX-Retarget`/`HX-Reswap: outerHTML`, ownership-before-validation `404`); update `PainManagementPresenter` and `PainManagementPresenterTest`.
+- [ ] 4.2 Add `procedureForm.jte` and `procedureCard.jte`, update `procedures.jte` (collapsed-by-default create form in populated and empty states, native `<input type="radio">` relief pills, exact duration controls, concise `Save` / neutral `Cancel`, `hx-disabled-elt` + `buttonSpinner`, decoupled `#pain-procedure-clinic-suggestions-store`, shared two-step inline delete markers), and extend `/js/pain-management.js` with `NO_RELIEF` duration disabling, comma-tokenized multi-level spinal autocomplete + quick-pick chips, and store-parameterized clinic autocomplete with non-destructive `performerName` paired autofill.
+- [ ] 4.3 Standardize manual-entry badges to `"Entered by you"` in `messages.properties` across Pain Procedures, Pain Visits (`patient.pain.source.outside`), `#pain-management-summary`, and Physical Therapy (`patient.pt.source.manual`, `patient.pt.form.location_source.manual_entry`); verify CRUD, cross-field `422`, ownership `404`, CSP, and badge assertions in `PatientPainManagementRequestTest` and existing PT request/presenter tests.
+
+## 5. Living Assumptions Register & Full Verification
+
+- [ ] 5.1 Create concise `docs/clinical-and-product-assumptions.md` capturing clinical/product assumptions and open questions for Jefferson surgeons and implementation teams, and add a brief pointer in `AGENTS.md`.
+- [ ] 5.2 Run `./mvnw spotless:apply && ./mvnw verify` and verify clean build, JTE precompile, Error Prone + NullAway, Spotless, ArchUnit, Testcontainers PostgreSQL tests, and Javadoc doclint.
 
 ## Workflow follow-up
 
