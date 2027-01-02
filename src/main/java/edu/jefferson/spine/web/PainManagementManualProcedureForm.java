@@ -8,7 +8,6 @@ import edu.jefferson.spine.painmanagement.PainReliefDurationUnit;
 import edu.jefferson.spine.painmanagement.PainReliefLevel;
 import edu.jefferson.spine.painmanagement.SpinalLaterality;
 import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
 import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 import org.springframework.validation.BindingResult;
@@ -110,16 +109,17 @@ public final class PainManagementManualProcedureForm {
         PainProcedureType parsedType = validateProcedureType(bindingResult);
         String normalizedSpinal = validateSpinalLevel(bindingResult);
         SpinalLaterality parsedLaterality = validateLaterality(bindingResult);
-        LocalDate parsedDate = validateProcedureDate(minDate, maxDate, bindingResult);
+        LocalDate parsedDate = FormValidationSupport.validateRequiredDateInRange(
+                procedureDate, minDate, maxDate, "procedureDate", "Procedure date", bindingResult);
         PainReliefLevel parsedRelief = validateReliefLevel(bindingResult);
         DurationResolution duration = validateDuration(parsedRelief, bindingResult);
-        String trimmedClinic = validateOptionalLength(
+        String trimmedClinic = FormValidationSupport.validateOptionalLength(
                 clinicName,
                 "clinicName",
                 PainManagementManualProcedureInput.MAX_CLINIC_LENGTH,
                 "Clinic or facility",
                 bindingResult);
-        String trimmedPerformer = validateOptionalLength(
+        String trimmedPerformer = FormValidationSupport.validateOptionalLength(
                 performerName,
                 "performerName",
                 PainManagementManualProcedureInput.MAX_PERFORMER_LENGTH,
@@ -176,28 +176,6 @@ public final class PainManagementManualProcedureForm {
             bindingResult.rejectValue("laterality", "invalid", "Select a valid side or leave as Not specified.");
             return null;
         });
-    }
-
-    private @Nullable LocalDate validateProcedureDate(
-            LocalDate minDate, LocalDate maxDate, BindingResult bindingResult) {
-        String stripped = FhirAppointments.stripToNull(procedureDate);
-        if (stripped == null) {
-            bindingResult.rejectValue("procedureDate", "required", "Procedure date is required.");
-            return null;
-        }
-        LocalDate parsed;
-        try {
-            parsed = LocalDate.parse(stripped);
-        } catch (DateTimeParseException ex) {
-            bindingResult.rejectValue("procedureDate", "invalid", "Enter a valid procedure date (YYYY-MM-DD).");
-            return null;
-        }
-        if (parsed.isBefore(minDate) || parsed.isAfter(maxDate)) {
-            bindingResult.rejectValue(
-                    "procedureDate", "range", "Procedure date must be between " + minDate + " and " + maxDate + ".");
-            return null;
-        }
-        return parsed;
     }
 
     private @Nullable PainReliefLevel validateReliefLevel(BindingResult bindingResult) {
@@ -282,19 +260,6 @@ public final class PainManagementManualProcedureForm {
                     "reliefDurationMode", "invalid", "Choose 'Wore off after' to enter a relief duration.");
         }
         return DurationResolution.none();
-    }
-
-    private static @Nullable String validateOptionalLength(
-            @Nullable String raw, String field, int maxLength, String label, BindingResult bindingResult) {
-        String stripped = FhirAppointments.stripToNull(raw);
-        if (stripped == null) {
-            return null;
-        }
-        if (stripped.length() > maxLength) {
-            bindingResult.rejectValue(field, "maxLength", label + " must be " + maxLength + " characters or fewer.");
-            return null;
-        }
-        return stripped;
     }
 
     public @Nullable String getProcedureType() {

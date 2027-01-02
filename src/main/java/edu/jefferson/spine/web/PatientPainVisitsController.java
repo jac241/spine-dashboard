@@ -17,7 +17,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.time.LocalDate;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -157,9 +156,8 @@ public class PatientPainVisitsController {
                     input,
                     AuditActor.fromPrincipal(principal, request.getRemoteAddr()));
             if (!htmxRequest) {
-                response.setStatus(HttpServletResponse.SC_SEE_OTHER);
-                response.setHeader("Location", "/patient/pain-management");
-                return null;
+                return HtmxFragmentResponses.seeOtherOrFragment(
+                        false, "/patient/pain-management", "patient/painManagement/visits", response);
             }
             populateVisitsFragment(overview, "patient.pain.toast.created", model);
             return "patient/painManagement/visits";
@@ -167,14 +165,13 @@ public class PatientPainVisitsController {
             bindingResult.rejectValue(ex.field(), "invalid", ex.userMessage());
             return renderCreateValidationError(form, bindingResult, minDate, maxDate, response, model);
         } catch (FhirDataUnavailableException ex) {
-            if (!htmxRequest) {
-                response.setStatus(HttpServletResponse.SC_SEE_OTHER);
-                response.setHeader("Location", "/patient/pain-management");
-                return null;
-            }
-            model.addAttribute("loadError", true);
-            model.addAttribute("toastMessageKey", "patient.pain.toast.created");
-            return "patient/painManagement/visits";
+            return HtmxFragmentResponses.postCommitOutage(
+                    htmxRequest,
+                    "/patient/pain-management",
+                    "patient.pain.toast.created",
+                    "patient/painManagement/visits",
+                    response,
+                    model);
         }
     }
 
@@ -276,9 +273,8 @@ public class PatientPainVisitsController {
             bindingResult.rejectValue(ex.field(), "invalid", ex.userMessage());
             return renderEditValidationError(visitId, form, bindingResult, minDate, maxDate, response, model);
         } catch (FhirDataUnavailableException ex) {
-            model.addAttribute("loadError", true);
-            model.addAttribute("toastMessageKey", "patient.pain.toast.updated");
-            return "patient/painManagement/visits";
+            return HtmxFragmentResponses.htmxPostCommitOutage(
+                    "patient.pain.toast.updated", "patient/painManagement/visits", model);
         }
     }
 
@@ -318,11 +314,11 @@ public class PatientPainVisitsController {
                     visitId,
                     AuditActor.fromPrincipal(principal, request.getRemoteAddr()));
             populateVisitsFragment(overview, "patient.pain.toast.deleted", model);
+            return "patient/painManagement/visits";
         } catch (FhirDataUnavailableException ex) {
-            model.addAttribute("loadError", true);
-            model.addAttribute("toastMessageKey", "patient.pain.toast.deleted");
+            return HtmxFragmentResponses.htmxPostCommitOutage(
+                    "patient.pain.toast.deleted", "patient/painManagement/visits", model);
         }
-        return "patient/painManagement/visits";
     }
 
     /**
@@ -356,11 +352,9 @@ public class PatientPainVisitsController {
             LocalDate maxDate,
             HttpServletResponse response,
             Model model) {
-        response.setStatus(HttpStatus.UNPROCESSABLE_CONTENT.value());
-        response.setHeader("HX-Retarget", "#new-pain-visit-form");
-        response.setHeader("HX-Reswap", "outerHTML");
         populateFormModel(null, form, new ValidationHelper(bindingResult), minDate, maxDate, model);
-        return "patient/painManagement/visitForm";
+        return HtmxFragmentResponses.unprocessableRetarget(
+                "#new-pain-visit-form", "patient/painManagement/visitForm", response);
     }
 
     private static String renderEditValidationError(
@@ -371,11 +365,9 @@ public class PatientPainVisitsController {
             LocalDate maxDate,
             HttpServletResponse response,
             Model model) {
-        response.setStatus(HttpStatus.UNPROCESSABLE_CONTENT.value());
-        response.setHeader("HX-Retarget", "#edit-pain-visit-form-" + visitId);
-        response.setHeader("HX-Reswap", "outerHTML");
         populateFormModel(visitId, form, new ValidationHelper(bindingResult), minDate, maxDate, model);
-        return "patient/painManagement/visitForm";
+        return HtmxFragmentResponses.unprocessableRetarget(
+                "#edit-pain-visit-form-" + visitId, "patient/painManagement/visitForm", response);
     }
 
     private static void populateFormModel(

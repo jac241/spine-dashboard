@@ -21,7 +21,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -186,9 +185,8 @@ public class PatientPhysicalTherapySessionsController {
                     input,
                     AuditActor.fromPrincipal(principal, request.getRemoteAddr()));
             if (!htmxRequest) {
-                response.setStatus(HttpServletResponse.SC_SEE_OTHER);
-                response.setHeader("Location", "/patient/physical-therapy/sessions");
-                return null;
+                return HtmxFragmentResponses.seeOtherOrFragment(
+                        false, "/patient/physical-therapy/sessions", "patient/physicalTherapy/fragment", response);
             }
             populateFragment(sessions, principal.displayName(), model);
             model.addAttribute("toastMessageKey", "patient.pt.toast.created");
@@ -197,14 +195,13 @@ public class PatientPhysicalTherapySessionsController {
             bindingResult.rejectValue(ex.field(), "invalid", ex.userMessage());
             return renderLogFormValidationError(form, bindingResult, minDate, maxDate, response, model);
         } catch (FhirDataUnavailableException ex) {
-            if (!htmxRequest) {
-                response.setStatus(HttpServletResponse.SC_SEE_OTHER);
-                response.setHeader("Location", "/patient/physical-therapy/sessions");
-                return null;
-            }
-            model.addAttribute("loadError", true);
-            model.addAttribute("toastMessageKey", "patient.pt.toast.created");
-            return "patient/physicalTherapy/fragment";
+            return HtmxFragmentResponses.postCommitOutage(
+                    htmxRequest,
+                    "/patient/physical-therapy/sessions",
+                    "patient.pt.toast.created",
+                    "patient/physicalTherapy/fragment",
+                    response,
+                    model);
         }
     }
 
@@ -306,9 +303,8 @@ public class PatientPhysicalTherapySessionsController {
             bindingResult.rejectValue(ex.field(), "invalid", ex.userMessage());
             return renderEditFormValidationError(sessionId, form, bindingResult, minDate, maxDate, response, model);
         } catch (FhirDataUnavailableException ex) {
-            model.addAttribute("loadError", true);
-            model.addAttribute("toastMessageKey", "patient.pt.toast.updated");
-            return "patient/physicalTherapy/fragment";
+            return HtmxFragmentResponses.htmxPostCommitOutage(
+                    "patient.pt.toast.updated", "patient/physicalTherapy/fragment", model);
         }
     }
 
@@ -350,9 +346,8 @@ public class PatientPhysicalTherapySessionsController {
             model.addAttribute("toastMessageKey", "patient.pt.toast.deleted");
             return "patient/physicalTherapy/fragment";
         } catch (FhirDataUnavailableException ex) {
-            model.addAttribute("loadError", true);
-            model.addAttribute("toastMessageKey", "patient.pt.toast.deleted");
-            return "patient/physicalTherapy/fragment";
+            return HtmxFragmentResponses.htmxPostCommitOutage(
+                    "patient.pt.toast.deleted", "patient/physicalTherapy/fragment", model);
         }
     }
 
@@ -397,16 +392,13 @@ public class PatientPhysicalTherapySessionsController {
             LocalDate maxDate,
             HttpServletResponse response,
             Model model) {
-        response.setStatus(HttpStatus.UNPROCESSABLE_CONTENT.value());
-        response.setHeader("HX-Retarget", "#new-pt-form");
-        response.setHeader("HX-Reswap", "outerHTML");
         model.addAttribute("form", form);
         model.addAttribute("validation", new ValidationHelper(bindingResult));
         model.addAttribute("minVisitDateIso", minDate.toString());
         model.addAttribute("maxVisitDateIso", maxDate.toString());
         model.addAttribute("modalities", ALL_MODALITIES);
         model.addAttribute("locationSuggestions", List.of());
-        return "patient/physicalTherapy/logForm";
+        return HtmxFragmentResponses.unprocessableRetarget("#new-pt-form", "patient/physicalTherapy/logForm", response);
     }
 
     private String renderEditFormValidationError(
@@ -417,11 +409,9 @@ public class PatientPhysicalTherapySessionsController {
             LocalDate maxDate,
             HttpServletResponse response,
             Model model) {
-        response.setStatus(HttpStatus.UNPROCESSABLE_CONTENT.value());
-        response.setHeader("HX-Retarget", "#edit-pt-form-" + sessionId);
-        response.setHeader("HX-Reswap", "outerHTML");
         populateEditModel(sessionId, form, new ValidationHelper(bindingResult), minDate, maxDate, model);
-        return "patient/physicalTherapy/editForm";
+        return HtmxFragmentResponses.unprocessableRetarget(
+                "#edit-pt-form-" + sessionId, "patient/physicalTherapy/editForm", response);
     }
 
     private static void populateEditModel(

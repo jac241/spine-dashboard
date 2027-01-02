@@ -79,16 +79,22 @@ public final class PainManagementManualVisitForm {
      */
     public @Nullable PainManagementManualVisitInput validateAndConvert(
             LocalDate minDate, LocalDate maxDate, BindingResult bindingResult) {
-        LocalDate parsedDate = validateVisitDate(minDate, maxDate, bindingResult);
+        LocalDate parsedDate = FormValidationSupport.validateRequiredDateInRange(
+                visitDate, minDate, maxDate, "visitDate", "Visit date", bindingResult);
         LocalTime parsedTime = validateVisitTime(bindingResult);
-        String trimmedClinic = validateClinicName(bindingResult);
-        String trimmedSpecialist = validateOptionalLength(
+        String trimmedClinic = FormValidationSupport.validateRequiredLength(
+                clinicName,
+                "clinicName",
+                PainManagementManualVisitInput.MAX_CLINIC_LENGTH,
+                "Pain clinic or location",
+                bindingResult);
+        String trimmedSpecialist = FormValidationSupport.validateOptionalLength(
                 specialistName,
                 "specialistName",
                 PainManagementManualVisitInput.MAX_SPECIALIST_LENGTH,
                 "Specialist or provider",
                 bindingResult);
-        String trimmedNotes = validateOptionalLength(
+        String trimmedNotes = FormValidationSupport.validateOptionalLength(
                 notes, "notes", PainManagementManualVisitInput.MAX_NOTES_LENGTH, "Visit focus or notes", bindingResult);
 
         if (bindingResult.hasErrors() || parsedDate == null || trimmedClinic == null) {
@@ -96,26 +102,6 @@ public final class PainManagementManualVisitForm {
         }
         return new PainManagementManualVisitInput(
                 parsedDate, parsedTime, trimmedClinic, trimmedSpecialist, trimmedNotes);
-    }
-
-    private @Nullable LocalDate validateVisitDate(LocalDate minDate, LocalDate maxDate, BindingResult bindingResult) {
-        if (visitDate == null || visitDate.isBlank()) {
-            bindingResult.rejectValue("visitDate", "required", "Visit date is required.");
-            return null;
-        }
-        LocalDate parsed;
-        try {
-            parsed = LocalDate.parse(visitDate.strip());
-        } catch (DateTimeParseException ex) {
-            bindingResult.rejectValue("visitDate", "invalid", "Enter a valid visit date (YYYY-MM-DD).");
-            return null;
-        }
-        if (parsed.isBefore(minDate) || parsed.isAfter(maxDate)) {
-            bindingResult.rejectValue(
-                    "visitDate", "range", "Visit date must be between " + minDate + " and " + maxDate + ".");
-            return null;
-        }
-        return parsed;
     }
 
     private @Nullable LocalTime validateVisitTime(BindingResult bindingResult) {
@@ -133,36 +119,6 @@ public final class PainManagementManualVisitForm {
             bindingResult.rejectValue("visitTime", "invalid", "Enter a valid time (HH:MM) or leave blank.");
             return null;
         }
-    }
-
-    private @Nullable String validateClinicName(BindingResult bindingResult) {
-        if (clinicName == null || clinicName.isBlank()) {
-            bindingResult.rejectValue("clinicName", "required", "Pain clinic or location is required.");
-            return null;
-        }
-        String stripped = clinicName.strip();
-        if (stripped.length() > PainManagementManualVisitInput.MAX_CLINIC_LENGTH) {
-            bindingResult.rejectValue(
-                    "clinicName",
-                    "maxLength",
-                    "Pain clinic or location must be " + PainManagementManualVisitInput.MAX_CLINIC_LENGTH
-                            + " characters or fewer.");
-            return null;
-        }
-        return stripped;
-    }
-
-    private static @Nullable String validateOptionalLength(
-            @Nullable String raw, String field, int maxLength, String label, BindingResult bindingResult) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        String stripped = raw.strip();
-        if (stripped.length() > maxLength) {
-            bindingResult.rejectValue(field, "maxLength", label + " must be " + maxLength + " characters or fewer.");
-            return null;
-        }
-        return stripped;
     }
 
     public @Nullable String getVisitDate() {

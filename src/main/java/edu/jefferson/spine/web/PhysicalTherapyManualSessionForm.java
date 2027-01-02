@@ -6,7 +6,6 @@ import edu.jefferson.spine.physicaltherapy.PhysicalTherapyModality;
 import edu.jefferson.spine.physicaltherapy.PhysicalTherapyReliefOutcome;
 import edu.jefferson.spine.physicaltherapy.PhysicalTherapyReliefRating;
 import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
 import org.jspecify.annotations.Nullable;
 import org.springframework.validation.BindingResult;
 
@@ -79,8 +78,18 @@ public final class PhysicalTherapyManualSessionForm {
             LocalDate minDate, LocalDate maxDate, int lookbackDays, BindingResult bindingResult) {
         LocalDate parsedDate = validateVisitDate(minDate, maxDate, lookbackDays, bindingResult);
         PhysicalTherapyModality parsedModality = validateModality(bindingResult);
-        String trimmedClinic = validateClinicName(bindingResult);
-        String trimmedTherapist = validateTherapistName(bindingResult);
+        String trimmedClinic = FormValidationSupport.validateRequiredLength(
+                clinicName,
+                "clinicName",
+                PhysicalTherapyManualSessionInput.MAX_CLINIC_LENGTH,
+                "PT clinic or location",
+                bindingResult);
+        String trimmedTherapist = FormValidationSupport.validateOptionalLength(
+                therapistName,
+                "therapistName",
+                PhysicalTherapyManualSessionInput.MAX_THERAPIST_LENGTH,
+                "Therapist name",
+                bindingResult);
         PhysicalTherapyReliefRating rating =
                 PhysicalTherapyReliefRatingForm.validatePair(reliefOutcome, reliefPercent, bindingResult);
 
@@ -97,15 +106,9 @@ public final class PhysicalTherapyManualSessionForm {
 
     private @Nullable LocalDate validateVisitDate(
             LocalDate minDate, LocalDate maxDate, int lookbackDays, BindingResult bindingResult) {
-        if (visitDate == null || visitDate.isBlank()) {
-            bindingResult.rejectValue("visitDate", "required", "Visit date is required.");
-            return null;
-        }
-        LocalDate parsed;
-        try {
-            parsed = LocalDate.parse(visitDate.trim());
-        } catch (DateTimeParseException ex) {
-            bindingResult.rejectValue("visitDate", "invalid", "Enter a valid visit date (YYYY-MM-DD).");
+        LocalDate parsed =
+                FormValidationSupport.validateRequiredDate(visitDate, "visitDate", "Visit date", bindingResult);
+        if (parsed == null) {
             return null;
         }
         if (parsed.isAfter(maxDate)) {
@@ -129,39 +132,6 @@ public final class PhysicalTherapyManualSessionForm {
             bindingResult.rejectValue("modality", "invalid", "Please choose one of the listed PT modalities.");
             return null;
         });
-    }
-
-    private @Nullable String validateClinicName(BindingResult bindingResult) {
-        if (clinicName == null || clinicName.isBlank()) {
-            bindingResult.rejectValue("clinicName", "required", "PT clinic or location is required.");
-            return null;
-        }
-        String trimmed = clinicName.strip();
-        if (trimmed.length() > PhysicalTherapyManualSessionInput.MAX_CLINIC_LENGTH) {
-            bindingResult.rejectValue(
-                    "clinicName",
-                    "maxLength",
-                    "PT clinic or location must be " + PhysicalTherapyManualSessionInput.MAX_CLINIC_LENGTH
-                            + " characters or fewer.");
-            return null;
-        }
-        return trimmed;
-    }
-
-    private @Nullable String validateTherapistName(BindingResult bindingResult) {
-        if (therapistName == null || therapistName.isBlank()) {
-            return null;
-        }
-        String trimmed = therapistName.strip();
-        if (trimmed.length() > PhysicalTherapyManualSessionInput.MAX_THERAPIST_LENGTH) {
-            bindingResult.rejectValue(
-                    "therapistName",
-                    "maxLength",
-                    "Therapist name must be " + PhysicalTherapyManualSessionInput.MAX_THERAPIST_LENGTH
-                            + " characters or fewer.");
-            return null;
-        }
-        return trimmed;
     }
 
     public @Nullable String getVisitDate() {

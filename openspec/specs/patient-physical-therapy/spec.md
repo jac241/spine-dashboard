@@ -40,7 +40,7 @@ The system SHALL expose `ROLE_PATIENT` Rails-style endpoints under `/patient/phy
 - **THEN** the server ignores the query parameter and loads data strictly for the session principal's `patientUuid` and `fhirPatientId`
 
 ### Requirement: Stateless Pagination of Completed Physical Therapy Sessions
-`GET /patient/physical-therapy/sessions?completed=true&page={n}` (with `HX-Request: true`) SHALL return the next page (default `5`) of merged Epic `fulfilled` and local `physical_therapy_manual_sessions` within `spine.outpatient.pt.lookback-days` (default `180`), sorted newest-first, numbered `Visit #N` down to `Visit #1`, badged `Epic Synced` or `Manual`, with an updated `"Show More"` button omitted on the final page.
+`GET /patient/physical-therapy/sessions?completed=true&page={n}` (with `HX-Request: true`) SHALL return the next page (default `5`) of merged Epic `fulfilled` and local `physical_therapy_manual_sessions` within `spine.outpatient.pt.lookback-days` (default `180`), sorted newest-first, numbered `Visit #N` down to `Visit #1`, badged `Epic Synced` or `Entered by you`, with an updated `"Show More"` button omitted on the final page.
 
 #### Scenario: First page renders up to 5 newest sessions with Show More count
 - **WHEN** an authenticated patient has 12 completed (`fulfilled`) PT appointments in the lookback window and zero manual sessions and loads `GET /patient/physical-therapy/sessions` with `HX-Request: true`
@@ -48,7 +48,7 @@ The system SHALL expose `ROLE_PATIENT` Rails-style endpoints under `/patient/phy
 
 #### Scenario: Merged first page mixes Epic and manual sessions newest-first with Show More count
 - **WHEN** an authenticated patient has 12 completed (`fulfilled`) Epic PT appointments and 2 manual PT sessions within the 180-day lookback window and loads `GET /patient/physical-therapy/sessions` with `HX-Request: true`
-- **THEN** Completed Sessions displays `Visit #14` through `Visit #10` sorted newest-first across both sources (clinic-local date descending, then start/`created_at` descending, then deterministic ID) with `Epic Synced` or `Manual` pills alongside a `"Show More (9 remaining)"` button targeting `GET /patient/physical-therapy/sessions?completed=true&page=2`
+- **THEN** Completed Sessions displays `Visit #14` through `Visit #10` sorted newest-first across both sources (clinic-local date descending, then start/`created_at` descending, then deterministic ID) with `Epic Synced` or `Entered by you` pills alongside a `"Show More (9 remaining)"` button targeting `GET /patient/physical-therapy/sessions?completed=true&page=2`
 
 #### Scenario: Subsequent page appends next slice and removes Show More on final page
 - **WHEN** the patient requests `GET /patient/physical-therapy/sessions?completed=true&page=2` with `HX-Request: true`
@@ -181,7 +181,7 @@ Hydrated `GET /patient/physical-therapy/sessions` responses SHALL embed deduplic
 
 #### Scenario: Deduplication prefers Epic entry, sorts newest-first, and auto-fills therapist
 - **WHEN** a patient has visits at `"Moss-Magee PT — Center City"` in both Epic (with street address) and a manual session, plus an outside clinic `"Ivy Rehab — South Philly"`
-- **THEN** the embedded autocomplete renders `"Moss-Magee PT — Center City"` once with the `Epic` badge and street address alongside `"Ivy Rehab — South Philly"` with the `Recent` badge and `Manual Entry` subtitle, ordered by most recent visit date
+- **THEN** the embedded autocomplete renders `"Moss-Magee PT — Center City"` once with the `Epic` badge and street address alongside `"Ivy Rehab — South Philly"` with the `Recent` badge and `Entered by you` subtitle, ordered by most recent visit date
 - **WHEN** the patient focuses the clinic input, types to filter, and selects a suggestion in the browser
 - **THEN** `/js/pt-logging.js` filters options client-side with zero network requests, fills `PT Clinic / Location`, and auto-fills `Therapist / Provider` with that clinic's most recent therapist
 

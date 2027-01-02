@@ -3,17 +3,14 @@ package edu.jefferson.spine.painmanagement;
 import edu.jefferson.spine.fhir.FhirAppointments;
 import edu.jefferson.spine.fhir.FhirResolvedActiveReferral;
 import edu.jefferson.spine.fhir.FhirResolvedUpcomingVisit;
+import edu.jefferson.spine.painmanagement.PainClinicSuggestionBuilder.ClinicObservation;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -123,132 +120,53 @@ final class PainVisitAggregator {
             List<String> configuredSuggestedClinics,
             String epicFallbackTeamName,
             ZoneId clinicZone) {
-        Map<String, List<ClinicObservation>> epicByKey = new LinkedHashMap<>();
-        Map<String, List<ClinicObservation>> recentByKey = new LinkedHashMap<>();
+        List<ClinicObservation> epicObservations = new ArrayList<>();
+        List<ClinicObservation> recentObservations = new ArrayList<>();
 
         for (FhirResolvedUpcomingVisit visit : epicVisits) {
-            String clinicName = FhirAppointments.blankToNull(visit.clinicName());
+            String clinicName = FhirAppointments.stripToNull(visit.clinicName());
             if (clinicName == null) {
                 continue;
             }
             String streetAddress = visit.telehealth()
                     ? null
                     : FhirAppointments.firstNonBlank(visit.formattedAddress(), visit.streetAddress());
-            String clinician = FhirAppointments.blankToNull(visit.clinicianName());
+            String clinician = FhirAppointments.stripToNull(visit.clinicianName());
             String specialist = clinician != null && !epicFallbackTeamName.equals(clinician) ? clinician : null;
             LocalDate visitDate = LocalDate.ofInstant(visit.start(), clinicZone);
             LocalTime visitTime = LocalTime.ofInstant(visit.start(), clinicZone);
-            epicByKey
-                    .computeIfAbsent(FhirAppointments.normalizeClinicKey(clinicName), ignored -> new ArrayList<>())
-                    .add(new ClinicObservation(
-                            clinicName, streetAddress, specialist, visitDate, visitTime, visit.start(), true));
+            epicObservations.add(new ClinicObservation(
+                    clinicName, streetAddress, specialist, visitDate, visitTime, visit.start(), true));
         }
 
         if (activeReferral != null) {
-            String targetClinic = FhirAppointments.blankToNull(activeReferral.targetDisplay());
+            String targetClinic = FhirAppointments.stripToNull(activeReferral.targetDisplay());
             if (targetClinic != null) {
                 Instant authored = activeReferral.authoredOn() != null ? activeReferral.authoredOn() : Instant.EPOCH;
                 LocalDate authoredDate =
                         activeReferral.authoredOn() != null ? LocalDate.ofInstant(authored, clinicZone) : LocalDate.MIN;
-                epicByKey
-                        .computeIfAbsent(
-                                FhirAppointments.normalizeClinicKey(targetClinic), ignored -> new ArrayList<>())
-                        .add(new ClinicObservation(targetClinic, null, null, authoredDate, null, authored, false));
+                epicObservations.add(
+                        new ClinicObservation(targetClinic, null, null, authoredDate, null, authored, false));
             }
         }
 
         for (PainManagementManualVisitEntity entity : manualVisits) {
-            String clinicName = FhirAppointments.blankToNull(entity.getClinicName());
+            String clinicName = FhirAppointments.stripToNull(entity.getClinicName());
             if (clinicName == null) {
                 continue;
             }
-            String specialist = FhirAppointments.blankToNull(entity.getSpecialistName());
-            recentByKey
-                    .computeIfAbsent(FhirAppointments.normalizeClinicKey(clinicName), ignored -> new ArrayList<>())
-                    .add(new ClinicObservation(
-                            clinicName,
-                            null,
-                            specialist,
-                            entity.getVisitDate(),
-                            entity.getVisitTime(),
-                            manualSortInstant(entity, clinicZone),
-                            false));
+            String specialist = FhirAppointments.stripToNull(entity.getSpecialistName());
+            recentObservations.add(new ClinicObservation(
+                    clinicName,
+                    null,
+                    specialist,
+                    entity.getVisitDate(),
+                    entity.getVisitTime(),
+                    manualSortInstant(entity, clinicZone),
+                    false));
         }
 
-        List<RankedSuggestion> epicSuggestions = new ArrayList<>(epicByKey.size());
-        Set<String> seenKeys = new LinkedHashSet<>();
-
-        for (Map.Entry<String, List<ClinicObservation>> entry : epicByKey.entrySet()) {
-            String key = entry.getKey();
-            seenKeys.add(key);
-            List<ClinicObservation> epicObs = sortObservationsNewestFirst(entry.getValue());
-            List<ClinicObservation> recentObs =
-                    recentByKey.containsKey(key) ? sortObservationsNewestFirst(recentByKey.get(key)) : List.of();
-            ClinicObservation primary = epicObs.getFirst();
-            String streetAddress = epicObs.stream()
-                    .filter(obs -> obs.streetAddress() != null)
-                    .map(ClinicObservation::streetAddress)
-                    .findFirst()
-                    .orElse(null);
-            String specialist = epicObs.stream()
-                    .filter(obs -> obs.specialistName() != null)
-                    .map(ClinicObservation::specialistName)
-                    .findFirst()
-                    .orElseGet(() -> recentObs.stream()
-                            .filter(obs -> obs.specialistName() != null)
-                            .map(ClinicObservation::specialistName)
-                            .findFirst()
-                            .orElse(null));
-            epicSuggestions.add(new RankedSuggestion(
-                    new PainClinicSuggestion(
-                            primary.clinicName(), streetAddress, specialist, PainClinicSuggestion.Source.EPIC),
-                    primary.visitDate()));
-        }
-
-        epicSuggestions.sort(Comparator.comparing(RankedSuggestion::lastVisitDate, Comparator.reverseOrder())
-                .thenComparing(ranked -> ranked.suggestion().clinicName(), String.CASE_INSENSITIVE_ORDER));
-
-        List<RankedSuggestion> recentSuggestions = new ArrayList<>();
-        for (Map.Entry<String, List<ClinicObservation>> entry : recentByKey.entrySet()) {
-            String key = entry.getKey();
-            if (seenKeys.contains(key)) {
-                continue;
-            }
-            seenKeys.add(key);
-            List<ClinicObservation> recentObs = sortObservationsNewestFirst(entry.getValue());
-            ClinicObservation primary = recentObs.getFirst();
-            String specialist = recentObs.stream()
-                    .filter(obs -> obs.specialistName() != null)
-                    .map(ClinicObservation::specialistName)
-                    .findFirst()
-                    .orElse(null);
-            recentSuggestions.add(new RankedSuggestion(
-                    new PainClinicSuggestion(
-                            primary.clinicName(), null, specialist, PainClinicSuggestion.Source.RECENT),
-                    primary.visitDate()));
-        }
-
-        recentSuggestions.sort(Comparator.comparing(RankedSuggestion::lastVisitDate, Comparator.reverseOrder())
-                .thenComparing(ranked -> ranked.suggestion().clinicName(), String.CASE_INSENSITIVE_ORDER));
-
-        List<PainClinicSuggestion> result =
-                new ArrayList<>(epicSuggestions.size() + recentSuggestions.size() + configuredSuggestedClinics.size());
-        for (RankedSuggestion ranked : epicSuggestions) {
-            result.add(ranked.suggestion());
-        }
-        for (RankedSuggestion ranked : recentSuggestions) {
-            result.add(ranked.suggestion());
-        }
-        for (String configured : configuredSuggestedClinics) {
-            if (configured == null || configured.isBlank()) {
-                continue;
-            }
-            String trimmed = configured.strip();
-            if (seenKeys.add(FhirAppointments.normalizeClinicKey(trimmed))) {
-                result.add(new PainClinicSuggestion(trimmed, null, null, PainClinicSuggestion.Source.SUGGESTED));
-            }
-        }
-        return List.copyOf(result);
+        return PainClinicSuggestionBuilder.build(epicObservations, recentObservations, configuredSuggestedClinics);
     }
 
     static PainVisit toEpicPainVisit(FhirResolvedUpcomingVisit visit, ZoneId clinicZone) {
@@ -303,15 +221,6 @@ final class PainVisitAggregator {
                 : entity.getVisitDate().atStartOfDay(clinicZone).toInstant();
     }
 
-    private static List<ClinicObservation> sortObservationsNewestFirst(List<ClinicObservation> observations) {
-        List<ClinicObservation> copy = new ArrayList<>(observations);
-        copy.sort(Comparator.comparing(ClinicObservation::visitDate, Comparator.reverseOrder())
-                .thenComparingInt(obs -> obs.fromVisit() ? 0 : 1)
-                .thenComparing(ClinicObservation::visitTime, Comparator.nullsLast(Comparator.reverseOrder()))
-                .thenComparing(ClinicObservation::sortInstant, Comparator.reverseOrder()));
-        return copy;
-    }
-
     private record SortableUpcomingVisit(
             PainVisit visit,
             LocalDate visitDate,
@@ -320,15 +229,4 @@ final class PainVisitAggregator {
             PainVisitSource source,
             Instant createdAtFallback,
             String tieBreakId) {}
-
-    private record ClinicObservation(
-            String clinicName,
-            @Nullable String streetAddress,
-            @Nullable String specialistName,
-            LocalDate visitDate,
-            @Nullable LocalTime visitTime,
-            Instant sortInstant,
-            boolean fromVisit) {}
-
-    private record RankedSuggestion(PainClinicSuggestion suggestion, LocalDate lastVisitDate) {}
 }

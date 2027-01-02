@@ -1,18 +1,15 @@
 package edu.jefferson.spine.painmanagement;
 
 import edu.jefferson.spine.fhir.FhirAppointments;
+import edu.jefferson.spine.painmanagement.PainClinicSuggestionBuilder.ClinicObservation;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -100,8 +97,8 @@ final class PainProcedureAggregator {
             List<PainManagementManualVisitEntity> manualVisits,
             List<String> configuredSuggestedClinics,
             ZoneId clinicZone) {
-        Map<String, List<ClinicObservation>> epicByKey = new LinkedHashMap<>();
-        Map<String, List<ClinicObservation>> recentByKey = new LinkedHashMap<>();
+        List<ClinicObservation> epicObservations = new ArrayList<>();
+        List<ClinicObservation> recentObservations = new ArrayList<>();
 
         for (PainProcedure proc : epicProcedures) {
             String clinicName = FhirAppointments.stripToNull(proc.locationName());
@@ -114,9 +111,8 @@ final class PainProcedureAggregator {
                     : (performedAt != null ? LocalDate.ofInstant(performedAt, clinicZone) : null);
             LocalTime performedTime = performedAt != null ? LocalTime.ofInstant(performedAt, clinicZone) : null;
             String performer = FhirAppointments.stripToNull(proc.performerName());
-            epicByKey
-                    .computeIfAbsent(FhirAppointments.normalizeClinicKey(clinicName), _ -> new ArrayList<>())
-                    .add(new ClinicObservation(clinicName, performer, performedDate, performedTime, performedAt));
+            epicObservations.add(new ClinicObservation(
+                    clinicName, null, performer, performedDate, performedTime, performedAt, true));
         }
 
         for (PainManagementManualProcedureEntity entity : manualProcedures) {
@@ -125,14 +121,14 @@ final class PainProcedureAggregator {
                 continue;
             }
             String performer = FhirAppointments.stripToNull(entity.getPerformerName());
-            recentByKey
-                    .computeIfAbsent(FhirAppointments.normalizeClinicKey(clinicName), _ -> new ArrayList<>())
-                    .add(new ClinicObservation(
-                            clinicName,
-                            performer,
-                            entity.getProcedureDate(),
-                            null,
-                            manualProcedureSortInstant(entity, clinicZone)));
+            recentObservations.add(new ClinicObservation(
+                    clinicName,
+                    null,
+                    performer,
+                    entity.getProcedureDate(),
+                    null,
+                    manualProcedureSortInstant(entity, clinicZone),
+                    false));
         }
 
         for (PainManagementManualVisitEntity entity : manualVisits) {
@@ -141,67 +137,17 @@ final class PainProcedureAggregator {
                 continue;
             }
             String specialist = FhirAppointments.stripToNull(entity.getSpecialistName());
-            recentByKey
-                    .computeIfAbsent(FhirAppointments.normalizeClinicKey(clinicName), _ -> new ArrayList<>())
-                    .add(new ClinicObservation(
-                            clinicName,
-                            specialist,
-                            entity.getVisitDate(),
-                            entity.getVisitTime(),
-                            PainVisitAggregator.manualSortInstant(entity, clinicZone)));
+            recentObservations.add(new ClinicObservation(
+                    clinicName,
+                    null,
+                    specialist,
+                    entity.getVisitDate(),
+                    entity.getVisitTime(),
+                    PainVisitAggregator.manualSortInstant(entity, clinicZone),
+                    false));
         }
 
-        List<RankedSuggestion> epicSuggestions = new ArrayList<>(epicByKey.size());
-        Set<String> seenKeys = new LinkedHashSet<>();
-
-        for (Map.Entry<String, List<ClinicObservation>> entry : epicByKey.entrySet()) {
-            String key = entry.getKey();
-            seenKeys.add(key);
-            List<ClinicObservation> epicObs = sortObservationsNewestFirst(entry.getValue());
-            List<ClinicObservation> recentObs =
-                    recentByKey.containsKey(key) ? sortObservationsNewestFirst(recentByKey.get(key)) : List.of();
-            ClinicObservation primary = epicObs.getFirst();
-            String clinician = firstClinician(epicObs);
-            if (clinician == null) {
-                clinician = firstClinician(recentObs);
-            }
-            epicSuggestions.add(new RankedSuggestion(
-                    new PainClinicSuggestion(primary.clinicName(), null, clinician, PainClinicSuggestion.Source.EPIC),
-                    primary.observedDate()));
-        }
-        epicSuggestions.sort(rankedSuggestionComparator());
-
-        List<RankedSuggestion> recentSuggestions = new ArrayList<>();
-        for (Map.Entry<String, List<ClinicObservation>> entry : recentByKey.entrySet()) {
-            String key = entry.getKey();
-            if (seenKeys.contains(key)) {
-                continue;
-            }
-            seenKeys.add(key);
-            List<ClinicObservation> recentObs = sortObservationsNewestFirst(entry.getValue());
-            ClinicObservation primary = recentObs.getFirst();
-            recentSuggestions.add(new RankedSuggestion(
-                    new PainClinicSuggestion(
-                            primary.clinicName(), null, firstClinician(recentObs), PainClinicSuggestion.Source.RECENT),
-                    primary.observedDate()));
-        }
-        recentSuggestions.sort(rankedSuggestionComparator());
-
-        List<PainClinicSuggestion> result =
-                new ArrayList<>(epicSuggestions.size() + recentSuggestions.size() + configuredSuggestedClinics.size());
-        for (RankedSuggestion ranked : epicSuggestions) {
-            result.add(ranked.suggestion());
-        }
-        for (RankedSuggestion ranked : recentSuggestions) {
-            result.add(ranked.suggestion());
-        }
-        for (String configured : configuredSuggestedClinics) {
-            String trimmed = FhirAppointments.stripToNull(configured);
-            if (trimmed != null && seenKeys.add(FhirAppointments.normalizeClinicKey(trimmed))) {
-                result.add(new PainClinicSuggestion(trimmed, null, null, PainClinicSuggestion.Source.SUGGESTED));
-            }
-        }
-        return List.copyOf(result);
+        return PainClinicSuggestionBuilder.build(epicObservations, recentObservations, configuredSuggestedClinics);
     }
 
     static PainProcedure toManualPainProcedure(PainManagementManualProcedureEntity entity) {
@@ -231,42 +177,10 @@ final class PainProcedureAggregator {
                 : entity.getProcedureDate().atStartOfDay(clinicZone).toInstant();
     }
 
-    private static @Nullable String firstClinician(List<ClinicObservation> observations) {
-        for (ClinicObservation obs : observations) {
-            if (obs.clinicianName() != null) {
-                return obs.clinicianName();
-            }
-        }
-        return null;
-    }
-
-    private static List<ClinicObservation> sortObservationsNewestFirst(List<ClinicObservation> observations) {
-        List<ClinicObservation> copy = new ArrayList<>(observations);
-        copy.sort(Comparator.comparing(ClinicObservation::observedDate, Comparator.nullsLast(Comparator.reverseOrder()))
-                .thenComparing(ClinicObservation::observedTime, Comparator.nullsLast(Comparator.reverseOrder()))
-                .thenComparing(ClinicObservation::sortInstant, Comparator.nullsLast(Comparator.reverseOrder())));
-        return copy;
-    }
-
-    private static Comparator<RankedSuggestion> rankedSuggestionComparator() {
-        return Comparator.comparing(RankedSuggestion::lastDate, Comparator.nullsLast(Comparator.reverseOrder()))
-                .thenComparing(ranked -> ranked.suggestion().clinicName(), String.CASE_INSENSITIVE_ORDER);
-    }
-
     private record SortableProcedure(
             PainProcedure procedure,
             @Nullable LocalDate performedDate,
             PainProcedureSource source,
             @Nullable Instant sortTimestamp,
             String tieBreakId) {}
-
-    private record ClinicObservation(
-            String clinicName,
-            @Nullable String clinicianName,
-            @Nullable LocalDate observedDate,
-            @Nullable LocalTime observedTime,
-            @Nullable Instant sortInstant) {}
-
-    private record RankedSuggestion(
-            PainClinicSuggestion suggestion, @Nullable LocalDate lastDate) {}
 }
