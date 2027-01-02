@@ -22,14 +22,16 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Integration tests verifying JPA persistence, automatic {@code AuditingEntityListener} metadata,
- * optional nullable columns, chronological ordering, cross-patient isolation, and deletion for
- * {@link PainManagementManualVisitEntity}.
+ * optional nullable columns, chronological ordering, cross-patient isolation, row locking, check
+ * constraints, and deletion for {@link PainManagementManualVisitEntity} and
+ * {@link PainManagementManualProcedureEntity}.
  */
 class PainManagementPersistenceTest extends AbstractWebIntegrationTest {
 
@@ -38,6 +40,9 @@ class PainManagementPersistenceTest extends AbstractWebIntegrationTest {
 
     @Autowired
     private PainManagementManualVisitRepository manualVisitRepository;
+
+    @Autowired
+    private PainManagementManualProcedureRepository manualProcedureRepository;
 
     @Autowired
     private PainVisitService painVisitService;
@@ -177,6 +182,163 @@ class PainManagementPersistenceTest extends AbstractWebIntegrationTest {
         assertThat(manualVisitRepository.findByIdAndPatientId(visitId, patient.getId()))
                 .isEmpty();
         assertThat(auditEventRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void persistsManualProceduresWithAuditingDurationCheckOrderingAndPatientIsolation() {
+        PatientEntity patientA = patientRepository.saveAndFlush(
+                new PatientEntity("fhir-pain-proc-a", "urn:oid:jefferson", "MRN-PMP-A", "Patient A"));
+        PatientEntity patientB = patientRepository.saveAndFlush(
+                new PatientEntity("fhir-pain-proc-b", "urn:oid:jefferson", "MRN-PMP-B", "Patient B"));
+
+        authenticateAs(patientA, "proxy-actor-a");
+        LocalDate baseDate = LocalDate.of(2026, 11, 15);
+
+        PainManagementManualProcedureEntity olderNoRelief =
+                manualProcedureRepository.saveAndFlush(new PainManagementManualProcedureEntity(
+                        patientA.getId(),
+                        new PainManagementManualProcedureInput(
+                                PainProcedureType.EPIDURAL_STEROID_INJECTION,
+                                null,
+                                null,
+                                baseDate.minusMonths(2),
+                                PainReliefLevel.NO_RELIEF,
+                                false,
+                                null,
+                                null,
+                                null,
+                                null)));
+        PainManagementManualProcedureEntity sameDayFirst =
+                manualProcedureRepository.saveAndFlush(new PainManagementManualProcedureEntity(
+                        patientA.getId(),
+                        new PainManagementManualProcedureInput(
+                                PainProcedureType.MEDIAL_BRANCH_BLOCK,
+                                "L4–L5, L5–S1",
+                                SpinalLaterality.BILATERAL,
+                                baseDate,
+                                PainReliefLevel.SIGNIFICANT,
+                                false,
+                                6,
+                                PainReliefDurationUnit.WEEKS,
+                                "Rothman Pain Center",
+                                "Dr. J. Morales, MD")));
+        PainManagementManualProcedureEntity sameDaySecond =
+                manualProcedureRepository.saveAndFlush(new PainManagementManualProcedureEntity(
+                        patientA.getId(),
+                        new PainManagementManualProcedureInput(
+                                PainProcedureType.INTRACEPT_PROCEDURE,
+                                "L4, L5",
+                                null,
+                                baseDate,
+                                PainReliefLevel.PARTIAL,
+                                true,
+                                null,
+                                null,
+                                "Penn Pain Medicine",
+                                null)));
+
+        assertThat(olderNoRelief.getSpinalLevel()).isNull();
+        assertThat(olderNoRelief.getLaterality()).isNull();
+        assertThat(olderNoRelief.getClinicName()).isNull();
+        assertThat(olderNoRelief.getPerformerName()).isNull();
+        assertThat(olderNoRelief.getReliefDurationValue()).isNull();
+        assertThat(olderNoRelief.getReliefDurationUnit()).isNull();
+        assertThat(sameDaySecond.getCreatedAt()).isNotNull();
+        assertThat(sameDaySecond.getUpdatedAt()).isNotNull();
+        assertThat(sameDaySecond.getCreatedBy()).isEqualTo("proxy-actor-a");
+        assertThat(sameDaySecond.getUpdatedBy()).isEqualTo("proxy-actor-a");
+
+        List<PainManagementManualProcedureEntity> ordered =
+                manualProcedureRepository.findByPatientIdOrderByProcedureDateDescCreatedAtDesc(patientA.getId());
+        assertThat(ordered)
+                .extracting(PainManagementManualProcedureEntity::getId)
+                .containsExactly(sameDaySecond.getId(), sameDayFirst.getId(), olderNoRelief.getId());
+
+        assertThat(manualProcedureRepository.findByIdAndPatientId(sameDayFirst.getId(), patientB.getId()))
+                .isEmpty();
+        assertThat(manualProcedureRepository.findByIdAndPatientId(sameDayFirst.getId(), patientA.getId()))
+                .isPresent();
+
+        authenticateAs(patientA, "patient-self-a");
+        tx.executeWithoutResult(status -> {
+            assertThat(manualProcedureRepository.findLockedByIdAndPatientId(sameDayFirst.getId(), patientB.getId()))
+                    .isEmpty();
+            PainManagementManualProcedureEntity locked = manualProcedureRepository
+                    .findLockedByIdAndPatientId(sameDayFirst.getId(), patientA.getId())
+                    .orElseThrow();
+            locked.update(new PainManagementManualProcedureInput(
+                    PainProcedureType.MILD_PROCEDURE,
+                    "L4–L5",
+                    SpinalLaterality.LEFT,
+                    baseDate.plusDays(1),
+                    PainReliefLevel.MINIMAL,
+                    false,
+                    null,
+                    null,
+                    "Jefferson Pain Center",
+                    "Dr. Priya Nair, MD"));
+            manualProcedureRepository.saveAndFlush(locked);
+        });
+
+        PainManagementManualProcedureEntity updated = manualProcedureRepository
+                .findByIdAndPatientId(sameDayFirst.getId(), patientA.getId())
+                .orElseThrow();
+        assertThat(updated.getCreatedBy()).isEqualTo("proxy-actor-a");
+        assertThat(updated.getUpdatedBy()).isEqualTo("patient-self-a");
+        assertThat(updated.getProcedureType()).isEqualTo(PainProcedureType.MILD_PROCEDURE);
+        assertThat(updated.getSpinalLevel()).isEqualTo("L4–L5");
+        assertThat(updated.getLaterality()).isEqualTo(SpinalLaterality.LEFT);
+        assertThat(updated.getReliefDurationValue()).isNull();
+        assertThat(updated.getReliefDurationUnit()).isNull();
+
+        // Duration CHECK constraint rejects invalid entity states at DB flush time
+        assertThatThrownBy(() -> manualProcedureRepository.saveAndFlush(new PainManagementManualProcedureEntity(
+                        patientA.getId(),
+                        new PainManagementManualProcedureInput(
+                                PainProcedureType.UNSURE,
+                                null,
+                                null,
+                                baseDate,
+                                PainReliefLevel.NO_RELIEF,
+                                true,
+                                null,
+                                null,
+                                null,
+                                null))))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> manualProcedureRepository.saveAndFlush(new PainManagementManualProcedureEntity(
+                        patientA.getId(),
+                        new PainManagementManualProcedureInput(
+                                PainProcedureType.UNSURE,
+                                null,
+                                null,
+                                baseDate,
+                                PainReliefLevel.SIGNIFICANT,
+                                true,
+                                3,
+                                PainReliefDurationUnit.WEEKS,
+                                null,
+                                null))))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> manualProcedureRepository.saveAndFlush(new PainManagementManualProcedureEntity(
+                        patientA.getId(),
+                        new PainManagementManualProcedureInput(
+                                PainProcedureType.UNSURE,
+                                null,
+                                null,
+                                baseDate,
+                                PainReliefLevel.PARTIAL,
+                                false,
+                                0,
+                                PainReliefDurationUnit.DAYS,
+                                null,
+                                null))))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        manualProcedureRepository.delete(olderNoRelief);
+        manualProcedureRepository.flush();
+        assertThat(manualProcedureRepository.findByIdAndPatientId(olderNoRelief.getId(), patientA.getId()))
+                .isEmpty();
     }
 
     private static void authenticateAs(PatientEntity patient, String actorSubject) {

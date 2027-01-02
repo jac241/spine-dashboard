@@ -320,7 +320,7 @@ class PatientPhysicalTherapyRequestTest extends AbstractWebIntegrationTest {
                 .isEqualTo("COMPLETED_ONLY");
         assertToastOob(createdDoc, "PT visit saved to your chart.");
         assertThat(createdHtml)
-                .contains("Manual")
+                .contains("Entered by you")
                 .contains("Ivy Rehab — South Philly")
                 .contains("+40%")
                 .doesNotContain("No Epic PT Records Found")
@@ -527,7 +527,7 @@ class PatientPhysicalTherapyRequestTest extends AbstractWebIntegrationTest {
                 .filter(el -> "Ivy Rehab — South Philly".equals(el.attr("data-clinic")))
                 .findFirst()
                 .orElseThrow();
-        assertThat(ivyOption.text()).contains("Recent").contains("Manual Entry");
+        assertThat(ivyOption.text()).contains("Recent").contains("Entered by you");
 
         // Epic rating PUT rejects invalid syntax, unowned ID, and booked (non-fulfilled) appointment
         assertThat(mockMvc.put()

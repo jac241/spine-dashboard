@@ -22,6 +22,7 @@ Engineering standards, documentation requirements, null-safety rules, and securi
 - Hybrid architecture combining **Epic FHIR R4** reads (via HAPI FHIR client) with **local PostgreSQL** persistence for app-owned clinical workflows, identity linking, and append-only auditing.
 - Base Java package: `edu.jefferson.spine`.
 - **Keep untouched**: `tailwind.config.js`, `DESIGN.md`, `FEASIBILITY_AND_ARCHITECTURE.md`, and `screens/**`. Wrap `tailwind.config.js` from `tailwind.app.config.js` rather than editing it.
+- **Clinical & product assumptions**: Record newly introduced clinical/product assumptions, rationale, and open questions for Jefferson surgeons and IT/security teams in `docs/clinical-and-product-assumptions.md`.
 
 ## Javadoc Standards (Mandatory)
 
@@ -51,6 +52,7 @@ Simple, self-describing members that add no provenance, precondition, or `@throw
 - **Keep visibility minimal without unrequested API churn**: Default new internal helpers and collaborators to `private` or package-private; only make methods `public` when callers outside the package need them, and do not change existing public method signatures/calling patterns unless explicitly asked.
 - **Reuse and separate pure logic**: Deduplicate shared service pipelines and validation constants, and extract pure merging/sorting/aggregation logic into focused package-private collaborators (e.g., `*Aggregator`) so services stay focused on orchestration.
 - **Reuse shared cross-domain primitives & Unicode-aware text normalization**: Share cross-cutting types instead of duplicating per-domain copies (`AuditActor`, `FhirAppointmentLoader`, `FhirAppointments.stripToNull` / `normalizeClinicKey`). For user-submitted text and matching keys, use `FhirAppointments.stripToNull` / `normalizeClinicKey` (which handle both `Character.isWhitespace` and `Character.isSpaceChar` / `\p{Z}`, including NBSP `U+00A0`) rather than bare `String.strip()` / `String.isBlank()`.
+- **Identify opportunities for code reuse**: when implementing functionality, particularly at the service layer, search through other classes in the same layer in other packages / use-cases to identify opportunities for code reuse. Surface these to the user.
 - **Spring constructor bindings & compatibility**: When adding an overloaded convenience constructor to a `@ConfigurationProperties` Java `record`, annotate the canonical constructor with `@org.springframework.boot.context.properties.bind.ConstructorBinding`. `@Service` beans MUST declare a single Spring DI constructor with non-null persistence, audit, and `TransactionTemplate` collaborators — never add test-only compatibility constructors or `@Nullable TransactionTemplate` fallbacks.
 
 ## Formatting, Linting & Architecture Guardrails

@@ -35,7 +35,10 @@ public class AuditService {
             "sessionSource",
             "visitId",
             "visitTiming",
-            "visitSource");
+            "visitSource",
+            "procedureId",
+            "procedureSource",
+            "reliefLevel");
 
     private final AuditEventRepository auditEventRepository;
 
@@ -50,7 +53,8 @@ public class AuditService {
      * {@code authMethod}, {@code reasonCode}, {@code requestMethod}, {@code requestPath},
      * {@code provisioned}, {@code persona}, {@code sessionId}, {@code fhirAppointmentId},
      * {@code reliefOutcome}, {@code sessionSource}, {@code visitId}, {@code visitTiming},
-     * {@code visitSource}) are dropped automatically to prevent accidental token or PHI leakage.
+     * {@code visitSource}, {@code procedureId}, {@code procedureSource}, {@code reliefLevel}) are
+     * dropped automatically to prevent accidental token or PHI leakage.
      *
      * @param eventType event category
      * @param actorIssuer authentication issuer URI, or {@code null}

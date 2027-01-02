@@ -15,7 +15,7 @@ import org.jspecify.annotations.Nullable;
  *     telehealth or manual-only clinics
  * @param lastTherapistName most recent therapist/provider name for auto-fill, or {@code null}
  * @param epicSource {@code true} when backed by Epic ({@code Epic} badge); {@code false} for
- *     manual-only clinics ({@code Recent} badge + {@code Manual Entry} subtitle)
+ *     manual-only clinics ({@code Recent} badge + {@code Entered by you} subtitle)
  */
 public record PhysicalTherapyLocationSuggestionView(
         String clinicName,

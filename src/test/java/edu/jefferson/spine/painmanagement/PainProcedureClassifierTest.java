@@ -33,7 +33,12 @@ class PainProcedureClassifierTest {
                 "Image-Guided Spine Injection",
                 "Caudal Steroid Injection",
                 "Right Sacroiliac Injection",
-                "SI Joint Injection")) {
+                "SI Joint Injection",
+                "Sacroiliac Joint Injection",
+                "Minimally Invasive Lumbar Decompression",
+                "MILD Procedure",
+                "Intracept Basivertebral Nerve Ablation",
+                "Basivertebral Nerve Ablation")) {
             assertThat(classifier.isPainProcedure(procedure("id-" + title, title)))
                     .as("Expected pain procedure match for: %s", title)
                     .isTrue();
@@ -74,6 +79,12 @@ class PainProcedureClassifierTest {
         assertThat(classifier.isPainProcedure(procedure("sub-4", "Optometry Exam")))
                 .isFalse();
         assertThat(classifier.isPainProcedure(procedure("sub-5", "Appendectomy")))
+                .isFalse();
+
+        // Bare "MILD" is intentionally excluded so unrelated sedation/discomfort notes do not match
+        assertThat(classifier.isPainProcedure(procedure("sub-6", "Mild Sedation for Screening")))
+                .isFalse();
+        assertThat(classifier.isPainProcedure(procedure("sub-7", "Mild discomfort evaluation")))
                 .isFalse();
 
         // Short positive token matches inside codeLabels when codeText is absent

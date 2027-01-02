@@ -52,6 +52,7 @@ CREATE TABLE pain_management_manual_procedures (
                     AND relief_duration_value IS NULL
                     AND relief_duration_unit IS NULL)
                 OR (relief_still_active = FALSE
+                    AND relief_duration_value IS NOT NULL
                     AND relief_duration_value > 0
                     AND relief_duration_unit IS NOT NULL)
             ))

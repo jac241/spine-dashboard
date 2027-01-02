@@ -19,6 +19,7 @@ import edu.jefferson.spine.identity.SpineUserPrincipal;
 import edu.jefferson.spine.outpatient.OutpatientCareService;
 import edu.jefferson.spine.painmanagement.PainManagementManualVisitEntity;
 import edu.jefferson.spine.painmanagement.PainManagementManualVisitRepository;
+import edu.jefferson.spine.painmanagement.PainProcedureService;
 import edu.jefferson.spine.painmanagement.PainVisitService;
 import edu.jefferson.spine.physicaltherapy.PhysicalTherapyService;
 import edu.jefferson.spine.support.AbstractWebIntegrationTest;
@@ -71,6 +72,9 @@ class DemoModeDisabledTest extends AbstractWebIntegrationTest {
 
     @Autowired
     private PainVisitService painVisitService;
+
+    @Autowired
+    private PainProcedureService painProcedureService;
 
     @Autowired
     private PainManagementManualVisitRepository painManualVisitRepository;
@@ -159,6 +163,11 @@ class DemoModeDisabledTest extends AbstractWebIntegrationTest {
                 .hasMessageContaining("spine.demo.enabled=false");
 
         assertThatThrownBy(() -> painVisitService.loadVisits(
+                        entity.getId(), DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID, FhirCallContext.demo()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("spine.demo.enabled=false");
+
+        assertThatThrownBy(() -> painProcedureService.loadProcedures(
                         entity.getId(), DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID, FhirCallContext.demo()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("spine.demo.enabled=false");

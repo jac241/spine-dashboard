@@ -358,7 +358,12 @@ public record PainManagementProperties(
                 "Spine Injection",
                 "Caudal",
                 "Sacroiliac Injection",
-                "SI Joint Injection"
+                "SI Joint Injection",
+                "Sacroiliac Joint Injection",
+                "Minimally Invasive Lumbar Decompression",
+                "MILD Procedure",
+                "Intracept",
+                "Basivertebral Nerve Ablation"
             })
             List<String> keywords,
 
@@ -399,7 +404,12 @@ public record PainManagementProperties(
                             "Spine Injection",
                             "Caudal",
                             "Sacroiliac Injection",
-                            "SI Joint Injection"),
+                            "SI Joint Injection",
+                            "Sacroiliac Joint Injection",
+                            "Minimally Invasive Lumbar Decompression",
+                            "MILD Procedure",
+                            "Intracept",
+                            "Basivertebral Nerve Ablation"),
                     List.of(
                             "Colonoscopy",
                             "Appendectomy",

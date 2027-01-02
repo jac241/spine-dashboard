@@ -8,12 +8,18 @@ import edu.jefferson.spine.config.PainManagementProperties;
 import edu.jefferson.spine.painmanagement.PainClinicSuggestion;
 import edu.jefferson.spine.painmanagement.PainMedication;
 import edu.jefferson.spine.painmanagement.PainProcedure;
+import edu.jefferson.spine.painmanagement.PainProcedureSource;
+import edu.jefferson.spine.painmanagement.PainProcedureType;
+import edu.jefferson.spine.painmanagement.PainProceduresOverview;
 import edu.jefferson.spine.painmanagement.PainReferral;
+import edu.jefferson.spine.painmanagement.PainReliefDurationUnit;
+import edu.jefferson.spine.painmanagement.PainReliefLevel;
 import edu.jefferson.spine.painmanagement.PainVisit;
 import edu.jefferson.spine.painmanagement.PainVisitSource;
 import edu.jefferson.spine.painmanagement.PainVisitStatus;
 import edu.jefferson.spine.painmanagement.PainVisitsOverview;
 import edu.jefferson.spine.painmanagement.PainVisitsSummary;
+import edu.jefferson.spine.painmanagement.SpinalLaterality;
 import java.lang.reflect.RecordComponent;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -297,29 +303,142 @@ class PainManagementPresenterTest {
     }
 
     @Test
-    void formatsProceduresAndExcludesFabricatedReliefOrDurationFields() {
+    void formatsProceduresForEpicWithoutFabricatedFieldsAndManualWithAnatomyAndDuration() {
         PainManagementPresenter p = presenter(null);
+        UUID manualWoreOffId = UUID.randomUUID();
+        UUID manualActiveId = UUID.randomUUID();
+        UUID manualNotSureId = UUID.randomUUID();
+        UUID manualNoReliefId = UUID.randomUUID();
         List<PainProcedure> procedures = List.of(
                 new PainProcedure(
+                        PainProcedureSource.EPIC,
+                        null,
                         "proc-mbb",
                         "Diagnostic L4\u2013L5 Medial Branch Block",
+                        null,
+                        null,
+                        null,
+                        LocalDate.of(2026, 11, 15),
                         Instant.parse("2026-11-15T15:30:00Z"),
                         "Dr. Priya Nair, MD",
                         "Jefferson Pain Center",
-                        "Lumbar spine"),
-                new PainProcedure("proc-no-meta", "Lumbar ESI", null, null, null, null));
+                        "Lumbar spine",
+                        null,
+                        null,
+                        null,
+                        null),
+                new PainProcedure(
+                        PainProcedureSource.EPIC,
+                        null,
+                        "proc-no-meta",
+                        "Lumbar ESI",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null),
+                new PainProcedure(
+                        PainProcedureSource.MANUAL,
+                        manualWoreOffId,
+                        null,
+                        PainProcedureType.MILD_PROCEDURE.displayLabel(),
+                        PainProcedureType.MILD_PROCEDURE,
+                        "L4\u2013L5, L5\u2013S1",
+                        SpinalLaterality.BILATERAL,
+                        LocalDate.of(2026, 10, 20),
+                        null,
+                        "Dr. J. Morales, MD",
+                        "Rothman Pain",
+                        null,
+                        PainReliefLevel.SIGNIFICANT,
+                        false,
+                        1,
+                        PainReliefDurationUnit.WEEKS),
+                new PainProcedure(
+                        PainProcedureSource.MANUAL,
+                        manualActiveId,
+                        null,
+                        PainProcedureType.INTRACEPT_PROCEDURE.displayLabel(),
+                        PainProcedureType.INTRACEPT_PROCEDURE,
+                        "L4, L5",
+                        null,
+                        LocalDate.of(2026, 10, 10),
+                        null,
+                        null,
+                        null,
+                        null,
+                        PainReliefLevel.PARTIAL,
+                        true,
+                        null,
+                        null),
+                new PainProcedure(
+                        PainProcedureSource.MANUAL,
+                        manualNotSureId,
+                        null,
+                        PainProcedureType.SACROILIAC_JOINT_INJECTION.displayLabel(),
+                        PainProcedureType.SACROILIAC_JOINT_INJECTION,
+                        null,
+                        SpinalLaterality.LEFT,
+                        LocalDate.of(2026, 9, 10),
+                        null,
+                        null,
+                        null,
+                        null,
+                        PainReliefLevel.MINIMAL,
+                        false,
+                        null,
+                        null),
+                new PainProcedure(
+                        PainProcedureSource.MANUAL,
+                        manualNoReliefId,
+                        null,
+                        PainProcedureType.UNSURE.displayLabel(),
+                        PainProcedureType.UNSURE,
+                        null,
+                        null,
+                        LocalDate.of(2026, 8, 1),
+                        null,
+                        null,
+                        null,
+                        null,
+                        PainReliefLevel.NO_RELIEF,
+                        false,
+                        null,
+                        null));
 
-        PainProceduresView view = p.presentProcedures(procedures);
+        PainProceduresView view = p.presentProcedures(new PainProceduresOverview(
+                procedures,
+                List.of(new PainClinicSuggestion(
+                        "Jefferson Pain Center", null, "Dr. Priya Nair, MD", PainClinicSuggestion.Source.EPIC)),
+                LocalDate.of(1990, 1, 1),
+                DEFAULT_DATE,
+                DEFAULT_DATE));
         assertThat(view.isEmpty()).isFalse();
-        assertThat(view.procedureCount()).isEqualTo(2);
+        assertThat(view.procedureCount()).isEqualTo(6);
+        assertThat(view.clinicSuggestions()).hasSize(1);
+        assertThat(view.minProcedureDateIso()).isEqualTo("1990-01-01");
 
-        PainProcedureCardView first = view.procedures().getFirst();
+        PainProcedureCardView first = view.procedures().get(0);
+        assertThat(first.manualSource()).isFalse();
+        assertThat(first.domId()).isEqualTo("pain-procedure-epic-proc-mbb");
         assertThat(first.fhirProcedureId()).isEqualTo("proc-mbb");
         assertThat(first.title()).isEqualTo("Diagnostic L4\u2013L5 Medial Branch Block");
         assertThat(first.performedDateFormatted()).isEqualTo("Nov 15, 2026");
         assertThat(first.performerName()).isEqualTo("Dr. Priya Nair, MD");
         assertThat(first.locationName()).isEqualTo("Jefferson Pain Center");
         assertThat(first.bodySite()).isEqualTo("Lumbar spine");
+        assertThat(first.reliefLevel()).isNull();
+        assertThat(first.reliefLabel()).isNull();
+        assertThat(first.reliefDurationLabel()).isNull();
+        assertThat(first.editUrl()).isNull();
+        assertThat(first.deleteUrl()).isNull();
 
         PainProcedureCardView second = view.procedures().get(1);
         assertThat(second.performedDateFormatted()).isNull();
@@ -327,17 +446,32 @@ class PainManagementPresenterTest {
         assertThat(second.locationName()).isNull();
         assertThat(second.bodySite()).isNull();
 
-        PainProceduresView empty = p.presentProcedures(List.of());
+        PainProcedureCardView woreOff = view.procedures().get(2);
+        assertThat(woreOff.manualSource()).isTrue();
+        assertThat(woreOff.domId()).isEqualTo("pain-procedure-manual-" + manualWoreOffId);
+        assertThat(woreOff.anatomySummary()).isEqualTo("L4\u2013L5, L5\u2013S1 \u00b7 Bilateral");
+        assertThat(woreOff.reliefLabel()).isEqualTo("Significant (60%+)");
+        assertThat(woreOff.reliefDurationLabel()).isEqualTo("Wore off after 1 Week");
+        assertThat(woreOff.editUrl()).isEqualTo("/patient/pain-management/procedures/" + manualWoreOffId + "/edit");
+        assertThat(woreOff.deleteUrl()).isEqualTo("/patient/pain-management/procedures/" + manualWoreOffId);
+
+        PainProcedureCardView stillActive = view.procedures().get(3);
+        assertThat(stillActive.anatomySummary()).isEqualTo("L4, L5");
+        assertThat(stillActive.reliefDurationLabel()).isEqualTo("Still active");
+
+        PainProcedureCardView notSure = view.procedures().get(4);
+        assertThat(notSure.anatomySummary()).isEqualTo("Left");
+        assertThat(notSure.reliefDurationLabel()).isEqualTo("Duration not sure");
+
+        PainProcedureCardView noRelief = view.procedures().get(5);
+        assertThat(noRelief.anatomySummary()).isNull();
+        assertThat(noRelief.reliefLabel()).isEqualTo("No Relief");
+        assertThat(noRelief.reliefDurationLabel()).isNull();
+
+        PainProceduresView empty = p.presentProcedures(
+                new PainProceduresOverview(List.of(), List.of(), LocalDate.of(1990, 1, 1), DEFAULT_DATE, DEFAULT_DATE));
         assertThat(empty.isEmpty()).isTrue();
         assertThat(empty.procedureCount()).isZero();
-
-        List<String> cardComponents = Arrays.stream(PainProcedureCardView.class.getRecordComponents())
-                .map(RecordComponent::getName)
-                .toList();
-        assertThat(cardComponents).noneMatch(name -> {
-            String lower = name.toLowerCase(Locale.ROOT);
-            return lower.contains("relief") || lower.contains("duration") || lower.contains("delta");
-        });
     }
 
     @Test

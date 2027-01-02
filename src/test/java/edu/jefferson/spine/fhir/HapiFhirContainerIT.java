@@ -252,24 +252,32 @@ class HapiFhirContainerIT {
         assertThat(mayaPain.activeReferral()).isNull();
 
         // Pain Management procedures across all four demo personas
-        List<PainProcedure> elenaProcedures =
-                painProcedureService.loadProcedures(DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID, FhirCallContext.demo());
+        List<PainProcedure> elenaProcedures = painProcedureService
+                .loadProcedures(elenaUuid, DemoPersonaFixtures.MOCK_PATIENT_FHIR_ID, FhirCallContext.demo())
+                .procedures();
         assertThat(elenaProcedures)
                 .extracting(PainProcedure::title)
                 .containsExactly("Diagnostic L4\u2013L5 Medial Branch Block", "Lumbar Epidural Steroid Injection");
         assertThat(elenaProcedures.getFirst().performerName()).isEqualTo("Dr. Priya Nair, MD");
         assertThat(elenaProcedures.getFirst().locationName()).isEqualTo("Jefferson Pain Center");
 
-        assertThat(painProcedureService.loadProcedures(
-                        DemoPersonaFixtures.MOCK_UNSCHEDULED_PATIENT_FHIR_ID, FhirCallContext.demo()))
+        assertThat(painProcedureService
+                        .loadProcedures(
+                                jordanUuid,
+                                DemoPersonaFixtures.MOCK_UNSCHEDULED_PATIENT_FHIR_ID,
+                                FhirCallContext.demo())
+                        .procedures())
                 .isEmpty();
 
-        List<PainProcedure> robertProcedures = painProcedureService.loadProcedures(
-                DemoPersonaFixtures.MOCK_SURGERY_PATIENT_FHIR_ID, FhirCallContext.demo());
+        List<PainProcedure> robertProcedures = painProcedureService
+                .loadProcedures(robertUuid, DemoPersonaFixtures.MOCK_SURGERY_PATIENT_FHIR_ID, FhirCallContext.demo())
+                .procedures();
         assertThat(robertProcedures).extracting(PainProcedure::title).containsExactly("Diagnostic Lumbar Discogram");
 
-        assertThat(painProcedureService.loadProcedures(
-                        DemoPersonaFixtures.MOCK_NO_PT_PATIENT_FHIR_ID, FhirCallContext.demo()))
+        assertThat(painProcedureService
+                        .loadProcedures(
+                                mayaUuid, DemoPersonaFixtures.MOCK_NO_PT_PATIENT_FHIR_ID, FhirCallContext.demo())
+                        .procedures())
                 .isEmpty();
 
         // Pain Management active medications across Elena Vance and Maya Brooks

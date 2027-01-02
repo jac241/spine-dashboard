@@ -104,7 +104,13 @@ class PainManagementPropertiesTest {
                             "Spine Injection",
                             "Caudal",
                             "Sacroiliac Injection",
-                            "SI Joint Injection");
+                            "SI Joint Injection",
+                            "Sacroiliac Joint Injection",
+                            "Minimally Invasive Lumbar Decompression",
+                            "MILD Procedure",
+                            "Intracept",
+                            "Basivertebral Nerve Ablation")
+                    .doesNotContain("MILD");
             assertThat(props.procedures().exclusions())
                     .containsExactly(
                             "Colonoscopy",

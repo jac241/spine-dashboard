@@ -12,10 +12,10 @@ import org.springframework.dao.DataIntegrityViolationException;
 
 /**
  * Verifies Flyway {@code V1__create_identity_and_audit.sql}, {@code V2__create_spring_session.sql},
- * {@code V3__create_physical_therapy_logging.sql}, and
- * {@code V4__rename_physical_therapy_tables.sql}, and
- * {@code V5__create_pain_management_manual_visits.sql} schema tables, checksums, constraints, and
- * indexes against real Testcontainers PostgreSQL.
+ * {@code V3__create_physical_therapy_logging.sql}, {@code V4__rename_physical_therapy_tables.sql},
+ * {@code V5__create_pain_management_manual_visits.sql}, and
+ * {@code V6__create_pain_management_manual_procedures.sql} schema tables, checksums, constraints,
+ * and indexes against real Testcontainers PostgreSQL.
  */
 class SchemaMigrationTest extends AbstractWebIntegrationTest {
 
@@ -32,6 +32,7 @@ class SchemaMigrationTest extends AbstractWebIntegrationTest {
                 .containsExactly(
                         "audit_events",
                         "flyway_schema_history",
+                        "pain_management_manual_procedures",
                         "pain_management_manual_visits",
                         "patients",
                         "physical_therapy_epic_session_ratings",
@@ -43,6 +44,49 @@ class SchemaMigrationTest extends AbstractWebIntegrationTest {
         Boolean v5Applied = jdbcTemplate.queryForObject(
                 "SELECT success FROM flyway_schema_history WHERE version = '5'", Boolean.class);
         assertThat(v5Applied).isTrue();
+
+        Boolean v6Applied = jdbcTemplate.queryForObject(
+                "SELECT success FROM flyway_schema_history WHERE version = '6'", Boolean.class);
+        assertThat(v6Applied).isTrue();
+
+        List<@Nullable String> painProcedureColumns = jdbcTemplate.queryForList("""
+                SELECT column_name
+                FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'pain_management_manual_procedures'
+                ORDER BY ordinal_position
+                """, String.class);
+        assertThat(painProcedureColumns)
+                .containsExactly(
+                        "id",
+                        "patient_id",
+                        "procedure_type",
+                        "spinal_level",
+                        "laterality",
+                        "procedure_date",
+                        "relief_level",
+                        "relief_still_active",
+                        "relief_duration_value",
+                        "relief_duration_unit",
+                        "clinic_name",
+                        "performer_name",
+                        "created_at",
+                        "updated_at",
+                        "created_by",
+                        "updated_by");
+
+        List<@Nullable String> painProcedureConstraints = jdbcTemplate.queryForList("""
+                SELECT constraint_name
+                FROM information_schema.table_constraints
+                WHERE table_schema = 'public' AND table_name = 'pain_management_manual_procedures'
+                """, String.class);
+        assertThat(painProcedureConstraints).contains("chk_pain_management_manual_procedure_duration");
+
+        List<@Nullable String> painProcedureIndexes = jdbcTemplate.queryForList("""
+                SELECT indexname
+                FROM pg_indexes
+                WHERE schemaname = 'public' AND tablename = 'pain_management_manual_procedures'
+                """, String.class);
+        assertThat(painProcedureIndexes).contains("idx_pain_management_manual_procedures_patient_date");
 
         List<@Nullable String> painColumns = jdbcTemplate.queryForList("""
                 SELECT column_name
@@ -164,6 +208,61 @@ class SchemaMigrationTest extends AbstractWebIntegrationTest {
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM physical_therapy_epic_session_ratings", Integer.class);
         assertThat(count).isEqualTo(2);
+    }
+
+    @Test
+    void painManualProceduresEnforcesDurationCheckAndAllowsFutureProcedureTypeStrings() {
+        UUID patientId = insertPatient("fhir-pain-proc-schema", "MRN-PMP-1");
+
+        // Valid duration combinations + evolving procedure_type string
+        insertManualProcedure(patientId, "EPIDURAL_STEROID_INJECTION", "NO_RELIEF", false, null, null);
+        insertManualProcedure(patientId, "MEDIAL_BRANCH_BLOCK", "SIGNIFICANT", true, null, null);
+        insertManualProcedure(patientId, "RADIOFREQUENCY_ABLATION", "PARTIAL", false, null, null);
+        insertManualProcedure(patientId, "MILD_PROCEDURE", "MINIMAL", false, 6, "WEEKS");
+        insertManualProcedure(patientId, "FUTURE_PROCEDURE", "SIGNIFICANT", false, 3, "MONTHS");
+
+        Integer count =
+                jdbcTemplate.queryForObject("SELECT count(*) FROM pain_management_manual_procedures", Integer.class);
+        assertThat(count).isEqualTo(5);
+
+        // Invalid cross-column duration combinations rejected by chk_pain_management_manual_procedure_duration
+        assertThatThrownBy(() -> insertManualProcedure(patientId, "UNSURE", "NO_RELIEF", true, null, null))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertManualProcedure(patientId, "UNSURE", "NO_RELIEF", false, 2, "WEEKS"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertManualProcedure(patientId, "UNSURE", "SIGNIFICANT", true, 3, "WEEKS"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertManualProcedure(patientId, "UNSURE", "PARTIAL", false, 0, "DAYS"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertManualProcedure(patientId, "UNSURE", "PARTIAL", false, 4, null))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertManualProcedure(patientId, "UNSURE", "PARTIAL", false, null, "MONTHS"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    private void insertManualProcedure(
+            UUID patientId,
+            String procedureType,
+            String reliefLevel,
+            boolean reliefStillActive,
+            @Nullable Integer reliefDurationValue,
+            @Nullable String reliefDurationUnit) {
+        jdbcTemplate.update(
+                """
+                INSERT INTO pain_management_manual_procedures (
+                    id, patient_id, procedure_type, spinal_level, laterality, procedure_date,
+                    relief_level, relief_still_active, relief_duration_value, relief_duration_unit,
+                    clinic_name, performer_name, created_at, updated_at, created_by, updated_by
+                )
+                VALUES (?, ?, ?, NULL, NULL, CURRENT_DATE, ?, ?, ?, ?, NULL, NULL, now(), now(), 'actor', 'actor')
+                """,
+                UUID.randomUUID(),
+                patientId,
+                procedureType,
+                reliefLevel,
+                reliefStillActive,
+                reliefDurationValue,
+                reliefDurationUnit);
     }
 
     private UUID insertPatient(String fhirId, String mrn) {

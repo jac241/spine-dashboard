@@ -279,4 +279,54 @@ class AuditServiceTest extends AbstractWebIntegrationTest {
                     .doesNotContainKey("clinicName");
         });
     }
+
+    @Test
+    void recordInCurrentTransactionAllowlistsPainProcedureDetailsAndDropsClinicalFields() {
+        UUID patientId = jdbcTemplate.queryForObject("""
+                INSERT INTO patients (id, fhir_patient_id, mrn_system, mrn_value, display_name, created_at, updated_at, created_by, updated_by)
+                VALUES (?, 'fhir-audit-proc', 'urn:oid:jefferson', 'MRN-AUD-PROC', 'Elena Vance', now(), now(), 'system', 'system')
+                RETURNING id
+                """, UUID.class, UUID.randomUUID());
+        assertThat(patientId).isNotNull();
+
+        SpineUserPrincipal principal = SpineUserPrincipal.forMockPersona(
+                patientId, "fhir-audit-proc", "proxy-proc-actor", SpineUserPrincipal.ROLE_PATIENT, "Elena Vance");
+        AuditActor actor = AuditActor.fromPrincipal(principal, "10.0.0.8");
+        UUID procedureId = UUID.randomUUID();
+
+        Map<String, Object> details = Map.ofEntries(
+                Map.entry("procedureId", procedureId.toString()),
+                Map.entry("procedureSource", "MANUAL"),
+                Map.entry("reliefLevel", "SIGNIFICANT"),
+                Map.entry("procedureType", "MUST_BE_STRIPPED"),
+                Map.entry("spinalLevel", "MUST_BE_STRIPPED"),
+                Map.entry("laterality", "MUST_BE_STRIPPED"),
+                Map.entry("clinicName", "MUST_BE_STRIPPED"),
+                Map.entry("performerName", "MUST_BE_STRIPPED"),
+                Map.entry("reliefStillActive", false),
+                Map.entry("reliefDurationValue", 6),
+                Map.entry("reliefDurationUnit", "WEEKS"));
+
+        tx.executeWithoutResult(status -> auditService.recordInCurrentTransaction(
+                AuditEventType.PAIN_MANAGEMENT_PROCEDURE_LOGGED, actor, patientId, details));
+
+        assertThat(auditEventRepository.findAll()).singleElement().satisfies(event -> {
+            assertThat(event.getEventType()).isEqualTo(AuditEventType.PAIN_MANAGEMENT_PROCEDURE_LOGGED);
+            assertThat(event.getPatientId()).isEqualTo(patientId);
+            assertThat(event.getActorSubject()).isEqualTo("proxy-proc-actor");
+            assertThat(event.getDetails())
+                    .containsEntry("procedureId", procedureId.toString())
+                    .containsEntry("procedureSource", "MANUAL")
+                    .containsEntry("reliefLevel", "SIGNIFICANT")
+                    .doesNotContainKeys(
+                            "procedureType",
+                            "spinalLevel",
+                            "laterality",
+                            "clinicName",
+                            "performerName",
+                            "reliefStillActive",
+                            "reliefDurationValue",
+                            "reliefDurationUnit");
+        });
+    }
 }

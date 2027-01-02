@@ -4,12 +4,17 @@ import edu.jefferson.spine.config.PainManagementProperties;
 import edu.jefferson.spine.painmanagement.PainClinicSuggestion;
 import edu.jefferson.spine.painmanagement.PainMedication;
 import edu.jefferson.spine.painmanagement.PainProcedure;
+import edu.jefferson.spine.painmanagement.PainProcedureSource;
+import edu.jefferson.spine.painmanagement.PainProceduresOverview;
 import edu.jefferson.spine.painmanagement.PainReferral;
+import edu.jefferson.spine.painmanagement.PainReliefDurationUnit;
+import edu.jefferson.spine.painmanagement.PainReliefLevel;
 import edu.jefferson.spine.painmanagement.PainVisit;
 import edu.jefferson.spine.painmanagement.PainVisitSource;
 import edu.jefferson.spine.painmanagement.PainVisitStatus;
 import edu.jefferson.spine.painmanagement.PainVisitsOverview;
 import edu.jefferson.spine.painmanagement.PainVisitsSummary;
+import edu.jefferson.spine.painmanagement.SpinalLaterality;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
@@ -21,10 +26,10 @@ import org.springframework.stereotype.Component;
  * <p><strong>Data Provenance:</strong> Formats transient domain records returned by
  * {@code PainVisitService}, {@code PainProcedureService}, and {@code PainMedicationService} (live
  * Epic FHIR R4 or loopback demo HAPI FHIR R4 merged with local PostgreSQL
- * {@code pain_management_manual_visits}) using {@link ClinicalDisplayFormatter} and
- * {@link PainManagementProperties} scheduling phone fallbacks. Stores no state, performs no network
- * or database calls, and emits zero placeholder procedure or medication counts on
- * {@link PainManagementSummaryView} or fabricated relief or hold data.
+ * {@code pain_management_manual_visits} and {@code pain_management_manual_procedures}) using
+ * {@link ClinicalDisplayFormatter} and {@link PainManagementProperties} scheduling phone fallbacks.
+ * Stores no state, performs no network or database calls, and emits zero placeholder procedure or
+ * medication counts on {@link PainManagementSummaryView} or fabricated Epic relief or hold data.
  */
 @Component
 public class PainManagementPresenter {
@@ -103,29 +108,112 @@ public class PainManagementPresenter {
     }
 
     /**
-     * Formats completed {@link PainProcedure} records into an immutable {@link PainProceduresView}
-     * for the read-only {@code #pain-procedures} fragment without altering
-     * {@link PainManagementSummaryView}.
+     * Formats a {@link PainProceduresOverview} into an immutable {@link PainProceduresView} for the
+     * merged {@code #pain-procedures} fragment without altering {@link PainManagementSummaryView}.
      *
-     * @param procedures pure domain completed spine pain procedures ordered newest-first
+     * @param overview pure domain merged procedures overview and decoupled clinic suggestions
      * @return immutable {@link PainProceduresView} ready for JTE rendering
      */
-    public PainProceduresView presentProcedures(List<PainProcedure> procedures) {
+    public PainProceduresView presentProcedures(PainProceduresOverview overview) {
         List<PainProcedureCardView> cards =
-                procedures.stream().map(this::presentProcedureCard).toList();
-        return new PainProceduresView(cards.size(), cards);
+                overview.procedures().stream().map(this::presentProcedureCard).toList();
+        List<PainClinicSuggestionView> suggestions = overview.clinicSuggestions().stream()
+                .map(PainManagementPresenter::presentClinicSuggestion)
+                .toList();
+        return new PainProceduresView(
+                cards.size(),
+                cards,
+                suggestions,
+                overview.minProcedureDate().toString(),
+                overview.maxProcedureDate().toString(),
+                overview.defaultProcedureDate().toString());
     }
 
-    private PainProcedureCardView presentProcedureCard(PainProcedure procedure) {
-        String performedFormatted =
-                procedure.performedAt() != null ? formatter.formatDate(procedure.performedAt()) : null;
+    /**
+     * Formats a single {@link PainProcedure} into an immutable {@link PainProcedureCardView} for
+     * rendering or restoring one procedure card without reloading the full fragment.
+     *
+     * @param procedure pure domain Epic or manual spine pain procedure
+     * @return immutable {@link PainProcedureCardView} ready for JTE rendering
+     */
+    public PainProcedureCardView presentProcedureCard(PainProcedure procedure) {
+        String performedFormatted = procedure.performedDate() != null
+                ? formatter.formatDate(procedure.performedDate())
+                : (procedure.performedAt() != null ? formatter.formatDate(procedure.performedAt()) : null);
+        if (procedure.source() == PainProcedureSource.MANUAL) {
+            UUID manualId = procedure.manualProcedureId();
+            String idSuffix = manualId != null ? manualId.toString() : "unknown";
+            String baseUrl = manualId != null ? "/patient/pain-management/procedures/" + manualId : null;
+            PainReliefLevel relief = procedure.reliefLevel();
+            return new PainProcedureCardView(
+                    PainProcedureSource.MANUAL,
+                    "pain-procedure-manual-" + idSuffix,
+                    null,
+                    manualId,
+                    procedure.title(),
+                    performedFormatted,
+                    procedure.performerName(),
+                    procedure.locationName(),
+                    null,
+                    formatAnatomySummary(procedure.spinalLevel(), procedure.laterality()),
+                    relief,
+                    relief != null ? relief.displayLabel() : null,
+                    formatReliefDuration(
+                            relief,
+                            procedure.reliefStillActive(),
+                            procedure.reliefDurationValue(),
+                            procedure.reliefDurationUnit()),
+                    baseUrl != null ? baseUrl + "/edit" : null,
+                    baseUrl);
+        }
+
+        String fhirId = procedure.fhirProcedureId();
         return new PainProcedureCardView(
-                procedure.fhirProcedureId(),
+                PainProcedureSource.EPIC,
+                "pain-procedure-epic-" + (fhirId != null ? fhirId : "unknown"),
+                fhirId,
+                null,
                 procedure.title(),
                 performedFormatted,
                 procedure.performerName(),
                 procedure.locationName(),
-                procedure.bodySite());
+                procedure.bodySite(),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
+    }
+
+    private static @org.jspecify.annotations.Nullable String formatAnatomySummary(
+            @org.jspecify.annotations.Nullable String spinalLevel,
+            @org.jspecify.annotations.Nullable SpinalLaterality laterality) {
+        boolean hasLevel = spinalLevel != null && !spinalLevel.isBlank();
+        if (hasLevel && laterality != null) {
+            return spinalLevel + " · " + laterality.displayLabel();
+        }
+        if (hasLevel) {
+            return spinalLevel;
+        }
+        return laterality != null ? laterality.displayLabel() : null;
+    }
+
+    private static @org.jspecify.annotations.Nullable String formatReliefDuration(
+            @org.jspecify.annotations.Nullable PainReliefLevel reliefLevel,
+            @org.jspecify.annotations.Nullable Boolean stillActive,
+            @org.jspecify.annotations.Nullable Integer durationValue,
+            @org.jspecify.annotations.Nullable PainReliefDurationUnit durationUnit) {
+        if (reliefLevel == null || reliefLevel == PainReliefLevel.NO_RELIEF) {
+            return null;
+        }
+        if (Boolean.TRUE.equals(stillActive)) {
+            return "Still active";
+        }
+        if (durationValue != null && durationUnit != null) {
+            return "Wore off after " + durationUnit.formatCount(durationValue);
+        }
+        return "Duration not sure";
     }
 
     /**
