@@ -26,7 +26,7 @@
         <nullaway.version>0.14.4</nullaway.version>
         <spotless.version>3.12.0</spotless.version>
         <archunit.version>1.5.1</archunit.version>
-        <jsoup.version>1.19.1</jsoup.version>
+        <jsoup.version>1.23.2</jsoup.version>
         <wiremock.version>3.13.3</wiremock.version>
         <frontend-maven-plugin.version>1.15.1</frontend-maven-plugin.version>
         <node.version>v22.14.0</node.version>
